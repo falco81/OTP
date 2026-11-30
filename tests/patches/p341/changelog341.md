@@ -1,0 +1,4 @@
+## 1.0.341 — 30 November 2026
+
+**Fixed (backups)**: a backup tried (after every backup, weekly or by hand) was NOT GOOD - alerted, and said after every Back up now - when this machine had no nightly copy of the database in `/var/lib/otp/dumps` yet, though nothing was wrong with the backup itself. A backup does not need one: it carries a copy of the whole database of its own, made in one moment, the key of the tokens and `config.json` - everything a restore on a machine installed from nothing puts back. A backup is now judged by what is in it alone. The nightly copy on this machine is still read through beside it: none yet is said as such; a bad one is a warning of its own, marked "not part of the backup", never what makes the backup NOT GOOD. A backup damaged at its destination is NOT GOOD as before.
+

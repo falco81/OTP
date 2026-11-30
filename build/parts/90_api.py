@@ -2168,10 +2168,12 @@ def _token_do(h):
     who = s['name']
     if act == 'fill_names':
         h.me('tokenadmin')
-        got = h.d.fill_names(by=who)
-        return dict(got, message='%d token(s) given their owner\'s name; %d not found in the '
-                    'directory, %d with no directory to ask, %d could not be asked'
-                    % (got['filled'], got['not_found'], got['no_directory'], got['trouble']))
+        got = h.d.fill_names(by=who, refresh=True)
+        return dict(got, message='%d token(s) given their owner\'s name, %d renamed as the '
+                    'directory has it now; %d not found in the directory, %d with no directory to '
+                    'ask, %d could not be asked'
+                    % (got['filled'], got['renamed'], got['not_found'], got['no_directory'],
+                       got['trouble']))
     if not name:
         raise ApiError(400, 'which token?')
     if act == 'enroll' and not h.store.token(name):
