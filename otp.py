@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.339'
+__version__ = '1.0.340'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -18502,13 +18502,20 @@ class Daemon(object):
         if getattr(self, 'auth', None) is not None:
             self.auth.dirs = fresh
 
-    def fill_names(self, names=None, limit=500, by='', quiet=False):
+    def fill_names(self, names=None, limit=500, by='', quiet=False, refresh=False):
         """The name a person goes by, from the directory, for the tokens that
         have none - those brought over from totpcgi or made here, which an
         enrolment on the pages would have given one. Each token's own realm
         says which directory to ask and how to look the name up. (1.0.14)"""
-        done = {'filled': 0, 'not_found': 0, 'no_directory': 0, 'trouble': 0}
+        done = {'filled': 0, 'renamed': 0, 'not_found': 0, 'no_directory': 0, 'trouble': 0}
         dead = set()
+        had = {}
+        if names is None and refresh:
+            # Every token, its name as the directory has it now (1.0.340): asked by hand, a name
+            # changed in the directory stayed as it was - only tokens without one were asked.
+            rows = self.store.db.rows("SELECT name, display FROM tokens ORDER BY id LIMIT 5000")
+            had = {r['name']: str(r.get('display') or '') for r in rows}
+            names = [r['name'] for r in rows]
         if names is None:
             # On from where the last look stopped (1.0.324): the first hundred that no directory
             # knows were looked at every hour, and the tokens after them never.
@@ -18542,9 +18549,24 @@ class Daemon(object):
                 continue
             # Only a token still there (1.0.59): token_write made a deleted
             # one again, empty, when it was taken away meanwhile.
+            now = str(entry['display'])[:300]
+            if refresh and name in had:
+                if had[name] == now:
+                    continue
+                if self.store.db.run('UPDATE tokens SET display = ? WHERE name = ? AND '
+                                     "COALESCE(display, '') = ?", (now, name, had[name])):
+                    done['renamed' if had[name] else 'filled'] += 1
+                continue
             if self.store.db.run('UPDATE tokens SET display = ? WHERE name = ?',
-                                 (str(entry['display'])[:300], name)):
+                                 (now, name)):
                 done['filled'] += 1
+        if refresh and not quiet:
+            self.store.add_event('tokens', 'names from the directory: %d token(s) given their '
+                                 'owner\'s name, %d renamed as the directory has it now, %d not found, '
+                                 '%d with no directory, %d could not be asked'
+                                 % (done['filled'], done['renamed'], done['not_found'],
+                                    done['no_directory'], done['trouble']), who=by or None)
+            return done
         if (done['filled'] or by) and not quiet:
             self.store.add_event('tokens', 'names from the directory: %d token(s) given their '
                                  'owner\'s name, %d not found, %d with no directory, %d could not '
@@ -50286,10 +50308,12 @@ def _token_do(h):
     who = s['name']
     if act == 'fill_names':
         h.me('tokenadmin')
-        got = h.d.fill_names(by=who)
-        return dict(got, message='%d token(s) given their owner\'s name; %d not found in the '
-                    'directory, %d with no directory to ask, %d could not be asked'
-                    % (got['filled'], got['not_found'], got['no_directory'], got['trouble']))
+        got = h.d.fill_names(by=who, refresh=True)
+        return dict(got, message='%d token(s) given their owner\'s name, %d renamed as the '
+                    'directory has it now; %d not found in the directory, %d with no directory to '
+                    'ask, %d could not be asked'
+                    % (got['filled'], got['renamed'], got['not_found'], got['no_directory'],
+                       got['trouble']))
     if not name:
         raise ApiError(400, 'which token?')
     if act == 'enroll' and not h.store.token(name):

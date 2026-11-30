@@ -1109,7 +1109,7 @@ if ($me && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
       </select>
       <select id="tk-per"><option>50</option><option selected>100</option><option>500</option></select>
       <button class="btn cmd token-admin" id="tk-names" data-icon="person"
-              title="Every token without its owner's name is given it from the directory of its realm - as an enrolment on the enrolment pages does. Tokens brought over from totpcgi get theirs by themselves, in the background, after the import and every hour.">Names from the directory</button>
+              title="Every token is given its owner's name as the directory of its realm has it now - a name changed there is changed here too; one without a name gets it, as an enrolment on the enrolment pages does. Tokens brought over from totpcgi get theirs by themselves, in the background, after the import and every hour.">Names from the directory</button>
       <button class="btn cmd primary token-admin" id="tk-add" data-icon="add"
               title="Make a token for somebody and show its QR code here, to scan off this screen or to hand over.">Make a token</button>
     </div>
@@ -1601,6 +1601,19 @@ if ($me && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
       </div>
     </div>
     <div class="card full"><div id="sect-people"></div></div>
+    <div class="card full">
+      <h2>The groups, and what each one may do</h2>
+      <p class="note">Choose the directory in Sign administrators in against the directory above, then press Find the groups and pick them out of the directory rather than typing a distinguished name by hand — that is how a role ends up pointing at a group that does not exist, and nobody finds out until the first person cannot sign in.</p>
+      <div class="btnrow admin-only" style="align-items:center">
+        <input type="search" id="ag-like" style="min-width:340px;max-width:420px" placeholder="part of a group's name (empty: all)"
+               autocomplete="off">
+        <button class="btn cmd primary" id="ag-find" data-icon="search"
+                title="Ask the directory what groups there are. Nothing is changed; it only reads.">Find the groups</button>
+        <button class="btn cmd" id="ag-try" data-icon="person"
+                title="Try one person's sign-in from here, so you find out it works before you sign out.">Try a sign-in…</button>
+      </div>
+      <div id="ag-groups" style="margin-top:14px"></div>
+    </div>
     <div class="card full" id="krb-card">
       <h2>Signing in with Windows (Kerberos)</h2>
       <p class="note">A browser on a computer in the domain signs its person in to these pages without a
@@ -1632,19 +1645,6 @@ if ($me && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
         of a cluster and on the VIP address.</p>
       <div id="sect-signin"></div>
       <div id="signin-host"></div>
-    </div>
-    <div class="card full">
-      <h2>The groups, and what each one may do</h2>
-      <p class="note">Choose the directory in Sign administrators in against the directory above, then press Find the groups and pick them out of the directory rather than typing a distinguished name by hand — that is how a role ends up pointing at a group that does not exist, and nobody finds out until the first person cannot sign in.</p>
-      <div class="btnrow admin-only" style="align-items:center">
-        <input type="search" id="ag-like" style="min-width:340px;max-width:420px" placeholder="part of a group's name (empty: all)"
-               autocomplete="off">
-        <button class="btn cmd primary" id="ag-find" data-icon="search"
-                title="Ask the directory what groups there are. Nothing is changed; it only reads.">Find the groups</button>
-        <button class="btn cmd" id="ag-try" data-icon="person"
-                title="Try one person's sign-in from here, so you find out it works before you sign out.">Try a sign-in…</button>
-      </div>
-      <div id="ag-groups" style="margin-top:14px"></div>
     </div>
   </div>
 

@@ -10406,7 +10406,7 @@ if ($('tk-names')) {
     var b = $('tk-names');
     busy(b, true);
     api('token', {action: 'fill_names'}).then(function (d) {
-      toast(d.message, d.filled ? 'good' : '');
+      toast(d.message, (d.filled || d.renamed) ? 'good' : '');
       if (typeof loadTokens === 'function') loadTokens();
     }).catch(oops).then(function () { busy(b, false); });
   };
