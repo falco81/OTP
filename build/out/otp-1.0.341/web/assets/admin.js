@@ -15026,9 +15026,12 @@ function drawRbTried() {
     var ul = el('div', 'rb-checks');
     (v.checks || []).forEach(function (k) {
       var row = el('div', 'rb-check');
-      row.appendChild(el('span', 'dot ' + (k.ok ? 'ok' : 'bad')));
+      /* Beside the backup, not part of it (1.0.341): this machine's nightly copy - a bad one a
+         warning, never what makes the backup not good. */
+      row.appendChild(el('span', 'dot ' + (k.ok ? 'ok' : (k.aside ? 'warn' : 'bad'))));
       row.appendChild(el('span', '', k.what));
       if (k.said) row.appendChild(noI18n(el('span', 'muted small', '- ' + k.said)));
+      if (k.aside) row.appendChild(el('span', 'muted small', '(this machine\'s, not part of the backup)'));
       ul.appendChild(row);
     });
     it.appendChild(ul);
