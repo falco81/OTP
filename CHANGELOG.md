@@ -4,6 +4,11 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.342 — 4 December 2026
+
+**Fixed (message texts)**: Settings → Message texts → A token with its QR code showed no preview - "it broke", and `no sender address is set` in the service's log - while mail was not set up yet (no From address). The preview is only looked at, never sent: it is now shown whether mail is set up or not. Sending a sample still needs the From address, and says so.
+
+**Fixed (SSH server)**: a read of a node's SSH server that its root helper did not answer in time - busy a few minutes with something else asked of it, such as SELinux's module - stayed on the page ("the root helper of this node did not answer in 60 s") until another change was made. It is now tried again in 30 s and gone once a read gets through. A root helper not answering in time is said as possibly busy with something else, not only as not running.
 ## 1.0.341 — 30 November 2026
 
 **Fixed (backups)**: a backup tried (after every backup, weekly or by hand) was NOT GOOD - alerted, and said after every Back up now - when this machine had no nightly copy of the database in `/var/lib/otp/dumps` yet, though nothing was wrong with the backup itself. A backup does not need one: it carries a copy of the whole database of its own, made in one moment, the key of the tokens and `config.json` - everything a restore on a machine installed from nothing puts back. A backup is now judged by what is in it alone. The nightly copy on this machine is still read through beside it: none yet is said as such; a bad one is a warning of its own, marked "not part of the backup", never what makes the backup NOT GOOD. A backup damaged at its destination is NOT GOOD as before.
