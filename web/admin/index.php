@@ -568,7 +568,7 @@ if (isset($_GET['api'])) {
         'upgrade' => '/api/upgrade', 'web' => '/api/web',
         'firewall' => '/api/firewall', 'ha-history' => '/api/ha/history',
         'art' => '/api/portal/art', 'mailq' => '/api/mailq', 'texts' => '/api/texts', 'mailq-one' => '/api/mailq/one', 'software' => '/api/software',
-        'rbackup' => '/api/rbackup', 'lockouts' => '/api/lockouts', 'net' => '/api/net', 'power' => '/api/power', 'ntp' => '/api/ntp', 'clock' => '/api/clock',
+        'rbackup' => '/api/rbackup', 'lockouts' => '/api/lockouts', 'rbac' => '/api/rbac', 'net' => '/api/net', 'power' => '/api/power', 'ntp' => '/api/ntp', 'clock' => '/api/clock',
         'console-login' => '/api/console-login',
         'selinux' => '/api/selinux',
         'portal-sso' => '/api/portal-sso',
@@ -594,7 +594,7 @@ if (isset($_GET['api'])) {
         'columns' => '/api/auth/columns', 'my-settings' => '/api/auth/settings',
         'ha' => '/api/ha', 'mail' => '/api/mail', 'upgrade' => '/api/upgrade', 'web' => '/api/web', 'firewall' => '/api/firewall',
         'art' => '/api/portal/art', 'mailq' => '/api/mailq', 'texts' => '/api/texts',
-        'rbackup' => '/api/rbackup', 'lockouts' => '/api/lockouts', 'trial' => '/api/trial', 'net' => '/api/net', 'power' => '/api/power', 'ntp' => '/api/ntp', 'clock' => '/api/clock',
+        'rbackup' => '/api/rbackup', 'lockouts' => '/api/lockouts', 'rbac' => '/api/rbac', 'trial' => '/api/trial', 'net' => '/api/net', 'power' => '/api/power', 'ntp' => '/api/ntp', 'clock' => '/api/clock',
         'console-login' => '/api/console-login',
         'selinux' => '/api/selinux',
         'portal-sso' => '/api/portal-sso',
@@ -1264,6 +1264,7 @@ if ($me && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
     <button type="button" data-pane="mail" data-icon="mail" title="How a token's QR code reaches its owner by mail: a mail server, or straight to theirs.">Mail</button>
     <button type="button" data-pane="mailq" data-icon="list" title="Every mail sent - a token's QR code, a code to sign in with - and what became of it: sent, waiting for another try (greylisting, a server away), failed. Sent again or taken away by hand.">Outgoing mail <span class="nav-badge" id="mq-badge" hidden></span></button>
     <div class="ctl-group">Access</div>
+    <button type="button" data-pane="roles" data-icon="lock" title="What a token administrator and a read-only account may see and do - switched one by one, with ready-made sets, and whose tokens they look after.">Roles</button>
     <button type="button" data-pane="people" data-icon="person" title="Who may open these pages, what each of them may do, and who is signed in right now.">Accounts</button>
     <button type="button" class="fulladmin-only" data-pane="hisec" data-icon="shield" title="Every way of doing something less safely switched off - and what stands against it now.">High security</button>
     <button type="button" class="fulladmin-only" data-pane="selinux" data-icon="shield" title="What SELinux refuses on each node, what otp needs of it, what is put right here - and the steps to enforcing.">SELinux</button>
@@ -1490,6 +1491,14 @@ if ($me && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
         against it; while it is on, all of that is refused wherever it is changed and greyed out on the pages.</p></div>
     <div id="hs-host"></div>
     <div class="card full"><h2>Settings</h2><div id="sect-hisec"></div></div>
+  </div>
+  <div class="ctl-pane" id="pane-roles" hidden>
+    <div class="ctl-head"><h2 class="ctl-title">Roles</h2>
+      <p class="ctl-lede">What a token administrator and a read-only account may see and do here - each thing
+        switched on or off, a ready-made set in one click, and the domains whose tokens a token administrator
+        looks after. Switched off, a tab is not shown and a button is greyed out; the server refuses it
+        whatever a page asks. A full administrator may always everything.</p></div>
+    <div id="rbac-host"></div>
   </div>
   <div class="ctl-pane" id="pane-selinux" hidden>
     <div class="ctl-head"><h2 class="ctl-title">SELinux</h2>
