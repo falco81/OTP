@@ -1,0 +1,11 @@
+## 1.0.343 — 4 December 2026
+
+**Changed (mail)**: a mail server that offers signing in only by NTLM or Kerberos - Exchange does on port 25 and before TLS - failed with Python's "No suitable authentication method found". It is now said as such, with what to choose: otp never signs in by NTLM; Exchange offers LOGIN once TLS is started (port 587 with STARTTLS, its Client Frontend connector), or a receive connector for this machine's address relays with no signing in (Signing in: none).
+
+**Fixed (monitoring)**: SNMP's `otpClockEngaged` (`.16.1.0`) was 1 whenever the clock guard was switched on at all (Measure and warn, Step aside when not well), not only while it held codes back - Zabbix's template had "otp: The clock guard holds codes back" (High) on every node from then on, the clocks right. It is now 1 only while the node indeed holds the codes back: stepped aside for its clock or its directory, the other node answering. A clock off is its own trigger, by the offset, as before.
+
+**Added (command line)**: `otp --delete-tokens` takes every token away for good - with `--search TEXT` only those holding it (in the name, the note, the owner's name or the address), as `otp --tokens --search` lists them. The names are shown and it is asked once (`--yes`: not asked; refused with no terminal and no `--yes`); each goes as `--delete-token` takes one, with what was kept beside it, and one event says how many. On the command line only - not on the pages.
+
+**Added (command line)**: `otp --not-in-directory` lists the tokens whose owner the directory of their realm no longer finds - asked as *Names from the directory* asks it, those brought over from an old otp included; with `--search TEXT` only of those holding it (`--search totpcgi`: those brought over from totpcgi). With `--delete-tokens` those are taken away, shown and asked first. An owner found with no name of their own is found; a token with no directory to ask, or whose directory could not be reached, is never taken as gone - it is counted and left be.
+
+**Added (lists)**: `owner:""` in the tokens' search finds the tokens with no owner's name, `!owner:""` those with one - `!owner:` alone found every token, as a field still being written.

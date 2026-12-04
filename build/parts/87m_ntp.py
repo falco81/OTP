@@ -37,8 +37,11 @@ def root_ask(ask_name, answer_name, data, wait=60):
                                  'it of the same version as otp?' % (ask_name, type(data).__name__))
             return data
         time.sleep(0.4)
-    raise ValueError('the root helper of this node did not answer in %d s - is otp-web.path '
-                     'running?  systemctl status otp-web.path' % wait)
+    # Busy is the likelier (1.0.342): it does one thing asked at a time, and SELinux's module or an
+    # update takes minutes.
+    raise ValueError('the root helper of this node did not answer in %d s - busy with something else '
+                     'asked of it (SELinux\'s module, an update), or not running?  systemctl status '
+                     'otp-web.path' % wait)
 
 
 def ntp_conf(store):

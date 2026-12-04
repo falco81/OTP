@@ -818,7 +818,7 @@ def _algo_said(picture):
 
 
 def token_mail(to, name, picture, codes=None, lang='cs', display='', by='', pending=False,
-               portal_url='', w=None):
+               portal_url='', w=None, sender=None):
     """The mail a token's owner gets: the QR code inline, the key, and the
     recovery codes where wanted - laid out in tables with the styles written
     on each element, which is what every mail program shows the same. Its
@@ -988,7 +988,7 @@ def token_mail(to, name, picture, codes=None, lang='cs', display='', by='', pend
     text += ['-- ', plain('foot')]
     msg = EmailMessage()
     msg['Subject'] = w['subject'].format(site=site)
-    sender = mail_sender()
+    sender = sender or mail_sender()
     if not sender:
         raise MailError('no sender address is set - Settings → Mail → From (address)')
     msg['From'] = formataddr((str(CONFIG.get('mail_from_name') or site), sender))

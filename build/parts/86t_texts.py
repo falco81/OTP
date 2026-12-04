@@ -453,7 +453,9 @@ def text_render(store, mid, lang, fields=None, mark=False):
                    'label': smp['account'], 'uri': 'otpauth://totp/example?secret=JBSWY3DPEHPK3PXP'}
         msg = token_mail('preview@example.cz', smp['account'], picture,
                          codes=['10473829', '58261047', '39182754', '74629103', '21857364'],
-                         lang=lang, display=smp['name'], by=smp['by'], pending=True, w=w)
+                         lang=lang, display=smp['name'], by=smp['by'], pending=True, w=w,
+                         # Only looked at, never sent (1.0.342): shown with mail not set up yet too.
+                         sender=mail_sender() or 'otp@example.cz')
         page = msg.get_payload()[1].get_payload()[0].get_content()
         # The pictures it carries, in the page itself for the preview.
         for part in msg.get_payload()[1].get_payload()[1:]:

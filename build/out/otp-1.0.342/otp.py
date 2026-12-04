@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.341'
+__version__ = '1.0.342'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -22984,7 +22984,7 @@ def _algo_said(picture):
 
 
 def token_mail(to, name, picture, codes=None, lang='cs', display='', by='', pending=False,
-               portal_url='', w=None):
+               portal_url='', w=None, sender=None):
     """The mail a token's owner gets: the QR code inline, the key, and the
     recovery codes where wanted - laid out in tables with the styles written
     on each element, which is what every mail program shows the same. Its
@@ -23154,7 +23154,7 @@ def token_mail(to, name, picture, codes=None, lang='cs', display='', by='', pend
     text += ['-- ', plain('foot')]
     msg = EmailMessage()
     msg['Subject'] = w['subject'].format(site=site)
-    sender = mail_sender()
+    sender = sender or mail_sender()
     if not sender:
         raise MailError('no sender address is set - Settings → Mail → From (address)')
     msg['From'] = formataddr((str(CONFIG.get('mail_from_name') or site), sender))
@@ -24033,7 +24033,9 @@ def text_render(store, mid, lang, fields=None, mark=False):
                    'label': smp['account'], 'uri': 'otpauth://totp/example?secret=JBSWY3DPEHPK3PXP'}
         msg = token_mail('preview@example.cz', smp['account'], picture,
                          codes=['10473829', '58261047', '39182754', '74629103', '21857364'],
-                         lang=lang, display=smp['name'], by=smp['by'], pending=True, w=w)
+                         lang=lang, display=smp['name'], by=smp['by'], pending=True, w=w,
+                         # Only looked at, never sent (1.0.342): shown with mail not set up yet too.
+                         sender=mail_sender() or 'otp@example.cz')
         page = msg.get_payload()[1].get_payload()[0].get_content()
         # The pictures it carries, in the page itself for the preview.
         for part in msg.get_payload()[1].get_payload()[1:]:
@@ -36388,8 +36390,11 @@ def net_root(data, wait=60):
                                      'is it of the same version as otp?' % type(data).__name__)
                 return data
             time.sleep(0.4)
-    raise ValueError('the root helper of this node did not answer in %d s - is otp-web.path '
-                     'running?  systemctl status otp-web.path' % wait)
+    # Busy is the likelier (1.0.342): it does one thing asked at a time, and SELinux's module or an
+    # update takes minutes.
+    raise ValueError('the root helper of this node did not answer in %d s - busy with something else '
+                     'asked of it (SELinux\'s module, an update), or not running?  systemctl status '
+                     'otp-web.path' % wait)
 
 
 def net_publish(store):
@@ -38247,8 +38252,11 @@ def root_ask(ask_name, answer_name, data, wait=60):
                                  'it of the same version as otp?' % (ask_name, type(data).__name__))
             return data
         time.sleep(0.4)
-    raise ValueError('the root helper of this node did not answer in %d s - is otp-web.path '
-                     'running?  systemctl status otp-web.path' % wait)
+    # Busy is the likelier (1.0.342): it does one thing asked at a time, and SELinux's module or an
+    # update takes minutes.
+    raise ValueError('the root helper of this node did not answer in %d s - busy with something else '
+                     'asked of it (SELinux\'s module, an update), or not running?  systemctl status '
+                     'otp-web.path' % wait)
 
 
 def ntp_conf(store):
@@ -39498,7 +39506,8 @@ def sshd_tick(daemon):
             not odict(now.get('trial')).get('until') and now.get('failed') != c.get('hash') and \
             store.get_meta('host:sshd:fmt:' + me) != SSHD_FMT:
         todo.append(('apply', {'refit': True}))
-    if not todo and time.time() - HOST_WORK['sshd_read'] < 300 and now:
+    # A read the helper did not answer (1.0.342) tried again soon, not in five minutes.
+    if not todo and time.time() - HOST_WORK['sshd_read'] < (30 if now.get('error_read') else 300) and now:
         return
     HOST_WORK['sshd'] = True
 
@@ -39555,14 +39564,19 @@ def sshd_tick(daemon):
                                dropins=got.get('dropins'), keys=got.get('keys'),
                                trial=got.get('trial') or {}, selinux=got.get('selinux') or '')
                     if what != 'apply':
-                        row['error'] = '' if what != 'read' else row.get('error', '')
+                        # A read that failed is gone once one gets through (1.0.342): kept, the
+                        # helper busy a minute with SELinux's module left it on the page for good.
+                        row['error'] = '' if what != 'read' or row.get('error_read') else row.get('error', '')
+                        row.pop('error_read', None)
                 except ValueError as e:
                     if what == 'apply':
+                        row.pop('error_read', None)
                         row.update(failed=c['hash'], error=str(e)[:300])
                         store.add_event('settings', 'the SSH server was not changed on %s: %s'
                                         % (me, e), 'bad')
                     else:
                         row['error'] = str(e)[:300]
+                        row['error_read'] = what in ('read', 'went-back')
             HOST_WORK['sshd_read'] = time.time()
             row['at'] = time.time()
             store.set_meta('host:sshd:now:' + me, json.dumps(row))

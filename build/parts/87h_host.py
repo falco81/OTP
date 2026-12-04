@@ -909,7 +909,8 @@ def sshd_tick(daemon):
             not odict(now.get('trial')).get('until') and now.get('failed') != c.get('hash') and \
             store.get_meta('host:sshd:fmt:' + me) != SSHD_FMT:
         todo.append(('apply', {'refit': True}))
-    if not todo and time.time() - HOST_WORK['sshd_read'] < 300 and now:
+    # A read the helper did not answer (1.0.342) tried again soon, not in five minutes.
+    if not todo and time.time() - HOST_WORK['sshd_read'] < (30 if now.get('error_read') else 300) and now:
         return
     HOST_WORK['sshd'] = True
 
@@ -966,14 +967,19 @@ def sshd_tick(daemon):
                                dropins=got.get('dropins'), keys=got.get('keys'),
                                trial=got.get('trial') or {}, selinux=got.get('selinux') or '')
                     if what != 'apply':
-                        row['error'] = '' if what != 'read' else row.get('error', '')
+                        # A read that failed is gone once one gets through (1.0.342): kept, the
+                        # helper busy a minute with SELinux's module left it on the page for good.
+                        row['error'] = '' if what != 'read' or row.get('error_read') else row.get('error', '')
+                        row.pop('error_read', None)
                 except ValueError as e:
                     if what == 'apply':
+                        row.pop('error_read', None)
                         row.update(failed=c['hash'], error=str(e)[:300])
                         store.add_event('settings', 'the SSH server was not changed on %s: %s'
                                         % (me, e), 'bad')
                     else:
                         row['error'] = str(e)[:300]
+                        row['error_read'] = what in ('read', 'went-back')
             HOST_WORK['sshd_read'] = time.time()
             row['at'] = time.time()
             store.set_meta('host:sshd:now:' + me, json.dumps(row))
