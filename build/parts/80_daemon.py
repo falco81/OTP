@@ -1391,6 +1391,93 @@ class Daemon(object):
                 got['missing'].append(name)
         return got
 
+    DIR_STATE_LOCK = threading.Lock()
+
+    def dir_states(self, by='', quiet=True, force=False):
+        """Each token's owner as the directory of its realm has them now (1.0.344): gone from it,
+        the account switched off, locked out, its password or the account itself expired. Kept in
+        meta as dirstate:<name> {f: the flags, at}; a directory not reached keeps what was known
+        (never taken for gone); a token whose realm has no directory has none."""
+        if not self.DIR_STATE_LOCK.acquire(blocking=False):
+            return None                                 # one look at a time
+        try:
+            return self._dir_states(by, quiet, force)
+        finally:
+            self.DIR_STATE_LOCK.release()
+
+    def _dir_states(self, by, quiet, force):
+        got = {'checked': 0, 'problems': 0, 'no_directory': 0, 'trouble': 0, 'fresh': 0}
+        try:
+            every = max(0, min(168, int(CONFIG.get('dir_check_hours', 4)))) * 3600
+        except (TypeError, ValueError):
+            every = 4 * 3600
+        if not every and not force:
+            return got
+        dead = set()
+        now = time.time()
+        old = {}
+        for r in self.store.db.rows('SELECT k, v FROM meta WHERE k LIKE ?', (DIR_STATE + '%',)):
+            old[r['k'][len(DIR_STATE):]] = r['v']
+        names = [r['name'] for r in self.store.db.rows('SELECT name FROM tokens ORDER BY id LIMIT 50000')]
+        for name in names:
+            realm = self.store.realm_for(name)
+            ad = self.dirs.get(str((realm or {}).get('directory') or '').lower())
+            if not realm or not ad:
+                got['no_directory'] += 1
+                if name in old:
+                    self.store.drop_meta(DIR_STATE + name)
+                continue
+            if ad.name in dead:
+                got['trouble'] += 1
+                continue
+            was = dir_state_read(old.get(name))
+            # Only those not looked at within the hours set (a little less, so the hour's tick
+            # that falls just short does not leave them for another hour).
+            if not force and was is not None and now - was['at'] < every * 0.9:
+                got['fresh'] += 1
+                continue
+            lookup = realm.get('lookup') or ''
+            if lookup not in ('upn', 'sam'):
+                lookup = 'upn' if '@' in name else 'sam'
+            # Gently: at most 10 a second, so the directory and the sign-ins asking it now
+            # never feel it.
+            time.sleep(0.1)
+            try:
+                entry = ad.find_user(name, lookup)
+            except Exception:                           # noqa: BLE001
+                dead.add(ad.name)
+                got['trouble'] += 1
+                continue
+            now = time.time()
+            flags = dir_state_flags(entry, now)
+            got['checked'] += 1
+            got['problems'] += bool(flags)
+            try:
+                self.store.set_meta(DIR_STATE + name, json.dumps(
+                    {'f': ' '.join(flags), 'at': int(now),
+                     'since': int(was['since']) if was and was['f'] == flags and was.get('since')
+                     else int(now)}))
+            except Exception:                           # noqa: BLE001
+                pass
+        have = set(names)
+        for n in old:
+            if n not in have:
+                try:
+                    self.store.drop_meta(DIR_STATE + n)
+                except Exception:                       # noqa: BLE001
+                    pass
+        dir_state_counts_stale()
+        if by and not quiet:
+            self.store.add_event('tokens', 'the accounts in the directory: %d checked, %d with '
+                                 'something wrong, %d with no directory, %d could not be asked'
+                                 % (got['checked'], got['problems'], got['no_directory'],
+                                    got['trouble']), who=by)
+        return got
+
+    def dir_states_later(self, by='', force=False):
+        threading.Thread(target=lambda: self.dir_states(by=by, quiet=not by, force=force), name='dir-states',
+                         daemon=True).start()
+
     def fill_names_later(self, names=None, by=''):
         threading.Thread(target=lambda: self.fill_names(names, by=by), name='fill-names',
                          daemon=True).start()
@@ -2525,6 +2612,17 @@ class Daemon(object):
             once_tidy(self.store)                       # used once, long ago (1.0.101)
         except Exception as e:                          # noqa: BLE001
             log('the codes used once could not be tidied: %s' % e, 'warn')
+        try:
+            # The owners' accounts looked at once an hour (1.0.344), by one node of two.
+            if CONFIG.get('ha_mode') != 'replicated' or claim_once(
+                    self.store, 'dirstate_hour', time.strftime('%Y-%m-%d %H')):
+                self.dir_states_later()
+        except Exception as e:                          # noqa: BLE001
+            log('the accounts in the directory could not be looked at: %s' % e, 'warn')
+        try:
+            token_trash_tidy(self.store)                # the trash kept to its days (1.0.344)
+        except Exception as e:                          # noqa: BLE001
+            log('the trash of tokens could not be tidied: %s' % e, 'warn')
         try:
             self.fill_names(limit=100)
         except Exception as e:                          # noqa: BLE001

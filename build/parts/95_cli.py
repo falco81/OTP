@@ -664,7 +664,14 @@ def build_parser():
                    help='is CODE right for NAME now? (uses nothing up)')
     g.add_argument('--disable-token', metavar='NAME', help='switch a token off, keeping it')
     g.add_argument('--enable-token', metavar='NAME', help='switch it on again')
-    g.add_argument('--delete-token', metavar='NAME', help='take a token away for good')
+    g.add_argument('--delete-token', metavar='NAME', help='take a token away - into the trash '
+                   '(Settings - Tokens: its days), or with --for-good for good')
+    g.add_argument('--for-good', action='store_true', help='with --delete-token(s): not into the '
+                   'trash, gone at once')
+    g.add_argument('--trash', action='store_true', help='the tokens in the trash: who took each '
+                   'away, when, until when it is kept')
+    g.add_argument('--restore-token', metavar='NAME', help='put the token of NAME back from the '
+                   'trash, as it was (the last one taken away)')
     g.add_argument('--delete-tokens', action='store_true', help='take every token away for good - '
                    'or with --search TEXT those holding it (name, note, owner\'s name, address); '
                    'the names shown and asked once (--yes: not asked)')
@@ -3693,17 +3700,53 @@ def cli_main(argv=None):
             print(pal.ok_line('the token of %s is %s' % (norm_name(name), state)))
             return 0
 
+    if getattr(args, 'trash', False):
+        rows = token_trash_list(store)
+        if args.json:
+            out({'days': token_trash_days(), 'rows': rows})
+            return 0
+        if not rows:
+            print(pal.dim('  the trash is empty (it keeps a token %d day(s))' % token_trash_days()))
+            return 0
+        for r in rows:
+            print('  %-40s taken away %s by %s, kept until %s%s' % (
+                r['name'], time.strftime('%Y-%m-%d %H:%M', time.localtime(fnum(r['at']))),
+                r['by'] or '?', time.strftime('%Y-%m-%d', time.localtime(fnum(r['ends']))),
+                ' (has a token again)' if r['taken'] else ''))
+        return 0
+
+    if getattr(args, 'restore_token', None):
+        want = norm_name(args.restore_token)
+        hits = [r for r in token_trash_list(store) if norm_name(r['name']) == want]
+        if not hits:
+            raise SystemExit('otp: the token of %s is not in the trash' % want)
+        try:
+            token_trash_back(store, hits[0]['key'], who)
+        except ValueError as e:
+            raise SystemExit('otp: %s' % e)
+        store.add_event('tokens', 'the token of %s was put back from the trash on the command line'
+                        % want, 'warn', who=who)
+        print(pal.ok_line('the token of %s is back, as it was' % want))
+        return 0
+
     if args.delete_token:
         if not store.token(args.delete_token):
             raise SystemExit('%s has no token' % norm_name(args.delete_token))
-        cli_sure(args, 'the token of %s is taken away for good' % norm_name(args.delete_token))
+        good = getattr(args, 'for_good', False) or not token_trash_days()
+        cli_sure(args, 'the token of %s is taken away %s' % (
+            norm_name(args.delete_token), 'for good' if good else
+            'into the trash (%d day(s))' % token_trash_days()))
+        if not good:
+            token_trash_put(store, args.delete_token, who, 'the command line')
         store.token_drop(args.delete_token)
         # What was kept beside it goes too, as on the pages (1.0.44).
         for k in ('staged:', 'mailed:', 'disabled_from:'):
             store.drop_meta(k + norm_name(args.delete_token))
-        store.add_event('tokens', 'the token of %s was taken away on the command line'
-                        % norm_name(args.delete_token), 'warn', who=who)
-        print(pal.ok_line('gone'))
+        store.add_event('tokens', 'the token of %s was taken away on the command line%s'
+                        % (norm_name(args.delete_token), '' if good else ' - into the trash'),
+                        'warn', who=who)
+        print(pal.ok_line('gone' if good else 'in the trash: otp --restore-token %s puts it back'
+                          % norm_name(args.delete_token)))
         return 0
 
     if getattr(args, 'not_in_directory', False) or getattr(args, 'delete_tokens', False):
@@ -3733,17 +3776,21 @@ def cli_main(argv=None):
             print('  ' + n)
         if len(names) > 20:
             print(pal.dim('  ... and %d more' % (len(names) - 20)))
-        cli_sure(args, '%d token(s)%s%s are taken away for good' % (
+        good = getattr(args, 'for_good', False) or not token_trash_days()
+        cli_sure(args, '%d token(s)%s%s are taken away %s' % (
             len(names), gone_from, ' holding "%s"' % args.search if args.search else
-            ('' if gone_from else ', every one')))
+            ('' if gone_from else ', every one'),
+            'for good' if good else 'into the trash (%d day(s))' % token_trash_days()))
         gone = 0
         for n in names:
+            if not good:
+                token_trash_put(store, n, who, 'the command line')
             if store.token_drop(n):
                 gone += 1
             for k in ('staged:', 'mailed:', 'disabled_from:'):
                 store.drop_meta(k + norm_name(n))
-        store.add_event('tokens', '%d token(s) taken away on the command line%s%s' % (
-            gone, ' -' + gone_from if gone_from else '',
+        store.add_event('tokens', '%d token(s) taken away on the command line%s%s%s' % (
+            gone, '' if good else ' into the trash', ' -' + gone_from if gone_from else '',
             ' - those holding "%s"' % args.search if args.search else ('' if gone_from else ' - every one')),
             'warn', who=who)
         print(pal.ok_line('%d gone' % gone))

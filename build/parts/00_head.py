@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.343'
+__version__ = '1.0.344'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -173,6 +173,12 @@ DEFAULTS = {
     'totp_algorithm': 'SHA1',
     'totp_window': 1,
     'admin_show_key': 1,
+    # A token taken away waits in the trash this many days, to be put back (1.0.344); 0 - taken
+    # away for good at once, as until now.
+    'token_trash_days': 30,
+    # How often each token owner's account is looked at in the directory (1.0.344), in hours:
+    # in the background, at most 10 a second, a directory not answering left be. 0: never.
+    'dir_check_hours': 4,
     'high_security': 0,
     # Root's actions only from rows of the database otp signed (1.0.231): a setting of this
     # node's config.json, never of the database. 0 - as until now.
@@ -562,7 +568,7 @@ TUNABLE = {
     'radius_unknown_log': (0, 1), 'radius_reject_delay_ms': (0, 10000),
     'totp_digits': (6, 8), 'totp_period': (15, 120),
     'totp_algorithm': ('SHA1', 'SHA256', 'SHA512'),
-    'totp_window': (0, 10), 'admin_show_key': (0, 1), 'high_security': (0, 1), 'db_guard': (0, 1), 'totp_disallow_reuse': (0, 1),
+    'totp_window': (0, 10), 'admin_show_key': (0, 1), 'token_trash_days': (0, 3650), 'dir_check_hours': (0, 168), 'high_security': (0, 1), 'db_guard': (0, 1), 'totp_disallow_reuse': (0, 1),
     'upgrade_check': (0, 1), 'upgrade_downgrade': (0, 1),
     'rate_limit_tries': (0, 100), 'rate_limit_s': (1, 86400),
     'lockout_after': (0, 1000), 'lockout_min': (1, 10080),
@@ -804,6 +810,8 @@ NAMES = {
     'totp_algorithm': 'The hash',
     'totp_window': 'Steps of clock drift allowed',
     'admin_show_key': 'Administrators may show a token\'s QR code and key',
+    'token_trash_days': 'Days a token taken away stays in the trash',
+    'dir_check_hours': 'Look at the owners\' accounts in the directory every (hours)',
     'high_security': 'High security',
     'db_guard': 'Guard against writes to the database',
     'upgrade_check': 'Look for a new version every day',
@@ -1202,6 +1210,19 @@ SAYS = {
                      'mail, syslog and backups, certificates not checked, weak TLS, SSH with '
                      'passwords, exports not locked and the rest listed above. Switched on only '
                      'once nothing stands against it; off by default.',
+    'token_trash_days': 'A token taken away - on these pages, one or many, or on the command line - '
+                        'waits in the trash (Tokens - Trash) this many days, with its key, recovery '
+                        'codes and settings, and is put back as it was with a click: the same QR '
+                        'code, nobody enrols again. Who took it away and when is kept with it. '
+                        'After that it is gone for good. 0: taken away for good at once, as '
+                        'before 1.0.344.',
+    'dir_check_hours': 'Whether each token\'s owner is still in the directory, and whether their '
+                       'account is switched off, locked out, or its password or itself expired - '
+                       'shown as flags in the list of tokens and found by its ready-made filters. '
+                       'Looked at in the background, gently: at most 10 accounts a second, only '
+                       'those not looked at within these hours, a directory that does not answer '
+                       'left be until the next hour (what was known stays). Signing in never '
+                       'waits for it. 0: never looked at.',
     'admin_show_key': 'A full administrator may open a token and show its QR code and key - '
                       'for somebody whose phone cannot scan the page, or to set the same '
                       'token up again. Whoever has the key can make the codes, so every look '
@@ -1872,7 +1893,7 @@ PANES = {
                'radius_ma_sticky'],
     'tokens': ['totp_issuer', 'totp_label', 'totp_digits', 'totp_period', 'totp_algorithm',
                'totp_window', 'totp_disallow_reuse', 'rate_limit_tries', 'rate_limit_s',
-               'lockout_after', 'lockout_min', 'admin_show_key',
+               'lockout_after', 'lockout_min', 'admin_show_key', 'token_trash_days', 'dir_check_hours',
                'scratch_count', 'scratch_digits', 'token_names_case', 'names_czsk_letters',
                'names_any_letters'],
     'portal': ['portal', 'portal_title', 'portal_realm', 'portal_hint', 'portal_who',

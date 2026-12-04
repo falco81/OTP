@@ -557,6 +557,7 @@ if (isset($_GET['api'])) {
     $reads = [
         'status' => '/api/status', 'dashboard' => '/api/dashboard', 'radius' => '/api/radius',
         'radius-row' => '/api/radius/row', 'otp' => '/api/otp', 'tokens' => '/api/tokens',
+        'tokens-picks' => '/api/tokens/picks', 'tokens-trash' => '/api/tokens/trash',
         'activity' => '/api/activity',
         'token' => '/api/token', 'clients' => '/api/clients', 'realms' => '/api/realms',
         'directories' => '/api/directories', 'settings' => '/api/settings',
@@ -584,6 +585,7 @@ if (isset($_GET['api'])) {
     ];
     $writes = [
         'token' => '/api/token', 'token-import' => '/api/token/import', 'tokens-backup' => '/api/tokens/backup', 'tokens-export' => '/api/tokens/export',
+        'tokens-bulk' => '/api/tokens/bulk', 'tokens-trash-do' => '/api/tokens/trash',
         'clients' => '/api/clients', 'realms' => '/api/realms',
         'directories' => '/api/directories', 'radtest' => '/api/radtest',
         'settings' => '/api/settings', 'isemon' => '/api/isemon', 'users' => '/api/users',

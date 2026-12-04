@@ -1945,17 +1945,117 @@ def _otp(h):
 
 
 # ---- the tokens -----------------------------------------------------------------------
+TOKEN_PICKS = {
+    # The ready-made filters of the list (1.0.344): a name, and its SQL.
+    'never': ('last_used IS NULL', ()),
+    'idle90': ('last_used IS NOT NULL AND last_used < ?', (lambda: time.time() - 90 * 86400,)),
+    'wrong': ('COALESCE(failures, 0) > 0', ()),
+    'locked': ('locked_until > ?', (lambda: time.time(),)),
+    'fewcodes': ("COALESCE(scratch_left, 0) <= 1 AND (kind IS NULL OR kind NOT IN ('mail', 'sms'))", ()),
+    'noname': ("COALESCE(display, '') = ''", ()),
+    'staged': ("COALESCE(pending_secret, '') <> ''", ()),
+}
+for _f in ('missing', 'disabled', 'locked', 'pw_expired', 'expired'):
+    # The flag as a word of its own (pw_expired is not expired), with no || - on MariaDB an OR.
+    TOKEN_PICKS['dir_' + _f] = ('name IN (SELECT SUBSTR(k, %d) FROM meta WHERE k LIKE ? AND '
+                                '(v LIKE ? OR v LIKE ?))' % (len(DIR_STATE) + 1),
+                                (DIR_STATE + '%', '%"f": "' + _f + '%', '%"f": "% ' + _f + '%'))
+TOKEN_PICKS['dir_any'] = ('name IN (SELECT SUBSTR(k, %d) FROM meta WHERE k LIKE ? AND '
+                          'v NOT LIKE ?)' % (len(DIR_STATE) + 1), (DIR_STATE + '%', '%"f": ""%'))
+TOKEN_PICKS['dir_ok'] = ('name IN (SELECT SUBSTR(k, %d) FROM meta WHERE k LIKE ? AND '
+                         'v LIKE ?)' % (len(DIR_STATE) + 1), (DIR_STATE + '%', '%"f": ""%'))
+TOKEN_PICKS['dir_none'] = ('name NOT IN (SELECT SUBSTR(k, %d) FROM meta WHERE k LIKE ?)'
+                           % (len(DIR_STATE) + 1), (DIR_STATE + '%',))
+del _f
+
+
+def token_pick_sql(pick):
+    if not pick:
+        return '', []
+    got = TOKEN_PICKS.get(pick)
+    if not got:
+        raise ApiError(400, 'no such ready-made filter: %s' % pick)
+    return got[0], [a() if callable(a) else a for a in got[1]]
+
+
+def token_with_pick(lq, pick):
+    """The search's SQL and a ready-made filter's, together."""
+    ps, pa = token_pick_sql(pick)
+    if not ps:
+        return (lq.sql, lq.args)
+    if not lq.sql:
+        return (ps, pa)
+    return ('(%s) AND (%s)' % (lq.sql, ps), list(lq.args) + pa)
+
+
+def token_pick_counts(store):
+    """How many each ready-made filter finds, kept 20 s."""
+    c = DIR_COUNTS
+    # Kept 20 s, and made again at once when a token is made, taken away or switched here.
+    gen = Storage.TOKEN_COUNTS['gen']
+    if c['got'] is not None and c['db'] == id(store.db) and c.get('gen') == gen and             0 <= time.time() - c['at'] < 20:
+        return dict(c['got'])
+    out = {}
+    for k in TOKEN_PICKS:
+        sql, args = token_pick_sql(k)
+        try:
+            out[k] = int(store.db.value('SELECT COUNT(*) AS n FROM tokens WHERE ' + sql, args, 0) or 0)
+        except Exception:                               # noqa: BLE001
+            out[k] = None
+    try:
+        out['dir_at'] = max([dir_state_read(r['v'])['at'] for r in store.db.rows(
+            'SELECT v FROM meta WHERE k LIKE ?', (DIR_STATE + '%',)) if dir_state_read(r['v'])] or [0])
+    except Exception:                                   # noqa: BLE001
+        out['dir_at'] = 0
+    c.update(at=time.time(), db=id(store.db), got=out, gen=gen)
+    return dict(out)
+
+
+@route('GET', '/api/tokens/picks')
+def _tokens_picks(h):
+    h.me()
+    try:
+        trash = int(h.store.db.value('SELECT COUNT(*) AS n FROM meta WHERE k LIKE ?',
+                                     (TOKEN_TRASH + '%',), 0) or 0)
+    except Exception:                                   # noqa: BLE001
+        trash = 0
+    try:
+        every = int(CONFIG.get('dir_check_hours', 4))
+    except (TypeError, ValueError):
+        every = 4
+    return {'counts': token_pick_counts(h.store), 'all': h.store.token_counts(),
+            'trash': trash, 'trash_days': token_trash_days(), 'dir_every': every,
+            'dir_busy': h.d.DIR_STATE_LOCK.locked() if hasattr(h.d, 'DIR_STATE_LOCK') else False}
+
+
 @route('GET', '/api/tokens')
 def _tokens(h):
     h.me()
     lq, bad = list_query('tokens', h.arg('q'))
     if bad:
         return {'rows': [], 'total': 0, 'q_error': bad, 'counts': h.store.token_counts()}
-    rows, total = h.store.tokens(q=lq.words, extra=(lq.sql, lq.args), state=h.arg('state'),
+    lq_extra = token_with_pick(lq, h.arg('pick'))
+    if h.arg('names_only') == '1':
+        # Every token the filter finds, by name (1.0.344): what is chosen with "every one".
+        rows, total = h.store.tokens(q=lq.words, extra=lq_extra, state=h.arg('state'),
+                                     limit=100000, kind=h.arg('kind'))
+        return {'names': [{'name': r['name'], 'state': r['state'], 'kind': r['kind'],
+                           'display': r.get('display') or ''} for r in rows], 'total': total}
+    rows, total = h.store.tokens(q=lq.words, extra=lq_extra, state=h.arg('state'),
                                  limit=h.num('limit', 100, 1, 5000), offset=h.num('offset', 0),
                                  sort=h.arg('sort', 'name'), desc=h.arg('desc') == '1',
                                  kind=h.arg('kind'))
+    states = {}
+    if rows:
+        # Each owner's account as last looked at (1.0.344), for the flags in the list.
+        try:
+            for r in h.store.db.rows('SELECT k, v FROM meta WHERE k IN (%s)' % ','.join(
+                    '?' * len(rows)), [DIR_STATE + r['name'] for r in rows]):
+                states[r['k'][len(DIR_STATE):]] = dir_state_read(r['v'])
+        except Exception:                               # noqa: BLE001
+            states = {}
     for r in rows:
+        r['dir'] = states.get(r['name'])
         r['last_client'] = h.store.client_name_of(r)
     # What "as the setting" is, for the table to show (1.0.85).
     return {'rows': rows, 'total': total, 'counts': h.store.token_counts(),
@@ -2067,8 +2167,16 @@ def _tokens_export(h):
     lq, bad = list_query('tokens', arg('q'))
     if bad:
         raise ApiError(400, bad)
-    rows, _ = h.store.tokens(q=lq.words, extra=(lq.sql, lq.args), state=arg('state'),
-                             limit=100000)
+    picked = b.get('names')
+    if picked is not None:
+        # The ones chosen on the page (1.0.344).
+        if not isinstance(picked, list) or not all(isinstance(n, str) for n in picked) or \
+                len(picked) > 100000:
+            raise ApiError(400, 'names is a list of names')
+        rows = [{'name': norm_name(n)} for n in dict.fromkeys(picked) if h.store.token(n)]
+    else:
+        rows, _ = h.store.tokens(q=lq.words, extra=(lq.sql, lq.args), state=arg('state'),
+                                 limit=100000)
     files = []
     done, lost, odd = 0, [], []
     if True:
@@ -2101,7 +2209,8 @@ def _tokens_export(h):
         files.append(('README.txt', ('\n'.join(notes) + '\n').encode('utf-8')))
     return dict(_export_out(h, s, files, 'otp-tokens-%s' % time.strftime('%Y%m%d-%H%M%S'),
                             '%d token(s) as .totp files%s' % (
-                                done, (' (filter: %s)' % arg('q')) if arg('q') else ''),
+                                done, ' (chosen on the page)' if picked is not None else
+                                (' (filter: %s)' % arg('q')) if arg('q') else ''),
                             lock, phrase), count=done, lost=lost)
 
 
@@ -2141,9 +2250,11 @@ def mailed_drop(store, name):
 
 @route('GET', '/api/token')
 def _token(h):
-    h.me()
+    s = h.me()
     name = norm_name(h.arg('name'))
     tok = h.store.token(name)
+    if tok:
+        token_look_note(h.store, s['name'], name, '%(who)s opened the token of %(name)s')
     checks, _ = h.store.otp_rows(hours=24 * 365, name=name, limit=30)
     reqs, _ = h.store.radius_rows(hours=24 * 365, user=name, limit=30)
     if not reqs and '@' not in name:
@@ -2151,6 +2262,7 @@ def _token(h):
     shown = h.store.token_shown(tok) if tok else None
     if shown:
         shown['last_client'] = h.store.client_name_of(tok)
+        shown['dir'] = dir_state_read(h.store.get_meta(DIR_STATE + name))      # 1.0.344
     return {'token': shown, 'checks': checks, 'requests': reqs,
             'name': name, 'mailed': mailed_get(h.store, name) if tok else {}}
 
@@ -2164,11 +2276,25 @@ def _token_do(h):
     s = h.me('tokenadmin')
     b = h.body()
     act = str(b.get('action') or '')
+    if act == 'dir_check':
+        # The owners' accounts looked at now, in the background and as gently (1.0.344).
+        if h.d.DIR_STATE_LOCK.locked():
+            return {'message': 'the accounts are being looked at already'}
+        h.d.dir_states_later(by=s['name'], force=True)
+        h.store.add_event('tokens', '%s asked for the owners\' accounts to be looked at in the '
+                          'directory' % s['name'], who=s['name'])
+        return {'message': 'the accounts are being looked at - at most 10 a second, in the '
+                           'background', 'busy': True}
     name = norm_name(b.get('name'))
     who = s['name']
     if act == 'fill_names':
         h.me('tokenadmin')
         got = h.d.fill_names(by=who, refresh=True)
+        # ...and the state of each account, looked at again in the background (1.0.344).
+        try:
+            h.d.dir_states_later(by=who, force=True)
+        except Exception:                               # noqa: BLE001
+            pass
         return dict(got, message='%d token(s) given their owner\'s name, %d renamed as the '
                     'directory has it now; %d not found in the directory, %d with no directory to '
                     'ask, %d could not be asked'
@@ -2586,13 +2712,17 @@ def _token_act(h, s, b, act, name, who):
                 s['role'] != 'fulladmin':
             raise ApiError(403, 'only a full administrator takes away a token in use - '
                                 'switch it off instead')
+        # Kept in the trash first (1.0.344), unless that is switched off.
+        kept = token_trash_put(h.store, name, who)
         h.store.token_drop(name)
         mailed_drop(h.store, name)
         tk._staged_forget(name)
         token_meta_forget(h.store, name)
-        h.store.add_event('tokens', '%s took away the token of %s' % (who, name), 'warn',
-                          who=who)
-        return {'message': 'the token of %s is gone' % name}
+        h.store.add_event('tokens', '%s took away the token of %s%s' % (
+            who, name, (' - in the trash for %d day(s)' % token_trash_days()) if kept else ''),
+            'warn', who=who)
+        return {'message': ('the token of %s is in the trash' if kept else
+                            'the token of %s is gone') % name, 'trash': bool(kept)}
     if act == 'scratch':
         # New recovery codes are working credentials of somebody else that
         # leave no trace on their phone (1.0.33): the same rule as showing a
@@ -2698,6 +2828,8 @@ def _token_act(h, s, b, act, name, who):
                                    src=h.client_ip(), dry=not b.get('use'))
         if not ok:
             h.failed('code-test')
+        token_look_note(h.store, who, name, '%(who)s tried a code of the token of %(name)s: '
+                        + ('right' if ok else 'wrong'), every=60)
         return {'good': ok, 'said': said, 'facts': facts}
     if act == 'confirm':
         ok, said = tk.confirm(name, str(b.get('code') or ''), how='admin', src=h.client_ip())
@@ -6163,6 +6295,327 @@ def token_meta_forget(store, name):
         store.drop_meta('disabled_from:' + norm_name(name))
     except Exception:                                   # noqa: BLE001
         pass
+
+
+# ---- the trash of tokens (1.0.344) ---------------------------------------------------------
+# A token taken away is kept a while - its whole row, its key still sealed and tied to its name,
+# what was kept beside it - in meta under trash:<when>:<hash of the name>, which goes over to the
+# other node as every row of meta does. Put back under the same name only, as it was: the same
+# key, the same recovery codes, the last code used (no code is good twice for it).
+TOKEN_TRASH = 'trash:'
+TOKEN_TRASH_META = ('staged:', 'mailed:', 'disabled_from:')
+
+
+def token_trash_days():
+    try:
+        return max(0, min(3650, int(CONFIG.get('token_trash_days', 30))))
+    except (TypeError, ValueError):
+        return 30
+
+
+def token_trash_put(store, name, who, how=''):
+    """The token of `name` kept in the trash before it is taken away; the key it is kept under,
+    or '' when the trash is switched off (0 days) or there is no token."""
+    days = token_trash_days()
+    name = norm_name(name)
+    if not days:
+        return ''
+    row = store.token(name)
+    if not row:
+        return ''
+    row = {k: v for k, v in dict(row).items() if k != 'id'}
+    beside = {}
+    for p in TOKEN_TRASH_META:
+        v = store.get_meta(p + name)
+        if v is not None:
+            beside[p] = v
+    at = time.time()
+    key = '%s%d:%s' % (TOKEN_TRASH, int(at * 1000),
+                       hashlib.sha256(name.encode('utf-8')).hexdigest()[:20])
+    entry = {'name': name, 'row': row, 'beside': beside, 'by': str(who or '')[:190],
+             'at': at, 'how': str(how or '')[:200], 'ends': at + days * 86400}
+    store.set_meta(key, json.dumps(entry, default=str))
+    return key
+
+
+def _token_trash_read(store, key):
+    got = store.get_meta(key)
+    if not got:
+        return None
+    try:
+        e = json.loads(got)
+    except ValueError:
+        return None
+    if not isinstance(e, dict) or not isinstance(e.get('row'), dict) or not e.get('name'):
+        return None
+    return e
+
+
+def token_trash_list(store):
+    """What the trash holds, newest first: never a key, never a code."""
+    out = []
+    for r in store.db.rows("SELECT k, v FROM meta WHERE k LIKE 'trash:%'"):
+        try:
+            e = json.loads(r['v'])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(e, dict) or not isinstance(e.get('row'), dict):
+            continue
+        row = e['row']
+        out.append({'key': r['k'], 'name': e.get('name'), 'display': row.get('display') or '',
+                    'state': row.get('state') or 'active', 'kind': token_kind(row),
+                    'dest': row.get('dest') or '', 'note': row.get('note') or '',
+                    'created': row.get('created'), 'created_by': row.get('created_by') or '',
+                    'last_used': row.get('last_used'), 'scratch_left': row.get('scratch_left') or 0,
+                    'by': e.get('by') or '', 'at': e.get('at'), 'ends': e.get('ends'),
+                    'how': e.get('how') or '',
+                    'taken': bool(store.token(e.get('name') or ''))})
+    out.sort(key=lambda x: -(fnum(x.get('at')) or 0))
+    return out
+
+
+def token_trash_back(store, key, who, daemon=None):
+    """A token in the trash put back as it was. ValueError says why not."""
+    e = _token_trash_read(store, key)
+    if not e:
+        raise ValueError('that is not in the trash (any more)')
+    name = norm_name(e['name'])
+    if store.token(name):
+        raise ValueError('%s has a token again - take that one away first, or leave this one '
+                         'in the trash' % name)
+    row = dict(e['row'])
+    row.pop('id', None)
+    row['name'] = name
+    # Only what otp sealed, tied to this name: a row written into the trash by hand opens nothing.
+    sec = row.get('secret') or ''
+    if sec and (not sec.startswith(SEALED2) or unseal_secret(sec, token_bind(name)) is None):
+        raise ValueError('the key of this token cannot be opened on this machine - it cannot be '
+                         'put back')
+    for c in ('pending_secret', 'scratch_sealed', 'pending_scratch'):
+        v = row.get(c)
+        if isinstance(v, str) and v and not v.startswith(SEALED2):
+            raise ValueError('this token was not kept by otp - it cannot be put back')
+    bad = name_letters_problem(name)
+    if bad:
+        raise ValueError(bad)
+    store._token_new(name, row)
+    store.token_counts_stale()
+    for p, v in odict(e.get('beside')).items():
+        if p in TOKEN_TRASH_META and isinstance(v, str):
+            store.set_meta(p + name, v)
+    store.drop_meta(key)
+    return name
+
+
+def token_trash_drop(store, key):
+    return bool(store.drop_meta(key))
+
+
+def token_trash_tidy(store):
+    """What is over its days gone for good; with the trash switched off, everything."""
+    days = token_trash_days()
+    now = time.time()
+    gone = 0
+    for r in store.db.rows("SELECT k, v FROM meta WHERE k LIKE 'trash:%'"):
+        try:
+            e = json.loads(r['v'])
+            ends = fnum(e.get('ends')) if isinstance(e, dict) else 0
+            at = fnum(e.get('at')) if isinstance(e, dict) else 0
+        except (TypeError, ValueError):
+            ends = at = 0
+        # Shortened since: the setting now, not the one when it was taken away.
+        if not days or not ends or now >= ends or (at and now >= at + days * 86400):
+            if store.drop_meta(r['k']):
+                gone += 1
+    if gone:
+        store.add_event('tokens', '%d token(s) left the trash for good - %s' % (
+            gone, 'their days were over' if days else 'the trash is switched off'))
+    return gone
+
+
+# The looks at a token written down (1.0.344): once per administrator and token in ten minutes.
+TOKEN_LOOK_SEEN = {}
+TOKEN_LOOK_LOCK = threading.Lock()
+
+
+def token_look_note(store, who, name, what, level='info', every=600):
+    now = time.time()
+    k = (who, name, what)
+    with TOKEN_LOOK_LOCK:
+        if now - TOKEN_LOOK_SEEN.get(k, 0) < every:
+            return False
+        TOKEN_LOOK_SEEN[k] = now
+        if len(TOKEN_LOOK_SEEN) > 5000:
+            TOKEN_LOOK_SEEN.clear()
+    store.add_event('tokens', what % {'who': who, 'name': name}, level, who=who)
+    return True
+
+
+TOKEN_BULK = ('disable', 'enable', 'unlock', 'delete', 'note', 'window', 'lang', 'mail_fmt')
+
+
+@route('POST', '/api/tokens/bulk')
+def _tokens_bulk(h):
+    """One thing done to many tokens (1.0.344): each as the same thing done to one is - its own
+    rules, its own lock, its own event - and one event for them all."""
+    s = h.me('tokenadmin')
+    b = h.body()
+    act = str(b.get('action') or '')
+    if act not in TOKEN_BULK:
+        raise ApiError(400, 'no such thing to do to many tokens: %s' % act)
+    names = b.get('names')
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+        raise ApiError(400, 'which tokens?')
+    if len(names) > 1000:
+        raise ApiError(400, 'at most 1000 at a time')
+    who = s['name']
+    one = {'action': act}
+    if act == 'note':
+        how = str(b.get('how') or 'set')
+        if how not in ('set', 'add'):
+            raise ApiError(400, 'a note is set or added to')
+        text = b.get('note')
+        if not isinstance(text, str):
+            raise ApiError(400, 'note is a piece of text here')
+    elif act == 'window':
+        try:
+            w = int(b.get('window', -1))
+        except (TypeError, ValueError):
+            raise ApiError(400, 'the window is a number')
+        if not -1 <= w <= 20:
+            raise ApiError(400, 'the window is -1 (the setting) or 0 to 20 steps')
+        one['window'] = w
+    elif act in ('lang', 'mail_fmt'):
+        v = b.get('value')
+        if not isinstance(v, str) or v not in (('', 'cs', 'en') if act == 'lang' else ('', 'html', 'text')):
+            raise ApiError(400, 'no such choice: %s' % v)
+        one['value'] = v
+    done, skipped, failed = [], [], []
+    seen = set()
+    for raw in names:
+        name = norm_name(raw)
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        tok = h.store.token(name)
+        if not tok:
+            skipped.append({'name': name, 'why': 'no token (any more)'})
+            continue
+        if act == 'mail_fmt' and token_kind(tok) != 'mail':
+            skipped.append({'name': name, 'why': 'its codes do not come by mail'})
+            continue
+        if act == 'enable' and tok.get('state') != 'disabled':
+            skipped.append({'name': name, 'why': 'it is not switched off'})
+            continue
+        if act == 'disable' and tok.get('state') == 'disabled':
+            skipped.append({'name': name, 'why': 'it is switched off already'})
+            continue
+        bb = dict(one, name=name)
+        if act == 'note':
+            old = str(tok.get('note') or '')
+            bb['note'] = (text if how == 'set' or not old.strip()
+                          else (old.rstrip() + ' · ' + text) if text.strip() else old)[:400]
+        try:
+            with h.d.tokens.lock_of(name):
+                h._token_locks = [h.d.tokens.lock_of(name)]
+                try:
+                    _token_act(h, s, bb, act, name, who)
+                finally:
+                    h._token_locks = []
+            done.append(name)
+        except ApiError as e:
+            failed.append({'name': name, 'why': str(getattr(e, 'msg', '') or e)})
+        except Exception as e:                          # noqa: BLE001
+            failed.append({'name': name, 'why': str(e)[:200]})
+    words = {'disable': 'switched off', 'enable': 'switched on', 'unlock': 'let try again',
+             'delete': 'took away' + (' (to the trash)' if token_trash_days() else ' for good'),
+             'note': 'changed the note of', 'window': 'set the clock drift of',
+             'lang': 'set the language of', 'mail_fmt': 'set the mail format of'}[act]
+    if done:
+        h.store.add_event('tokens', '%s %s %d token(s) at once%s%s' % (
+            who, words, len(done), (' - %d left as they were' % len(skipped)) if skipped else '',
+            (', %d refused' % len(failed)) if failed else ''),
+            'warn' if act in ('delete', 'disable') else 'info', who=who)
+    return {'done': done, 'skipped': skipped, 'failed': failed,
+            'message': '%d done%s%s' % (len(done), (', %d left as they were' % len(skipped))
+                                        if skipped else '',
+                                        (', %d refused' % len(failed)) if failed else '')}
+
+
+@route('GET', '/api/tokens/trash')
+def _tokens_trash(h):
+    h.me()
+    try:
+        token_trash_tidy(h.store)
+    except Exception:                                   # noqa: BLE001
+        pass
+    rows = token_trash_list(h.store)
+    q = str(h.arg('q') or '').strip().lower()
+    if q:
+        rows = [r for r in rows if q in ('%s %s %s %s' % (r['name'], r['display'], r['note'],
+                                                          r['by'])).lower()]
+    return {'rows': rows, 'days': token_trash_days(), 'total': len(rows)}
+
+
+@route('POST', '/api/tokens/trash')
+def _tokens_trash_do(h):
+    s = h.me('tokenadmin')
+    b = h.body()
+    act = str(b.get('action') or '')
+    keys = b.get('keys')
+    if act == 'empty':
+        h.me('fulladmin')
+        keys = [r['key'] for r in token_trash_list(h.store)]
+    elif not isinstance(keys, list) or not keys or not all(isinstance(k, str) and
+                                                          k.startswith(TOKEN_TRASH) for k in keys):
+        raise ApiError(400, 'which ones in the trash?')
+    if len(keys) > 1000:
+        raise ApiError(400, 'at most 1000 at a time')
+    who = s['name']
+    done, failed = [], []
+    if act in ('purge', 'empty'):
+        # For good: a full administrator's, as taking away a token in use is.
+        h.me('fulladmin')
+        names = []
+        for k in keys:
+            e = _token_trash_read(h.store, k)
+            if token_trash_drop(h.store, k):
+                done.append(k)
+                names.append((e or {}).get('name') or '?')
+        if done:
+            h.store.add_event('tokens', '%s took %d token(s) out of the trash for good: %s' % (
+                who, len(done), ', '.join(names[:30]) + (' ...' if len(names) > 30 else '')),
+                'warn', who=who)
+        return {'done': done, 'failed': failed, 'message': '%d gone for good' % len(done)}
+    if act != 'restore':
+        raise ApiError(400, 'no such thing to do in the trash: %s' % act)
+    names = []
+    for k in keys:
+        e = _token_trash_read(h.store, k)
+        if not e:
+            failed.append({'key': k, 'why': 'not in the trash (any more)'})
+            continue
+        name = norm_name(e['name'])
+        # A token in use put back is a working key handed out again: a full administrator's,
+        # as taking one away is; a token administrator puts back one that was waiting.
+        if (e['row'].get('state') or 'active') != 'pending' and s['role'] != 'fulladmin':
+            failed.append({'key': k, 'name': name, 'why': 'only a full administrator puts back '
+                                                          'a token that was in use'})
+            continue
+        try:
+            with h.d.tokens.lock_of(name):
+                token_trash_back(h.store, k, who, h.d)
+            done.append(k)
+            names.append(name)
+            h.store.add_event('tokens', '%s put the token of %s back from the trash (taken away '
+                              'by %s on %s)' % (who, name, e.get('by') or '?',
+                                                time.strftime('%Y-%m-%d %H:%M',
+                                                              time.localtime(fnum(e.get('at'))))),
+                              'warn', who=who)
+        except ValueError as x:
+            failed.append({'key': k, 'name': name, 'why': str(x)})
+    return {'done': done, 'names': names, 'failed': failed,
+            'message': '%d put back%s' % (len(done), (', %d not' % len(failed)) if failed else '')}
 
 
 def token_switch_state(store, name, on):

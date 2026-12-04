@@ -34,6 +34,47 @@ USER_ATTRS = ('distinguishedName', 'sAMAccountName', 'userPrincipalName', 'displ
 # stays set after the lockout is over.
 AD_UACC_LOCKED = 0x10
 AD_UACC_PW_EXPIRED = 0x800000
+# What is wrong with a token owner's account in the directory (1.0.344), in meta per token.
+DIR_STATE = 'dirstate:'
+DIR_FLAGS = ('missing', 'disabled', 'locked', 'pw_expired', 'expired')
+
+
+def dir_state_flags(entry, now=None):
+    """The flags of an entry as find_user gives it: [] when all is well."""
+    now = now or time.time()
+    if not entry:
+        return ['missing']
+    if entry.get('many'):
+        return []
+    out = []
+    if entry.get('disabled'):
+        out.append('disabled')
+    if entry.get('locked'):
+        out.append('locked')
+    if entry.get('pw_expired'):
+        out.append('pw_expired')
+    exp = entry.get('expires')
+    if exp and exp < now:
+        out.append('expired')
+    return out
+
+
+def dir_state_read(v):
+    try:
+        e = json.loads(v) if v else None
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(e, dict):
+        return None
+    return {'f': [f for f in str(e.get('f') or '').split() if f in DIR_FLAGS],
+            'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0)}
+
+
+DIR_COUNTS = {'at': 0.0, 'db': None, 'got': None}
+
+
+def dir_state_counts_stale():
+    DIR_COUNTS['at'] = 0.0
 # Where a person's e-mail address and mobile number are read (1.0.229), in the order tried -
 # the first with a value is taken. As until now unless changed on the directory's card.
 DIR_MAIL_DEFAULT = ('mail',)
