@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.342'
+__version__ = '1.0.343'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -7550,7 +7550,7 @@ LIST_FIELDS = {
 # What each field means, with an example - what the box offers as one types.
 LIST_FIELD_SAYS = {
     'tokens': [('name', 'the name of the token', 'name:novak*'),
-               ('owner', 'the owner\'s name from the directory', 'owner:"Jan Novak"'),
+               ('owner', 'the owner\'s name from the directory - "" for none', 'owner:"Jan Novak"'),
                ('state', 'active, pending or disabled', 'state:pending'),
                ('realm', 'what follows the @', 'realm:example.cz'),
                ('by', 'who or what made it', 'by:import*'),
@@ -7810,6 +7810,11 @@ class ListQuery(object):
         column, kind = self.fields[name.lower()]
         self._name = name.lower()
         quoted = value.startswith('"')
+        if value == '""' and kind == 'text':
+            # Empty, written so (1.0.343): owner:"" - the tokens with no owner's name.
+            neg = bool(lead) != (op == '!=')
+            empty = "COALESCE(%s, '') = ''" % column
+            return ('NOT (%s)' % empty if neg else empty, [])
         value = value.strip('"')
         if value == '':
             return None                      # still being typed
@@ -18575,6 +18580,37 @@ class Daemon(object):
                                  who=by or None)
         return done
 
+    def not_in_directory(self, names):
+        """The tokens whose owner the directory of their realm does not find (1.0.343): gone from
+        it, those brought over from an old otp included. Each asked as Names from the directory
+        asks it; found with no name of their own is found. A directory not reached: its tokens
+        are neither - counted as could not be asked, never taken as gone."""
+        got = {'missing': [], 'found': 0, 'no_directory': 0, 'trouble': 0}
+        dead = set()
+        for name in names:
+            realm = self.store.realm_for(name)
+            ad = self.dirs.get(str((realm or {}).get('directory') or '').lower())
+            if not realm or not ad:
+                got['no_directory'] += 1
+                continue
+            if ad.name in dead:
+                got['trouble'] += 1
+                continue
+            lookup = realm.get('lookup') or ''
+            if lookup not in ('upn', 'sam'):
+                lookup = 'upn' if '@' in name else 'sam'
+            try:
+                entry = ad.find_user(name, lookup)
+            except Exception:                           # noqa: BLE001
+                dead.add(ad.name)
+                got['trouble'] += 1
+                continue
+            if entry:
+                got['found'] += 1
+            else:
+                got['missing'].append(name)
+        return got
+
     def fill_names_later(self, names=None, by=''):
         threading.Thread(target=lambda: self.fill_names(names, by=by), name='fill-names',
                          daemon=True).start()
@@ -22756,6 +22792,14 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
             except smtplib.SMTPException as e:
                 step('sign in as %s (%s)' % (user, auth.upper()), False,
                      '%s · it offers: %s' % (e, ' '.join(offered) or 'nothing'))
+                if offered and not set(offered) & {'PLAIN', 'LOGIN', 'CRAM-MD5', 'XOAUTH2'}:
+                    # Only NTLM or Kerberos (1.0.343) - Exchange's way on port 25 and before TLS. otp
+                    # never signs in by NTLM; what to choose on either side said, not a riddle.
+                    raise MailError('the mail server offers signing in only by %s, which otp does not use - '
+                                    'Exchange offers LOGIN once TLS is started: port 587 with STARTTLS '
+                                    '(its Client Frontend connector); or a receive connector for this '
+                                    'machine\'s address that relays with no signing in, and Signing in '
+                                    'none here' % ' '.join(offered), steps)
                 raise MailError('signing in failed: %s' % e, steps)
         if msg is not None:
             refused = conn.send_message(msg, to_addrs=list(to))
@@ -61296,7 +61340,10 @@ def snmp_mib_clock(daemon, store, db_ok):
     c = clock_state_here()
     ref = c.get('ref')
     skew = c.get('skew')
-    return [(B + (1, 0), 'int', 1 if c.get('engaged') else 0),
+    # 1 only while this node indeed holds the codes back - stepped aside for its clock or its
+    # directory (1.0.343): it was 1 while the guard was switched on at all, and Zabbix had "The clock
+    # guard holds codes back" (High) on every node from Measure and warn on, the clocks right.
+    return [(B + (1, 0), 'int', 1 if c.get('engaged') and c.get('role') == 'aside' else 0),
             (B + (2, 0), 'str', str(c.get('mode') or '')),
             (B + (3, 0), 'int', _sn_i32(float(ref) * 1000) if isinstance(ref, (int, float)) else 0),
             (B + (4, 0), 'int', _sn_i32(float(skew) * 1000) if isinstance(skew, (int, float)) else 0),
@@ -70079,6 +70126,12 @@ def build_parser():
     g.add_argument('--disable-token', metavar='NAME', help='switch a token off, keeping it')
     g.add_argument('--enable-token', metavar='NAME', help='switch it on again')
     g.add_argument('--delete-token', metavar='NAME', help='take a token away for good')
+    g.add_argument('--delete-tokens', action='store_true', help='take every token away for good - '
+                   'or with --search TEXT those holding it (name, note, owner\'s name, address); '
+                   'the names shown and asked once (--yes: not asked)')
+    g.add_argument('--not-in-directory', action='store_true', help='the tokens whose owner the '
+                   'directory of their realm no longer finds (with --search TEXT: of those holding '
+                   'it); with --delete-tokens those are taken away')
     g.add_argument('--scratch', metavar='NAME', help='new recovery codes for NAME')
     g.add_argument('--unlock', metavar='NAME', help='forget the wrong codes, so NAME may try '
                    'again at once')
@@ -73112,6 +73165,49 @@ def cli_main(argv=None):
         store.add_event('tokens', 'the token of %s was taken away on the command line'
                         % norm_name(args.delete_token), 'warn', who=who)
         print(pal.ok_line('gone'))
+        return 0
+
+    if getattr(args, 'not_in_directory', False) or getattr(args, 'delete_tokens', False):
+        # Many at once (1.0.343) - on the command line only, each as --delete-token takes one.
+        rows, total = store.tokens(q=args.search, limit=1000000)
+        names = [r['name'] for r in rows]
+        gone_from = ''
+        if getattr(args, 'not_in_directory', False) and names:
+            print(pal.dim('  %d token(s): each owner asked of the directory of its realm...' % len(names)))
+            nd = Daemon(store, serve=False).not_in_directory(names)
+            names = nd['missing']
+            print(pal.dim('  %d found there, %d no longer, %d with no directory to ask, %d could not be '
+                          'asked (those are left be)' % (nd['found'], len(names), nd['no_directory'],
+                                                         nd['trouble'])))
+            gone_from = ' whose owner the directory no longer finds'
+            if not getattr(args, 'delete_tokens', False):
+                if args.json:
+                    out(dict(nd))
+                    return 0
+                for n in names:
+                    print('  ' + n)
+                return 0
+        if not names:
+            print(pal.dim('  no token%s%s' % (gone_from, ' holds "%s"' % args.search if args.search else '')))
+            return 0
+        for n in names[:20]:
+            print('  ' + n)
+        if len(names) > 20:
+            print(pal.dim('  ... and %d more' % (len(names) - 20)))
+        cli_sure(args, '%d token(s)%s%s are taken away for good' % (
+            len(names), gone_from, ' holding "%s"' % args.search if args.search else
+            ('' if gone_from else ', every one')))
+        gone = 0
+        for n in names:
+            if store.token_drop(n):
+                gone += 1
+            for k in ('staged:', 'mailed:', 'disabled_from:'):
+                store.drop_meta(k + norm_name(n))
+        store.add_event('tokens', '%d token(s) taken away on the command line%s%s' % (
+            gone, ' -' + gone_from if gone_from else '',
+            ' - those holding "%s"' % args.search if args.search else ('' if gone_from else ' - every one')),
+            'warn', who=who)
+        print(pal.ok_line('%d gone' % gone))
         return 0
 
     if args.scratch:

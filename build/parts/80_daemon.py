@@ -1360,6 +1360,37 @@ class Daemon(object):
                                  who=by or None)
         return done
 
+    def not_in_directory(self, names):
+        """The tokens whose owner the directory of their realm does not find (1.0.343): gone from
+        it, those brought over from an old otp included. Each asked as Names from the directory
+        asks it; found with no name of their own is found. A directory not reached: its tokens
+        are neither - counted as could not be asked, never taken as gone."""
+        got = {'missing': [], 'found': 0, 'no_directory': 0, 'trouble': 0}
+        dead = set()
+        for name in names:
+            realm = self.store.realm_for(name)
+            ad = self.dirs.get(str((realm or {}).get('directory') or '').lower())
+            if not realm or not ad:
+                got['no_directory'] += 1
+                continue
+            if ad.name in dead:
+                got['trouble'] += 1
+                continue
+            lookup = realm.get('lookup') or ''
+            if lookup not in ('upn', 'sam'):
+                lookup = 'upn' if '@' in name else 'sam'
+            try:
+                entry = ad.find_user(name, lookup)
+            except Exception:                           # noqa: BLE001
+                dead.add(ad.name)
+                got['trouble'] += 1
+                continue
+            if entry:
+                got['found'] += 1
+            else:
+                got['missing'].append(name)
+        return got
+
     def fill_names_later(self, names=None, by=''):
         threading.Thread(target=lambda: self.fill_names(names, by=by), name='fill-names',
                          daemon=True).start()

@@ -665,6 +665,12 @@ def build_parser():
     g.add_argument('--disable-token', metavar='NAME', help='switch a token off, keeping it')
     g.add_argument('--enable-token', metavar='NAME', help='switch it on again')
     g.add_argument('--delete-token', metavar='NAME', help='take a token away for good')
+    g.add_argument('--delete-tokens', action='store_true', help='take every token away for good - '
+                   'or with --search TEXT those holding it (name, note, owner\'s name, address); '
+                   'the names shown and asked once (--yes: not asked)')
+    g.add_argument('--not-in-directory', action='store_true', help='the tokens whose owner the '
+                   'directory of their realm no longer finds (with --search TEXT: of those holding '
+                   'it); with --delete-tokens those are taken away')
     g.add_argument('--scratch', metavar='NAME', help='new recovery codes for NAME')
     g.add_argument('--unlock', metavar='NAME', help='forget the wrong codes, so NAME may try '
                    'again at once')
@@ -3698,6 +3704,49 @@ def cli_main(argv=None):
         store.add_event('tokens', 'the token of %s was taken away on the command line'
                         % norm_name(args.delete_token), 'warn', who=who)
         print(pal.ok_line('gone'))
+        return 0
+
+    if getattr(args, 'not_in_directory', False) or getattr(args, 'delete_tokens', False):
+        # Many at once (1.0.343) - on the command line only, each as --delete-token takes one.
+        rows, total = store.tokens(q=args.search, limit=1000000)
+        names = [r['name'] for r in rows]
+        gone_from = ''
+        if getattr(args, 'not_in_directory', False) and names:
+            print(pal.dim('  %d token(s): each owner asked of the directory of its realm...' % len(names)))
+            nd = Daemon(store, serve=False).not_in_directory(names)
+            names = nd['missing']
+            print(pal.dim('  %d found there, %d no longer, %d with no directory to ask, %d could not be '
+                          'asked (those are left be)' % (nd['found'], len(names), nd['no_directory'],
+                                                         nd['trouble'])))
+            gone_from = ' whose owner the directory no longer finds'
+            if not getattr(args, 'delete_tokens', False):
+                if args.json:
+                    out(dict(nd))
+                    return 0
+                for n in names:
+                    print('  ' + n)
+                return 0
+        if not names:
+            print(pal.dim('  no token%s%s' % (gone_from, ' holds "%s"' % args.search if args.search else '')))
+            return 0
+        for n in names[:20]:
+            print('  ' + n)
+        if len(names) > 20:
+            print(pal.dim('  ... and %d more' % (len(names) - 20)))
+        cli_sure(args, '%d token(s)%s%s are taken away for good' % (
+            len(names), gone_from, ' holding "%s"' % args.search if args.search else
+            ('' if gone_from else ', every one')))
+        gone = 0
+        for n in names:
+            if store.token_drop(n):
+                gone += 1
+            for k in ('staged:', 'mailed:', 'disabled_from:'):
+                store.drop_meta(k + norm_name(n))
+        store.add_event('tokens', '%d token(s) taken away on the command line%s%s' % (
+            gone, ' -' + gone_from if gone_from else '',
+            ' - those holding "%s"' % args.search if args.search else ('' if gone_from else ' - every one')),
+            'warn', who=who)
+        print(pal.ok_line('%d gone' % gone))
         return 0
 
     if args.scratch:

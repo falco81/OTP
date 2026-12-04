@@ -590,6 +590,14 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
             except smtplib.SMTPException as e:
                 step('sign in as %s (%s)' % (user, auth.upper()), False,
                      '%s · it offers: %s' % (e, ' '.join(offered) or 'nothing'))
+                if offered and not set(offered) & {'PLAIN', 'LOGIN', 'CRAM-MD5', 'XOAUTH2'}:
+                    # Only NTLM or Kerberos (1.0.343) - Exchange's way on port 25 and before TLS. otp
+                    # never signs in by NTLM; what to choose on either side said, not a riddle.
+                    raise MailError('the mail server offers signing in only by %s, which otp does not use - '
+                                    'Exchange offers LOGIN once TLS is started: port 587 with STARTTLS '
+                                    '(its Client Frontend connector); or a receive connector for this '
+                                    'machine\'s address that relays with no signing in, and Signing in '
+                                    'none here' % ' '.join(offered), steps)
                 raise MailError('signing in failed: %s' % e, steps)
         if msg is not None:
             refused = conn.send_message(msg, to_addrs=list(to))

@@ -550,7 +550,10 @@ def snmp_mib_clock(daemon, store, db_ok):
     c = clock_state_here()
     ref = c.get('ref')
     skew = c.get('skew')
-    return [(B + (1, 0), 'int', 1 if c.get('engaged') else 0),
+    # 1 only while this node indeed holds the codes back - stepped aside for its clock or its
+    # directory (1.0.343): it was 1 while the guard was switched on at all, and Zabbix had "The clock
+    # guard holds codes back" (High) on every node from Measure and warn on, the clocks right.
+    return [(B + (1, 0), 'int', 1 if c.get('engaged') and c.get('role') == 'aside' else 0),
             (B + (2, 0), 'str', str(c.get('mode') or '')),
             (B + (3, 0), 'int', _sn_i32(float(ref) * 1000) if isinstance(ref, (int, float)) else 0),
             (B + (4, 0), 'int', _sn_i32(float(skew) * 1000) if isinstance(skew, (int, float)) else 0),

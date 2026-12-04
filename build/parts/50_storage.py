@@ -157,7 +157,7 @@ LIST_FIELDS = {
 # What each field means, with an example - what the box offers as one types.
 LIST_FIELD_SAYS = {
     'tokens': [('name', 'the name of the token', 'name:novak*'),
-               ('owner', 'the owner\'s name from the directory', 'owner:"Jan Novak"'),
+               ('owner', 'the owner\'s name from the directory - "" for none', 'owner:"Jan Novak"'),
                ('state', 'active, pending or disabled', 'state:pending'),
                ('realm', 'what follows the @', 'realm:example.cz'),
                ('by', 'who or what made it', 'by:import*'),
@@ -417,6 +417,11 @@ class ListQuery(object):
         column, kind = self.fields[name.lower()]
         self._name = name.lower()
         quoted = value.startswith('"')
+        if value == '""' and kind == 'text':
+            # Empty, written so (1.0.343): owner:"" - the tokens with no owner's name.
+            neg = bool(lead) != (op == '!=')
+            empty = "COALESCE(%s, '') = ''" % column
+            return ('NOT (%s)' % empty if neg else empty, [])
         value = value.strip('"')
         if value == '':
             return None                      # still being typed
