@@ -1,0 +1,7 @@
+## 1.0.346 — 4 December 2026
+
+**Added (access)**: *Settings - Roles* - *The keys of tokens*, for a token administrator: see the QR code and key, see the code now, see the recovery codes, make new ones, send the QR code by mail, export as .totp, move a token to another person. Off as they come - a full administrator's alone, as before - and given one by one; within the domains the role looks after, only where *Settings - The tokens* lets keys be shown, every use an event as a full administrator's. Mailed with its recovery codes only where the role may see them.
+
+**Added (access)**: *What they see of a token*, for a token administrator and a read-only account: open a token, its sign-ins and codes, when and where it was used, where the codes go, the note, the owner's account in the directory, where the QR code went. Switched off, the piece is not sent to the page at all - the list and the token's window show it empty and say what the role does not see; a note or an address not seen is not written over. On as they come - as before.
+
+**Changed (access)**: ready-made sets *Everything, keys too* and *Almost nothing* (both roles); *Enrolment desk* hands tokens over shown or by mail. The Roles pane is saved with the one save bar at the bottom - its buttons on the left - as every other pane. The switches *Bring tokens over* and *Export* of 1.0.345 are gone: both were a full administrator's whatever they said (*Export as .totp* is the one now).

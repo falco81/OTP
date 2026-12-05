@@ -20,30 +20,47 @@ ROLE_RANK = {'readonly': 1, 'tokenadmin': 2, 'fulladmin': 3}
 RBAC_META = 'rbac'
 RBAC_ROLES = ('tokenadmin', 'readonly')
 RBAC_CACHE_S = 5.0
-# key, kind ('see' or 'do'), the roles it can narrow, words
+# key, kind, the roles it can narrow, words, as it comes (1.0.346). The kinds: 'see' a tab and its
+# lists; 'view' a piece of a token; 'do' a thing done to tokens; 'key' a thing that hands a token's key
+# or codes over - a full administrator's alone until a token administrator is given it, as before.
 RBAC_PERMS = (
-    ('see.overview', 'see', ('tokenadmin', 'readonly'), 'the Overview'),
-    ('see.requests', 'see', ('tokenadmin', 'readonly'), 'the Log of sign-ins'),
-    ('see.enrolment', 'see', ('tokenadmin', 'readonly'), 'the Enrolment'),
-    ('see.events', 'see', ('tokenadmin', 'readonly'), 'the Events'),
-    ('see.settings', 'see', ('tokenadmin', 'readonly'), 'the Settings'),
-    ('see.mailq', 'see', ('tokenadmin', 'readonly'), 'the outgoing mail'),
-    ('see.test', 'see', ('tokenadmin',), 'the Test'),
-    ('see.whois', 'see', ('tokenadmin',), 'a person in the directory'),
-    ('tok.create', 'do', ('tokenadmin',), 'make tokens'),
-    ('tok.switch', 'do', ('tokenadmin',), 'switch tokens off and on'),
-    ('tok.unlock', 'do', ('tokenadmin',), 'let a token try again'),
-    ('tok.edit', 'do', ('tokenadmin',), 'edit a token'),
-    ('tok.delete', 'do', ('tokenadmin',), 'take tokens away'),
-    ('tok.trash', 'do', ('tokenadmin',), 'put tokens back from the trash'),
-    ('tok.test', 'do', ('tokenadmin',), 'try a code'),
-    ('tok.bulk', 'do', ('tokenadmin',), 'do things to many tokens at once'),
-    ('tok.dir', 'do', ('tokenadmin',), 'ask the directory about the owners'),
-    ('tok.import', 'do', ('tokenadmin',), 'bring tokens over'),
-    ('tok.export', 'do', ('tokenadmin',), 'export tokens'),
-    ('tok.mailq', 'do', ('tokenadmin',), 'send mail again or throw it away'),
+    ('see.overview', 'see', ('tokenadmin', 'readonly'), 'the Overview', True),
+    ('see.requests', 'see', ('tokenadmin', 'readonly'), 'the Log of sign-ins', True),
+    ('see.enrolment', 'see', ('tokenadmin', 'readonly'), 'the Enrolment', True),
+    ('see.events', 'see', ('tokenadmin', 'readonly'), 'the Events', True),
+    ('see.settings', 'see', ('tokenadmin', 'readonly'), 'the Settings', True),
+    ('see.mailq', 'see', ('tokenadmin', 'readonly'), 'the outgoing mail', True),
+    ('see.test', 'see', ('tokenadmin',), 'the Test', True),
+    ('see.whois', 'see', ('tokenadmin',), 'a person in the directory', True),
+    ('view.open', 'view', ('tokenadmin', 'readonly'), 'open a token', True),
+    ('view.history', 'view', ('tokenadmin', 'readonly'), 'see the sign-ins and codes of a token', True),
+    ('view.used', 'view', ('tokenadmin', 'readonly'), 'see when and from where a token was used', True),
+    ('view.dest', 'view', ('tokenadmin', 'readonly'), 'see where the codes of a token go', True),
+    ('view.note', 'view', ('tokenadmin', 'readonly'), 'see the note of a token', True),
+    ('view.dir', 'view', ('tokenadmin', 'readonly'), 'see the owner\'s account in the directory', True),
+    ('view.mailed', 'view', ('tokenadmin', 'readonly'), 'see where the QR code of a token was mailed', True),
+    ('tok.create', 'do', ('tokenadmin',), 'make tokens', True),
+    ('tok.switch', 'do', ('tokenadmin',), 'switch tokens off and on', True),
+    ('tok.unlock', 'do', ('tokenadmin',), 'let a token try again', True),
+    ('tok.edit', 'do', ('tokenadmin',), 'edit a token', True),
+    ('tok.delete', 'do', ('tokenadmin',), 'take tokens away', True),
+    ('tok.trash', 'do', ('tokenadmin',), 'put tokens back from the trash', True),
+    ('tok.test', 'do', ('tokenadmin',), 'try a code', True),
+    ('tok.bulk', 'do', ('tokenadmin',), 'do things to many tokens at once', True),
+    ('tok.dir', 'do', ('tokenadmin',), 'ask the directory about the owners', True),
+    ('tok.mailq', 'do', ('tokenadmin',), 'send mail again or throw it away', True),
+    ('tok.qr', 'key', ('tokenadmin',), 'see the QR code and key of a token', False),
+    ('tok.code', 'key', ('tokenadmin',), 'see the code a token shows now', False),
+    ('tok.codes', 'key', ('tokenadmin',), 'see the recovery codes of a token', False),
+    ('tok.scratch', 'key', ('tokenadmin',), 'make new recovery codes', False),
+    ('tok.mail', 'key', ('tokenadmin',), 'send the QR code of a token by mail', False),
+    ('tok.totp', 'key', ('tokenadmin',), 'export tokens as .totp files', False),
+    ('tok.rename', 'key', ('tokenadmin',), 'move a token to another realm or person', False),
 )
 RBAC_BY_KEY = {p[0]: p for p in RBAC_PERMS}
+RBAC_DEFAULT = {p[0]: p[4] for p in RBAC_PERMS}
+RBAC_VIEWS = [p[0] for p in RBAC_PERMS if p[1] == 'view']
+RBAC_KEYS = [p[0] for p in RBAC_PERMS if p[1] == 'key']
 # A request the role's switch decides, whatever it asks: (method, path) - one key, or a tuple of keys
 # any of which lets it through.
 RBAC_ROUTE = {
@@ -59,42 +76,55 @@ RBAC_ROUTE = {
     ('GET', '/api/mailq/one'): 'see.mailq',
     ('POST', '/api/mailq'): 'tok.mailq',
     ('POST', '/api/radtest'): 'see.test',
-    ('POST', '/api/token/import'): 'tok.import',
-    ('POST', '/api/tokens/export'): 'tok.export',
-    ('POST', '/api/tokens/backup'): 'tok.export',
+    ('GET', '/api/token'): 'view.open',
+    ('POST', '/api/tokens/export'): 'tok.totp',
 }
 # What the search box over a list offers is that list's to see.
 RBAC_LIST = {'radius': 'see.requests', 'activity': 'see.requests', 'events': 'see.events',
              'enrolment': 'see.enrolment'}
-# One thing done to a token, and the switch it needs. What is not here is a full administrator's
-# anyway (the key, the recovery codes, a rename) or asks nothing more.
+# One thing done to a token, and the switch it needs. What is not here asks nothing more.
 TOKEN_ACT_PERM = {
     'enroll': 'tok.create', 'confirm': 'tok.create', 'drop_staged': 'tok.create',
     'disable': 'tok.switch', 'enable': 'tok.switch', 'unlock': 'tok.unlock',
     'note': 'tok.edit', 'window': 'tok.edit', 'lang': 'tok.edit', 'mail_fmt': 'tok.edit',
     'dest': 'tok.edit', 'send_test': 'tok.edit',
     'delete': 'tok.delete', 'test': 'tok.test', 'fill_names': 'tok.dir', 'dir_check': 'tok.dir',
+    'show': 'tok.qr', 'code_now': 'tok.code', 'codes': 'tok.codes', 'scratch': 'tok.scratch',
+    'mail': 'tok.mail', 'rename': 'tok.rename',
 }
+# ...and what it overwrites is to be seen first: a note or an address not shown is not written over
+# blind (1.0.346).
+TOKEN_ACT_VIEW = {'note': 'view.note', 'dest': 'view.dest'}
 # Ready-made sets: what each lets the role do (everything else switched off).
+_RB_VIEW_ALL = list(RBAC_VIEWS)
 RBAC_PRESETS = {
     'tokenadmin': (
-        ('all', 'Everything', 'As before: every page to look at, every token to look after.',
+        ('all', 'Everything', 'As before: every page to look at, every token to look after - '
+                              'its key and codes a full administrator\'s.',
+         [p[0] for p in RBAC_PERMS if 'tokenadmin' in p[2] and p[4]]),
+        ('keys', 'Everything, keys too', 'As a full administrator with tokens: the QR codes, the '
+                                         'code now, the recovery codes, by mail, as .totp.',
          [p[0] for p in RBAC_PERMS if 'tokenadmin' in p[2]]),
         ('helpdesk', 'Help desk', 'Makes tokens, switches them, lets them try again, edits them; '
                                   'takes nothing away and changes nothing in bulk.',
          ['see.overview', 'see.requests', 'see.enrolment', 'see.events', 'see.test', 'see.whois',
-          'tok.create', 'tok.switch', 'tok.unlock', 'tok.edit', 'tok.test', 'tok.dir']),
-        ('enrol', 'Enrolment desk', 'Makes tokens and hands them over - and nothing else.',
-         ['see.enrolment', 'tok.create', 'tok.test']),
+          'tok.create', 'tok.switch', 'tok.unlock', 'tok.edit', 'tok.test', 'tok.dir'] + _RB_VIEW_ALL),
+        ('enrol', 'Enrolment desk', 'Makes tokens and hands them over - shown or by mail - and '
+                                    'nothing else.',
+         ['see.enrolment', 'view.open', 'view.dest', 'view.mailed', 'tok.create', 'tok.test',
+          'tok.qr', 'tok.mail']),
         ('watch', 'Looks only', 'Sees the tokens and the log, changes nothing.',
-         ['see.overview', 'see.requests', 'see.enrolment', 'see.events']),
+         ['see.overview', 'see.requests', 'see.enrolment', 'see.events'] + _RB_VIEW_ALL),
+        ('little', 'Almost nothing', 'The list of tokens - names and states - and nothing else.', []),
     ),
     'readonly': (
-        ('all', 'Everything', 'As before: every page to look at.',
-         [p[0] for p in RBAC_PERMS if 'readonly' in p[2]]),
+        ('all', 'Everything', 'As before: every page to look at, every piece of a token.',
+         [p[0] for p in RBAC_PERMS if 'readonly' in p[2] and p[4]]),
         ('audit', 'Auditor', 'The log, the events and the settings - what happened and how it is set.',
-         ['see.overview', 'see.requests', 'see.events', 'see.settings']),
-        ('tokens', 'Tokens only', 'The list of tokens and nothing else.', []),
+         ['see.overview', 'see.requests', 'see.events', 'see.settings', 'view.open', 'view.history',
+          'view.used']),
+        ('tokens', 'Tokens only', 'The tokens, each opened, and nothing else.', _RB_VIEW_ALL),
+        ('little', 'Almost nothing', 'The list of tokens - names and states - and nothing else.', []),
     ),
 }
 RBAC_CACHE = {'db': None, 'at': 0.0, 'got': None}
@@ -117,7 +147,9 @@ def rbac_clean(d):
     out = {'roles': {}, 'scope': {'tokenadmin': []}, 'at': d.get('at') or 0, 'by': str(d.get('by') or '')}
     for role in RBAC_ROLES:
         got = odict(roles.get(role))
-        out['roles'][role] = {p[0]: (got.get(p[0]) is not False) for p in RBAC_PERMS if role in p[2]}
+        # A switch not written down is as it comes (1.0.346): the keys off, the rest on.
+        out['roles'][role] = {p[0]: (got[p[0]] if isinstance(got.get(p[0]), bool) else p[4])
+                              for p in RBAC_PERMS if role in p[2]}
     sc = d.get('scope')
     doms = odict(sc).get('tokenadmin') if isinstance(sc, dict) else []
     if isinstance(doms, list):
@@ -151,7 +183,7 @@ def rbac_may(store, role, key):
     p = RBAC_BY_KEY.get(key)
     if not p or role not in p[2]:
         return False
-    return rbac_read(store)['roles'].get(role, {}).get(key, True) is not False
+    return rbac_read(store)['roles'].get(role, {}).get(key, p[4]) is True
 
 
 def rbac_mine(store, role):
@@ -159,7 +191,7 @@ def rbac_mine(store, role):
     if role == 'fulladmin':
         return {p[0]: True for p in RBAC_PERMS}, []
     r = rbac_read(store)
-    may = {p[0]: (role in p[2] and r['roles'].get(role, {}).get(p[0], True) is not False)
+    may = {p[0]: (role in p[2] and r['roles'].get(role, {}).get(p[0], p[4]) is True)
            for p in RBAC_PERMS}
     return may, list(r['scope'].get(role) or []) if role == 'tokenadmin' else []
 
@@ -195,6 +227,31 @@ def rbac_scope_ok(store, role, name):
     name = str(name or '').lower()
     dom = name.rsplit('@', 1)[1] if '@' in name else ''
     return bool(dom) and any(dom == d or dom.endswith('.' + d) for d in doms)
+
+
+def rbac_hidden(store, role):
+    """The pieces of a token this role does not see (1.0.346) - none for a full administrator."""
+    if role == 'fulladmin':
+        return []
+    return [k for k in RBAC_VIEWS if not rbac_may(store, role, k)]
+
+
+def rbac_strip(row, hide):
+    """A token as the role sees it: the pieces it does not see emptied, said which."""
+    if not row or not hide:
+        return row
+    if 'view.used' in hide:
+        for k in ('last_used', 'last_from', 'last_how', 'last_client'):
+            if k in row:
+                row[k] = None
+    if 'view.dest' in hide and 'dest' in row:
+        row['dest'] = ''
+    if 'view.note' in hide and 'note' in row:
+        row['note'] = ''
+    if 'view.dir' in hide and 'dir' in row:
+        row['dir'] = None
+    row['hidden'] = list(hide)
+    return row
 
 
 def rbac_scope_need(h, s, name):
@@ -2229,7 +2286,7 @@ def _tokens_picks(h):
 
 @route('GET', '/api/tokens')
 def _tokens(h):
-    h.me()
+    s = h.me()
     lq, bad = list_query('tokens', h.arg('q'))
     if bad:
         return {'rows': [], 'total': 0, 'q_error': bad, 'counts': h.store.token_counts()}
@@ -2253,9 +2310,11 @@ def _tokens(h):
                 states[r['k'][len(DIR_STATE):]] = dir_state_read(r['v'])
         except Exception:                               # noqa: BLE001
             states = {}
+    hide = rbac_hidden(h.store, s.get('role'))           # (1.0.346)
     for r in rows:
         r['dir'] = states.get(r['name'])
         r['last_client'] = h.store.client_name_of(r)
+        rbac_strip(r, hide)
     # What "as the setting" is, for the table to show (1.0.85).
     return {'rows': rows, 'total': total, 'counts': h.store.token_counts(),
             'lang_default': code_lang(),
@@ -2337,8 +2396,10 @@ def _tokens_export(h):
     """Tokens as totpcgi files: one token as its .totp, several as a ZIP of
     them. Every key in it signs its owner in, so: a full administrator only,
     where showing keys is allowed, and every export written down. Locked with
-    a passphrase unless the page says, as asked, it is not to be (1.0.167)."""
-    s = h.me('fulladmin')
+    a passphrase unless the page says, as asked, it is not to be (1.0.167). A token administrator
+    given it on Settings - Roles too, the tokens of its domains only (1.0.346)."""
+    s = h.me('tokenadmin')
+    rbac_need(h, s, 'tok.totp')
     if not CONFIG.get('admin_show_key'):
         raise ApiError(403, 'showing the keys of tokens is switched off (Settings - Tokens)')
     b = h.body()
@@ -2352,6 +2413,7 @@ def _tokens_export(h):
     arg = lambda k: str(b.get(k) or '')     # noqa: E731
     one = norm_name(arg('name'))
     if one:
+        rbac_scope_need(h, s, one)
         tok = h.store.token(one)
         if not tok:
             raise ApiError(404, 'there is no token for %s' % one)
@@ -2376,6 +2438,7 @@ def _tokens_export(h):
     else:
         rows, _ = h.store.tokens(q=lq.words, extra=(lq.sql, lq.args), state=arg('state'),
                                  limit=100000)
+    rows = [r for r in rows if rbac_scope_ok(h.store, s['role'], r['name'])]      # (1.0.346)
     files = []
     done, lost, odd = 0, [], []
     if True:
@@ -2462,8 +2525,16 @@ def _token(h):
     if shown:
         shown['last_client'] = h.store.client_name_of(tok)
         shown['dir'] = dir_state_read(h.store.get_meta(DIR_STATE + name))      # 1.0.344
+    mailed = mailed_get(h.store, name) if tok else {}
+    hide = rbac_hidden(h.store, s.get('role'))           # what the role does not see (1.0.346)
+    if hide:
+        rbac_strip(shown, hide)
+        if 'view.history' in hide:
+            checks, reqs = [], []
+        if 'view.mailed' in hide:
+            mailed = {}
     return {'token': shown, 'checks': checks, 'requests': reqs,
-            'name': name, 'mailed': mailed_get(h.store, name) if tok else {}}
+            'name': name, 'mailed': mailed, 'hidden': hide}
 
 
 SEND_TEST_LOCK = threading.Lock()
@@ -2476,6 +2547,9 @@ def _token_do(h):
     b = h.body()
     act = str(b.get('action') or '')
     rbac_need(h, s, TOKEN_ACT_PERM.get(act))      # what the role may (1.0.345)
+    rbac_need(h, s, TOKEN_ACT_VIEW.get(act))      # ...and sees what it writes over (1.0.346)
+    if act == 'mail' and b.get('mail_codes'):
+        rbac_need(h, s, 'tok.codes')              # the recovery codes go with it (1.0.346)
     if act == 'dir_check':
         # The owners' accounts looked at now, in the background and as gently (1.0.344).
         if h.d.DIR_STATE_LOCK.locked():
@@ -2773,8 +2847,9 @@ def _token_act(h, s, b, act, name, who):
     if act == 'code_now':
         # The code the phone shows right now (1.0.40): a full administrator
         # only - it signs that person in for half a minute - and every look
-        # written down. Not the key: the code ages out by itself.
-        h.me('fulladmin')
+        # written down. Not the key: the code ages out by itself. A token administrator given it
+        # on Settings - Roles too (1.0.346).
+        rbac_need(h, s, 'tok.code')
         # As the key itself (1.0.44): the code signs that person in, so it is
         # shown only where the key may be.
         if not CONFIG.get('admin_show_key'):
@@ -2813,8 +2888,9 @@ def _token_act(h, s, b, act, name, who):
                 'ends': (step + 1) * period, 'state': tok.get('state')}
     if act == 'show':
         # The key of somebody's second factor: a full administrator only,
-        # where the setting allows it, and every look written down.
-        h.me('fulladmin')
+        # where the setting allows it, and every look written down. A token administrator given
+        # it on Settings - Roles too (1.0.346).
+        rbac_need(h, s, 'tok.qr')
         if not CONFIG.get('admin_show_key'):
             raise ApiError(403, 'showing the key of a token is switched off '
                                 '(Settings -> The tokens)')
@@ -2840,7 +2916,7 @@ def _token_act(h, s, b, act, name, who):
         return {'made': got}
     if act == 'codes':
         # The recovery codes left, shown again: the same rule as the key.
-        h.me('fulladmin')
+        rbac_need(h, s, 'tok.codes')
         if not CONFIG.get('admin_show_key'):
             raise ApiError(403, 'showing the key of a token is switched off '
                                 '(Settings -> The tokens)')
@@ -2855,8 +2931,8 @@ def _token_act(h, s, b, act, name, who):
     if act == 'mail':
         # The token's QR code mailed again (1.0.27). The key leaves the
         # machine as when it is shown, so the same rule: a full administrator,
-        # where showing keys is allowed.
-        h.me('fulladmin')
+        # where showing keys is allowed - or a token administrator given it (1.0.346).
+        rbac_need(h, s, 'tok.mail')
         if not CONFIG.get('admin_show_key'):
             raise ApiError(403, 'showing - and so mailing - the key of a token is switched off '
                                 '(Settings -> The tokens)')
@@ -2931,8 +3007,8 @@ def _token_act(h, s, b, act, name, who):
         # New recovery codes are working credentials of somebody else that
         # leave no trace on their phone (1.0.33): the same rule as showing a
         # key - a full administrator, where that is allowed - and a warning
-        # in the events.
-        h.me('fulladmin')
+        # in the events. A token administrator given it on Settings - Roles too (1.0.346).
+        rbac_need(h, s, 'tok.scratch')
         if not CONFIG.get('admin_show_key'):
             raise ApiError(403, 'new recovery codes are shown to whoever makes them, and showing '
                                 'codes and keys is switched off (Settings -> The tokens)')
@@ -2946,7 +3022,9 @@ def _token_act(h, s, b, act, name, who):
         h.store.add_event('tokens', '%s let %s try again at once' % (who, name), who=who)
         return {'message': 'the wrong codes are forgotten'}
     if act == 'rename':
-        h.me('fulladmin')       # with a key known, a rename makes it somebody else's (1.0.57)
+        # With a key known, a rename makes it somebody else's (1.0.57): a full administrator's, or
+        # a token administrator given it - within the domains it looks after (1.0.346).
+        rbac_need(h, s, 'tok.rename')
         # Into another realm: the part after the @ changes, and with it the
         # name the VPN has to send. The key and the history stay; the
         # recovery codes are made again under the new name where they were
@@ -6668,6 +6746,7 @@ def _tokens_bulk(h):
     if act not in TOKEN_BULK:
         raise ApiError(400, 'no such thing to do to many tokens: %s' % act)
     rbac_need(h, s, TOKEN_ACT_PERM.get(act))      # and the thing itself (1.0.345)
+    rbac_need(h, s, TOKEN_ACT_VIEW.get(act))      # (1.0.346)
     names = b.get('names')
     if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
         raise ApiError(400, 'which tokens?')
@@ -8642,7 +8721,9 @@ def rbac_view(store):
     except Exception:                                   # noqa: BLE001
         pass
     return {'roles': r['roles'], 'scope': r['scope'], 'at': r['at'], 'by': r['by'],
-            'perms': [{'key': p[0], 'kind': p[1], 'roles': list(p[2]), 'words': p[3]} for p in RBAC_PERMS],
+            'perms': [{'key': p[0], 'kind': p[1], 'roles': list(p[2]), 'words': p[3], 'default': p[4]}
+                      for p in RBAC_PERMS],
+            'show_key': bool(CONFIG.get('admin_show_key')),
             'presets': {role: [{'id': x[0], 'words': x[1], 'says': x[2], 'keys': list(x[3])}
                                for x in RBAC_PRESETS[role]] for role in RBAC_ROLES},
             'accounts': counts,
@@ -8655,8 +8736,8 @@ def rbac_changes(old, new):
     said = []
     for role in RBAC_ROLES:
         a, b = old['roles'].get(role, {}), new['roles'].get(role, {})
-        on = [rbac_words(k) for k in b if b[k] and not a.get(k, True)]
-        off = [rbac_words(k) for k in b if not b[k] and a.get(k, True)]
+        on = [rbac_words(k) for k in b if b[k] and not a.get(k, RBAC_DEFAULT.get(k, True))]
+        off = [rbac_words(k) for k in b if not b[k] and a.get(k, RBAC_DEFAULT.get(k, True))]
         rw = ROLE_WORDS.get(role, role)
         if on:
             said.append('%s may now: %s' % (rw, ', '.join(on)))

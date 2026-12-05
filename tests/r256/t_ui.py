@@ -103,7 +103,8 @@ check(re.search(r"if \(mayReplace\) ph\.add\('Test it, or another way'.*\[tst, t
       'U1 "The app instead" only where replacing is allowed; the test stays')
 check("if (mayReplace && !sent) {" in tp and "if (TOKADMIN && !sent) {\n      var re" not in tp,
       'U1 New QR code only where replacing is allowed')
-check(re.search(r"if \(ADMIN\) \{\s*nt\.add\('Move to'", tp) is not None, 'U1 Move only for a full admin')
+check(re.search(r"if \((ADMIN|rbacKey\('tok\.rename', name\))\) \{[^\n]*\s*nt\.add\('Move to'", tp) is not None,
+      'U1 Move only for a full admin (or a token admin given it on Settings - Roles, 1.0.346)')
 check(re.search(r"if \(mayReplace\) \{[^\n]*\n\s*var del = cmdButton\('Take the token away'", tp)
       is not None, 'U1 Take the token away only where the API allows')
 

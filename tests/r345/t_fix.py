@@ -106,10 +106,13 @@ ok('0 the routes', ('GET', '/api/rbac') in m.ROUTES and ('POST', '/api/rbac') in
 ok('0 the real ApiHandler.me asks the switches', 'rbac_need(self, s, RBAC_ROUTE.get(' in inspect.getsource(m.ApiHandler.me))
 ok('0 ...and knows how it was asked', 'self.route_method = method' in inspect.getsource(m.ApiHandler.route))
 r = m.rbac_read(st, fresh=True)
-ok('0 nothing set: every switch on', all(r['roles']['tokenadmin'].values()) and all(r['roles']['readonly'].values())
+# As it comes (1.0.346): what was there before on, the keys of tokens a full administrator's.
+DEF = getattr(m, 'RBAC_DEFAULT', {})
+asb = lambda d: all(v == DEF.get(k, True) for k, v in d.items())     # noqa: E731
+ok('0 nothing set: every switch as it comes', asb(r['roles']['tokenadmin']) and asb(r['roles']['readonly'])
    and r['scope']['tokenadmin'] == [], r)
 may, scope = m.rbac_mine(st, 'tokenadmin')
-ok('0 a token administrator may everything a token administrator could', all(may[p[0]] for p in m.RBAC_PERMS if 'tokenadmin' in p[2]), may)
+ok('0 a token administrator may everything a token administrator could', all(may[p[0]] == DEF.get(p[0], True) for p in m.RBAC_PERMS if 'tokenadmin' in p[2]), may)
 may, _ = m.rbac_mine(st, 'readonly')
 ok('0 a reader: sees, does nothing', may['see.events'] and not may['tok.switch'], may)
 may, _ = m.rbac_mine(st, 'fulladmin')
@@ -214,8 +217,11 @@ ok('6 the refusal names the place', 'Settings - Roles' in m.rbac_refusal('tok.sw
 
 # ---- 7 everything as before ---------------------------------------------------------------------
 c, x = route('POST', '/api/rbac', body={'action': 'reset'})
-ok('7 as before: every switch on, every domain', c == 200 and all(x['roles']['tokenadmin'].values())
-   and all(x['roles']['readonly'].values()) and x['scope']['tokenadmin'] == [], (c, x))
+# As it comes (1.0.346): what was there before on, the keys of tokens a full administrator's.
+DEF = getattr(m, 'RBAC_DEFAULT', {})
+asb = lambda d: all(v == DEF.get(k, True) for k, v in d.items())     # noqa: E731
+ok('7 as before: every switch as it comes, every domain', c == 200 and asb(x['roles']['tokenadmin'])
+   and asb(x['roles']['readonly']) and x['scope']['tokenadmin'] == [], (c, x))
 ok('7 ...written down', 'may now' in last_event() and 'every domain' in last_event(), last_event())
 c, x = route('POST', '/api/token', 'tokenadmin', {'action': 'disable', 'name': 'alice@fnol.loc'})
 ok('7 ...and in force at once', c == 200, (c, x))
@@ -225,10 +231,10 @@ ok('7 no such thing', c == 400, (c, x))
 # ---- 8 a broken record --------------------------------------------------------------------------
 st.set_meta(m.RBAC_META, '{"roles": {"tokenadmin": "nonsense", "readonly": {"see.events": false, "tok.switch": true}}, "scope": "x"}')
 r = m.rbac_read(st, fresh=True)
-ok('8 a record not as written: read as safely as it can', all(r['roles']['tokenadmin'].values()) and r['roles']['readonly']['see.events'] is False
+ok('8 a record not as written: read as safely as it can', asb(r['roles']['tokenadmin']) and r['roles']['readonly']['see.events'] is False
    and 'tok.switch' not in r['roles']['readonly'] and r['scope']['tokenadmin'] == [], r)
 st.set_meta(m.RBAC_META, 'not json')
-ok('8 not JSON at all: as before', all(m.rbac_read(st, fresh=True)['roles']['tokenadmin'].values()))
+ok('8 not JSON at all: as before', asb(m.rbac_read(st, fresh=True)['roles']['tokenadmin']))
 st.drop_meta(m.RBAC_META)
 m.RBAC_CACHE['got'] = None
 
