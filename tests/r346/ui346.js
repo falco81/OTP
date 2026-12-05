@@ -171,6 +171,7 @@ async function signIn(b, lang, width, who, pwFile) {
       if (big) await p.screenshot({ path: SHOT + '/tokadmin-pending-' + lang + '.png' });
       await p.keyboard.press('Escape');
       await p.waitForTimeout(500);
+      if (await p.locator('#modal').isVisible()) { await p.evaluate(() => closeModal()); await p.waitForTimeout(400); }
       // a token of another domain: its buttons greyed out, saying whose it looks after
       await openTok('ui345-05@other.test');
       locked = p.locator('button.rbac-no');

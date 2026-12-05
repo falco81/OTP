@@ -23351,6 +23351,8 @@ function tkMark(r, on) {
 }
 
 function tkRefreshMarks() {
+  var tab = $('tab-tokens');
+  if (tab) tab.classList.toggle('tk-chosen', Object.keys(TK_SEL).length > 0);      /* (1.0.347) */
   var host = $('tk-table');
   if (host) {
     Array.prototype.forEach.call(host.querySelectorAll('tbody tr'), function (tr) {
@@ -23553,7 +23555,58 @@ function tkDrawPicks(now) {
   }).catch(function () { /* the filters stay as they were */ });
 }
 
+/* ---- the filters folded away (1.0.347) ----------------------------------- */
+var TK_FOPEN = false;
+function tkFiltersOpen(on, first) {
+  TK_FOPEN = !!on;
+  if (!first) { try { localStorage.setItem('otp-tk-filters', TK_FOPEN ? '1' : '0'); } catch (e) { } }
+  var tab = $('tab-tokens');
+  if (tab) tab.classList.toggle('tk-fshut', !TK_FOPEN);
+  var p = $('tk-picks');
+  if (p) p.hidden = !TK_FOPEN;
+  var b = $('tk-fbtn');
+  if (b) {
+    b.classList.toggle('open', TK_FOPEN);
+    b.setAttribute('aria-expanded', TK_FOPEN ? 'true' : 'false');
+  }
+  if (TK_FOPEN && !first) tkDrawPicks(false);
+  tkFiltersSaid();
+}
+/* The filter in use: a number on the button, and - folded - a line under the bar to take it away by. */
+function tkFiltersSaid() {
+  var b = $('tk-fbtn');
+  if (b) {
+    var n = b.querySelector('.tk-fbtn-n');
+    if (n) { n.textContent = TK_PICK ? '1' : ''; n.hidden = !TK_PICK; }
+    b.classList.toggle('on', !!TK_PICK);
+  }
+  var s = $('tk-fsaid');
+  if (!s) return;
+  clear(s);
+  var p = TK_PICK && TK_PICKS.concat(TK_DIRPICKS).filter(function (x) { return x.k === TK_PICK; })[0];
+  s.hidden = TK_FOPEN || !p;
+  if (!p) return;
+  var c = el('span', 'tk-fchip ' + (p.sev || ''));
+  c.innerHTML = iconMarkup(p.icon, 13);
+  c.appendChild(el('span', 'tk-fchip-l', 'Filter:'));
+  c.appendChild(el('b', '', p.words));
+  var x = el('button', 'tk-fchip-x');
+  x.type = 'button';
+  x.innerHTML = iconMarkup('close', 11);
+  x.title = 'Take the filter away - every token again';
+  x.setAttribute('aria-label', 'Take the filter away');
+  x.onclick = function () {
+    TK_PICK = '';
+    PAGE.tokens = 0;
+    tkPicksMark();
+    loadTokens();
+  };
+  c.appendChild(x);
+  s.appendChild(c);
+}
+
 function tkPicksMark() {
+  tkFiltersSaid();
   var host = $('tk-picks');
   if (!host) return;
   Array.prototype.forEach.call(host.querySelectorAll('.tk-chip'), function (b) {
@@ -24228,9 +24281,33 @@ function tkTrashDo(act, rows, then) {
   var sel = el('div', 'tk-selbar');
   sel.id = 'tk-selbar';
   sel.hidden = true;
+  /* Folded away until asked for (1.0.347): the filters, and the boxes to choose rows by with them. */
+  var said = el('div', 'tk-fsaid');
+  said.id = 'tk-fsaid';
+  said.hidden = true;
+  card.insertBefore(said, table);
   card.insertBefore(picks, table);
   card.insertBefore(sel, table);
   var fb = card.querySelector('.filterbar');
+  if (fb) {
+    var fbtn = el('button', 'btn cmd tk-fbtn');
+    fbtn.type = 'button';
+    fbtn.id = 'tk-fbtn';
+    fbtn.innerHTML = iconMarkup('filter', 16);
+    fbtn.appendChild(el('span', 'tk-fbtn-w', 'Filters'));
+    fbtn.appendChild(noI18n(el('span', 'tk-fbtn-n')));
+    fbtn.appendChild(el('span', 'tk-fbtn-chev'));
+    fbtn.title = 'The ready-made filters and what the directory says of the owners - and the boxes to choose many tokens by';
+    fbtn.setAttribute('aria-controls', 'tk-picks');
+    fbtn.onclick = function () { tkFiltersOpen(!TK_FOPEN); };
+    /* after the search box - or the box it is wrapped in */
+    var at = $('tk-q');
+    while (at && at.parentNode !== fb) at = at.parentNode;
+    fb.insertBefore(fbtn, at ? at.nextSibling : fb.firstChild);
+  }
+  var keep = '0';
+  try { keep = localStorage.getItem('otp-tk-filters') || '0'; } catch (e) { }
+  tkFiltersOpen(keep === '1', true);
   if (fb) {
     var tb = cmdButton('Trash', 'trash', '');
     tb.id = 'tk-trash';

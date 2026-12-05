@@ -4,6 +4,10 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.347 — 5 December 2026
+
+**Changed (tokens)**: the ready-made filters and the owner's account in the directory are folded away behind a *Filters* button beside the search box - the list of tokens gets the room. Opened, they come as before, and with them the boxes to choose rows by; folded, a filter in use is said under the bar with a × to take it away, and the button shows it. A row chosen from its menu shows the boxes until nothing is chosen. Open or folded is kept in the browser; folded as it comes.
+
 ## 1.0.346 — 4 December 2026
 
 **Added (access)**: *Settings - Roles* - *The keys of tokens*, for a token administrator: see the QR code and key, see the code now, see the recovery codes, make new ones, send the QR code by mail, export as .totp, move a token to another person. Off as they come - a full administrator's alone, as before - and given one by one; within the domains the role looks after, only where *Settings - The tokens* lets keys be shown, every use an event as a full administrator's. Mailed with its recovery codes only where the role may see them.

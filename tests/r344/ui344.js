@@ -32,6 +32,8 @@ const seed = s => execFileSync('python3', [__dirname + '/ui_seed.py', s]).toStri
       await p.waitForTimeout(1500);
       const rows = p.locator('#tk-table tbody tr');
       ok(tag + 'the 12 tokens listed', await rows.count() === 12, await rows.count());
+      // the filters folded away since 1.0.347: opened first
+      if (await p.locator('#tk-fbtn').count() && !(await p.locator('#tk-fbtn.open').count())) { await p.click('#tk-fbtn'); await p.waitForTimeout(800); }
       ok(tag + 'ready-made filters drawn', await p.locator('#tk-picks .tk-chip').count() === 16, await p.locator('#tk-picks .tk-chip').count());
       ok(tag + 'flags on the rows', await p.locator('#tk-table .tk-flag').count() === 5, await p.locator('#tk-table .tk-flag').count());
       if (width > 500) await p.screenshot({ path: SHOT + '/tokens-' + lang + '.png' });

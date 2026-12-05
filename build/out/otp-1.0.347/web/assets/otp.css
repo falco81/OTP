@@ -4297,6 +4297,27 @@ input.tk-cb:checked::after{content:'';width:9px;height:5px;border:2px solid #fff
   transform:translate(0,-1px) rotate(-45deg)}
 input.tk-cb:indeterminate::after{content:'';width:8px;height:2px;background:#fff;border-radius:1px}
 thead th input.tk-cb-all{margin-right:10px}
+/* The filters folded away (1.0.347): the button, the filter in use said under the bar, the boxes
+   to choose rows by only with the filters open - or while something is chosen. */
+.tk-fbtn{display:inline-flex;align-items:center;gap:6px}
+.tk-fbtn.open{border-color:var(--info);background:var(--panel2)}
+.tk-fbtn-n{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;
+  border-radius:9px;background:var(--info);color:#0d1117;font-size:11px;font-weight:700}
+.tk-fbtn-n[hidden]{display:none}
+.tk-fbtn-chev{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
+  border-top:5px solid currentColor;opacity:.7;transition:transform .2s;margin-left:2px}
+.tk-fbtn.open .tk-fbtn-chev{transform:rotate(180deg)}
+.tk-fsaid{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
+.tk-fsaid[hidden]{display:none}
+.tk-fchip{display:inline-flex;align-items:center;gap:6px;padding:3px 5px 3px 10px;border-radius:999px;font-size:12.5px;
+  background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.45);color:var(--tx)}
+.tk-fchip-l{color:var(--tx-dim)}
+.tk-fchip b{font-weight:600}
+.tk-fchip-x{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
+  border:0;background:rgba(255,255,255,.08);color:inherit;cursor:pointer;padding:0}
+.tk-fchip-x:hover{background:rgba(255,255,255,.18)}
+#tab-tokens.tk-fshut:not(.tk-chosen) input.tk-cb{display:none}
+.tk-picks[hidden]{display:none}
 table tbody tr.tk-on{background:rgba(88,166,255,.11) !important}
 table tbody tr.tk-on td:first-child{box-shadow:inset 3px 0 0 var(--info)}
 .tag.tk-flag{display:inline-flex;align-items:center;gap:4px;margin:3px 4px 0 0}
