@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.348'
+__version__ = '1.0.349'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -16786,8 +16786,13 @@ class RadiusServer(object):
         got = getattr(self, '_status_db', None)
         if got and now - got[0] < 5:
             return got[1]
+        # The RADIUS server reaches the store through its daemon (1.0.349): self.store is not
+        # there, and the AttributeError was taken for a database gone - no Status-Server answered.
+        store = getattr(getattr(self, 'd', None), 'store', None)
+        if store is None:
+            return True
         try:
-            self.store.db.value('SELECT 1')
+            store.db.value('SELECT 1')
             good = True
         except Exception:                               # noqa: BLE001
             good = False

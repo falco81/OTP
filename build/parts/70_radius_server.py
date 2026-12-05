@@ -1757,8 +1757,13 @@ class RadiusServer(object):
         got = getattr(self, '_status_db', None)
         if got and now - got[0] < 5:
             return got[1]
+        # The RADIUS server reaches the store through its daemon (1.0.349): self.store is not
+        # there, and the AttributeError was taken for a database gone - no Status-Server answered.
+        store = getattr(getattr(self, 'd', None), 'store', None)
+        if store is None:
+            return True
         try:
-            self.store.db.value('SELECT 1')
+            store.db.value('SELECT 1')
             good = True
         except Exception:                               # noqa: BLE001
             good = False

@@ -168,7 +168,7 @@ class Dd(object):
 srv = object.__new__(m.RadiusServer)
 au = object.__new__(m.Authenticator)
 au.store = st
-srv.store = st
+srv.d = type('Dm', (), {'store': st})()   # as the daemon gives it (1.0.349)
 if True:
     real_f = m.clock_dir_failover
     try:
