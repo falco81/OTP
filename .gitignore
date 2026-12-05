@@ -1,3 +1,4 @@
 build/keys/
 __pycache__/
 build/out/*.tar.gz
+tests/r[0-9]*/1.0.*/
