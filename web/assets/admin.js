@@ -1674,9 +1674,20 @@ function tokenMayReplace(state) {
 }
 
 function tokenPeek(name) {
+  if (!MAY('view.open')) {      /* (1.0.346) */
+    toast('Your role may not open a token - a full administrator sets what it may on Settings - Roles.', 'bad');
+    return;
+  }
   peek(name, function () { return api('token&name=' + encodeURIComponent(name)); }, function (body, d) {
     var t = d.token;
     $('modal-box').className = 'box tokwin';
+    if (d.hidden && d.hidden.length) {      /* (1.0.346) */
+      var hid = el('p', 'note small rbac-hid');
+      hid.innerHTML = iconMarkup('lock', 13);
+      hid.appendChild(el('span', '', 'Your role does not see here:'));
+      d.hidden.forEach(function (k) { hid.appendChild(el('b', 'rbac-hid-k', (RBAC_INFO[k] || [k])[0])); });
+      body.appendChild(hid);
+    }
     var whoBtn = rbacGate(cmdButton('In the directory', 'person', ''), 'see.whois', 'see a person in the directory');
     whoBtn.onclick = function () { modalOver(function () { whoisPeek(name, 'token'); }); };
     if (!t) {
@@ -1729,13 +1740,15 @@ function tokenPeek(name) {
        look is written in the events. */
     var sent = t.kind && t.kind !== 'totp';           /* codes by mail or SMS (1.0.76) */
     if (sent) tags.appendChild(el('span', 'tag ' + kindTagClass(t.kind), t.kind === 'mail' ? 'codes by e-mail' : 'codes by SMS'));
-    if (ADMIN && !t.key_lost && !sent && STATUS && STATUS.admin_show_key !== false) facts.appendChild(codeNowTile(name));
+    if (rbacKey('tok.code', name) && !t.key_lost && !sent && STATUS && STATUS.admin_show_key !== false) facts.appendChild(codeNowTile(name));
     head.appendChild(facts);
     body.appendChild(head);
     /* Four cards of the same size, two by two (1.0.21). */
     var grid = el('div', 'tw-grid');
     var colA = grid, colB = grid;
-    var showKeys = ADMIN && STATUS && STATUS.admin_show_key !== false;
+    /* Where keys may be shown at all, then each thing as the role may (1.0.346). */
+    var keysHere = STATUS && STATUS.admin_show_key !== false;
+    var showKeys = keysHere && rbacKey('tok.qr', name);
 
     /* The phone - or where the codes are sent (1.0.76). */
     var ph = sent ? actCard(t.kind === 'mail' ? 'Codes by e-mail' : 'Codes by SMS',
@@ -1746,7 +1759,7 @@ function tokenPeek(name) {
     if (sent && TOKADMIN) {
       var db = textBox(t.dest || '', t.kind === 'mail' ? 'name@example.cz' : '+420 603 123 456', 'mono');
       db.classList.add('tw-move');
-      var dsv = rbacGate(cmdButton('Save', 'save', ''), 'tok.edit', 'edit a token', name);
+      var dsv = rbacGate(rbacGate(cmdButton('Save', 'save', ''), 'tok.edit', 'edit a token', name), 'view.dest', 'see where the codes of a token go');
       dsv.classList.add('tw-btn');
       dsv.onclick = function () { tokenDo(name, 'dest', {dest: db.value}, function (x) { toast(x.message, 'good'); tokenPeek(name); }); };
       /* Where the codes of a token in use go is a full administrator's to
@@ -1791,7 +1804,7 @@ function tokenPeek(name) {
       re.onclick = function () { modalOver(function () { makeToken(name); }, function () { tokenPeek(name); }); };
       ph.add('A new key', 'The old one stops; the person scans the new one.', [re]);
     }
-    if (showKeys && !t.key_lost && !sent) {
+    if (keysHere && rbacKey('tok.totp', name) && !t.key_lost && !sent) {
       var ex = cmdButton('Export .totp', 'download', '');
       ex.onclick = function () { modalOver(function () { tokenExport(name); }, function () { tokenPeek(name); }); };
       ph.add('For another server', 'As totpcgi keeps it: key, options, unused recovery codes.', [ex]);
@@ -1827,7 +1840,7 @@ function tokenPeek(name) {
 
     /* The recovery codes. */
     var rc = actCard('Recovery codes', num(t.scratch_left || 0) + ' left · each works once, in place of a code from the phone');
-    if (showKeys) {
+    if (keysHere && rbacKey('tok.codes', name)) {
       var sc0 = cmdButton('Show', 'eye', '');
       sc0.disabled = !t.scratch_kept || !t.scratch_left;
       sc0.onclick = function () { modalOver(function () {
@@ -1838,7 +1851,7 @@ function tokenPeek(name) {
       }); };
       rc.add('The ones left', t.scratch_kept ? 'To read them out to their owner.' : 'Not kept to be shown again - made by an older version or brought over.', [sc0]);
     }
-    if (showKeys) {      /* as the API: they are shown, so where keys may be (1.0.44) */
+    if (keysHere && rbacKey('tok.scratch', name)) {      /* as the API: they are shown, so where keys may be (1.0.44) */
       var sc = cmdButton('Make new ones', 'refresh', '');
       sc.onclick = function () { modalOver(function () {
         confirmThen('New recovery codes for ' + name, 'The ones there are stop working, and new ones are shown.',
@@ -1901,7 +1914,7 @@ function tokenPeek(name) {
       /* The person. */
       var nt = actCard('The person', t.display || 'Who the token belongs to.');
       nt.add('In the directory', 'Who it is, switched off or not, the groups.', [whoBtn]);
-      if (showKeys && !t.key_lost && !sent) {
+      if (keysHere && rbacKey('tok.mail', name) && !t.key_lost && !sent) {
         /* Its QR code by mail again (1.0.27), to where it went last time. */
         var mg = cmdButton('Send by mail', 'mail', '');
         mg.onclick = function () { modalOver(function () { tokenMailAgain(name, d.mailed || {}); }, function () { tokenPeek(name); }); };
@@ -1935,16 +1948,16 @@ function tokenPeek(name) {
       mbox.classList.add('tw-move');
       rmove.classList.add('tw-btn');
       /* A rename is a full administrator's (1.0.256), as the API (1.0.57). */
-      if (ADMIN) {
+      if (rbacKey('tok.rename', name)) {      /* or a token administrator given it (1.0.346) */
         nt.add('Move to', 'Another realm or another person.', [mbox, rmove]);
         personSuggest(mbox, {});
       }
       var nb = textBox(t.note || '', 'a note', '');
       nb.classList.add('tw-move');
-      var ns = rbacGate(cmdButton('Save', 'save', ''), 'tok.edit', 'edit a token', name);
+      var ns = rbacGate(rbacGate(cmdButton('Save', 'save', ''), 'tok.edit', 'edit a token', name), 'view.note', 'see the note of a token');
       ns.classList.add('tw-btn');   /* as wide as Move, the boxes in one line (1.0.74) */
       ns.onclick = function () { tokenDo(name, 'note', {note: nb.value}); };
-      nt.add('Note', 'Seen only here.', [nb, ns]);
+      if (MAY('view.note')) nt.add('Note', 'Seen only here.', [nb, ns]);      /* not seen: not there (1.0.346) */
       colB.appendChild(nt.card);
     } else {
       grid.appendChild(rcCard);
@@ -23438,7 +23451,7 @@ function tkSelBar() {
     if (MAY('tok.unlock')) add('Let try again', 'undo', function () { tkBulk('unlock'); }, '', 'The wrong codes forgotten, a pause ended');
     if (MAY('tok.edit')) add('Edit…', 'edit', function () { tkBulk('edit'); }, '', 'The note, the clock drift, the language, the mail form');
   }
-  if (ADMIN && STATUS && STATUS.admin_show_key !== false) {
+  if ((ADMIN || (TOKADMIN && MAY('tok.totp') && ME && ME.may && ME.may['tok.totp'] === true)) && STATUS && STATUS.admin_show_key !== false) {
     add('Export…', 'download', function () { tkExportMany(Object.keys(TK_SEL)); }, '', 'As .totp files in a ZIP locked with a passphrase');
   }
   add('Copy the names', 'copy', function () { copyText(Object.keys(TK_SEL).join('\n'), null, num(Object.keys(TK_SEL).length) + ' name(s) copied'); });
@@ -23585,7 +23598,8 @@ document.addEventListener('keydown', function (e) {
 function tkMenu(x, y, r) {
   tkMenuClose();
   var name = r.name, kind = r.kind || 'totp', sent = kind !== 'totp';
-  var showKeys = ADMIN && STATUS && STATUS.admin_show_key !== false;
+  var keysHere = STATUS && STATUS.admin_show_key !== false;      /* each as the role may (1.0.346) */
+  var showKeys = keysHere && rbacKey('tok.qr', name);
   var m = el('div', 'tk-menu');
   m.setAttribute('role', 'menu');
   var head = el('div', 'tk-mh');
@@ -23619,7 +23633,7 @@ function tkMenu(x, y, r) {
     m.appendChild(b);
     return b;
   };
-  item('Open', 'eye', function () { tokenPeek(name); }, {kbd: 'Enter', sub: 'the QR code, the recovery codes, a code tried, its history'});
+  item('Open', 'eye', function () { tokenPeek(name); }, {kbd: 'Enter', may: 'view.open', sub: 'the QR code, the recovery codes, a code tried, its history'});
   item('In the directory', 'person', function () { whoisPeek(name, 'token'); },
        {hide: !TOKADMIN || !MAY('see.whois'), sub: 'who it is, whether the account is switched off, its groups'});
   sep();
@@ -23630,8 +23644,8 @@ function tkMenu(x, y, r) {
       + 'from the phone. Show them only to their owner; that you looked is written down as an event.', 'Show them', function () {
         api('token', {action: 'codes', name: name}).then(function (x) { modalOver(function () { showCodes(name, x.scratch, true); }); }).catch(oops);
       }, false);
-  }, {hide: !showKeys || sent, off: !r.scratch_kept || !r.scratch_left, sub: num(r.scratch_left || 0) + ' left · written down that you looked'});
-  item('Export .totp…', 'download', function () { tokenExport(name); }, {hide: !showKeys || sent, off: r.key_lost});
+  }, {hide: !keysHere || !rbacKey('tok.codes', name) || sent, off: !r.scratch_kept || !r.scratch_left, sub: num(r.scratch_left || 0) + ' left · written down that you looked'});
+  item('Export .totp…', 'download', function () { tokenExport(name); }, {hide: !keysHere || !rbacKey('tok.totp', name) || sent, off: r.key_lost});
   sep();
   if (TOKADMIN) {
     if (r.state === 'disabled') item('Switch on', 'power', function () { tokenDo(name, 'enable', {}); }, {may: 'tok.switch'});
@@ -23882,6 +23896,11 @@ function tkEditForm(names, info) {
   nbox.appendChild(how);
   nbox.appendChild(ta);
   var pNote = part('The note', 'what the list shows beside the token', nbox);
+  if (!MAY('view.note')) {      /* not seen, not written over (1.0.346) */
+    pNote.cb.checked = false;
+    pNote.cb.disabled = true;
+    nbox.hidden = true;
+  }
   var win = sel([['-1', 'As the setting says']].concat([0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map(function (n) { return [String(n), n + ' step(s) either way']; })));
   var pWin = part('Clock drift allowed', 'for a phone whose clock is off', win);
   var lang = sel([['', 'As the settings say'], ['cs', 'Čeština'], ['en', 'English']]);
@@ -24221,7 +24240,7 @@ function tkTrashDo(act, rows, then) {
   }
 })();
 
-/* ==== What each role may see and do (1.0.345) ===========================================
+/* ==== What each role may see and do (1.0.345, 1.0.346) ===========================================
    A token administrator and a read-only account narrowed switch by switch on Settings -
    Roles. The daemon refuses what is switched off whatever the page does; the page only
    hides a tab or greys a button out, saying why. */
@@ -24240,6 +24259,12 @@ function rbacScopeOk(name) {
   if (at < 0) return false;
   var dom = n.slice(at + 1);
   return doms.some(function (d) { return dom === d || dom.slice(-(d.length + 1)) === '.' + d; });
+}
+/* A thing that hands a token's key or codes over (1.0.346): a full administrator's, or a
+   token administrator's given it on Settings - Roles - within the domains it looks after. */
+function rbacKey(k, name) {
+  if (ADMIN) return true;
+  return !!(TOKADMIN && ME && ME.may && ME.may[k] === true && rbacScopeOk(name));
 }
 function rbacGate(btn, k, words, name) {
   if (!btn) return btn;
@@ -24288,9 +24313,21 @@ var RBAC_INFO = {
   'tok.test': ['Try a code', 'Whether a code from somebody\'s phone is right - nothing used up.', 'check'],
   'tok.bulk': ['Many at once', 'Tokens chosen in the list, one thing done to all of them.', 'list'],
   'tok.dir': ['Ask the directory', 'The owners\' names and accounts looked up again.', 'search'],
-  'tok.import': ['Bring tokens over', 'The tokens of a totpcgi server read in.', 'upload'],
-  'tok.export': ['Export', 'The tokens as a file.', 'download'],
-  'tok.mailq': ['Send mail again', 'A mail waiting or failed sent again, or thrown away.', 'mail']
+  'tok.mailq': ['Send mail again', 'A mail waiting or failed sent again, or thrown away.', 'mail'],
+  'view.open': ['Open a token', 'Its window: the phone, the recovery codes left, the person. Off: the list only.', 'eye'],
+  'view.history': ['Its sign-ins and codes', 'The history in a token\'s window - when, from where, the answer.', 'history'],
+  'view.used': ['When and where it was used', 'Last used, from which address, through which client.', 'clock'],
+  'view.dest': ['Where the codes go', 'The mailbox or phone number of a token with codes by e-mail or SMS.', 'phone'],
+  'view.note': ['The note', 'What a token\'s note says.', 'edit'],
+  'view.dir': ['The owner\'s account', 'What the directory last said: switched off, locked, gone.', 'person'],
+  'view.mailed': ['Where the QR code went', 'The address the token was last mailed to, and when.', 'mail'],
+  'tok.qr': ['See the QR code and key', 'What the phone scans - a new key waiting too. Every look is an event.', 'key'],
+  'tok.code': ['See the code now', 'The code the phone shows this half minute - it signs that person in.', 'clock'],
+  'tok.codes': ['See the recovery codes', 'The ones left, to read out to their owner. Every look is an event.', 'list'],
+  'tok.scratch': ['Make new recovery codes', 'The ones there are stop working, new ones are shown.', 'refresh'],
+  'tok.mail': ['Send the QR code by mail', 'The token to a mailbox again - its recovery codes too where they may see them.', 'mail'],
+  'tok.totp': ['Export as .totp', 'A token\'s key as a file for another server, locked with a passphrase.', 'download'],
+  'tok.rename': ['Move to another person', 'The same key under another name or realm - it signs somebody else in.', 'next']
 };
 var RBAC_ROLE = {
   tokenadmin: ['Token administrators', 'The help desk: look after people\'s tokens.', 'token', 'warn'],
@@ -24459,10 +24496,12 @@ function rbacDraw() {
   /* The switches: what they see, what they do. */
   var cols = el('div', 'rbac-cols');
   [['see', 'What they see', 'The tabs and the lists. A tab switched off is not shown, and the server does not answer what is on it.', 'eye'],
-   ['do', 'What they do with tokens', 'Switched off, the button is greyed out and says why; the server refuses it too.', 'token']].forEach(function (grp) {
+   ['view', 'What they see of a token', 'Switched off, that piece is not sent to the page at all - the list and the token\'s window show it empty.', 'token'],
+   ['do', 'What they do with tokens', 'Switched off, the button is greyed out and says why; the server refuses it too.', 'edit'],
+   ['key', 'The keys of tokens', 'Each of these hands a way to sign somebody in over. Off, as before: a full administrator\'s alone. Every use is written down as an event.', 'key']].forEach(function (grp) {
     var keys = rbacKeys(role).filter(function (k) { return k.kind === grp[0]; });
     if (!keys.length) return;
-    var card = el('div', 'card rbac-card rbac-grp');
+    var card = el('div', 'card rbac-card rbac-grp rbac-g-' + grp[0]);
     var h = el('div', 'rbac-h');
     var hi = el('span', 'rbac-h-ic');
     hi.innerHTML = iconMarkup(grp[3], 18);
@@ -24489,11 +24528,17 @@ function rbacDraw() {
       qa.appendChild(noneB);
       card.appendChild(qa);
     }
+    if (grp[0] === 'key' && !d.show_key) {
+      var nk = el('p', 'note warn small rbac-keynote');
+      nk.innerHTML = iconMarkup('lock', 14);
+      nk.appendChild(el('span', '', 'Showing keys is switched off on Settings - The tokens: these do nothing now - a full administrator does not see them either.'));
+      card.appendChild(nk);
+    }
     var list = el('div', 'rbac-list');
     keys.forEach(function (k) {
       var info = RBAC_INFO[k.key] || [k.words, '', 'info'];
       var was = (RBAC.d.roles[role] || {})[k.key];
-      var row = el('label', 'rbac-row' + (w[k.key] ? ' on' : '') + (was !== w[k.key] ? ' changed' : ''));
+      var row = el('label', 'rbac-row' + (w[k.key] ? ' on' : '') + (was !== w[k.key] ? ' changed' : '') + (k.kind === 'key' ? ' key' : ''));
       var ic = el('span', 'rbac-ic');
       ic.innerHTML = iconMarkup(info[2], 17);
       row.appendChild(ic);
@@ -24616,7 +24661,9 @@ function rbacDraw() {
   pv.appendChild(bar);
   var btns = el('div', 'rbac-btns');
   [['Make a token', 'add', 'tok.create'], ['Switch off', 'power', 'tok.switch'], ['Let try again', 'undo', 'tok.unlock'],
-   ['Edit…', 'edit', 'tok.edit'], ['Try', 'check', 'tok.test'], ['Many at once', 'list', 'tok.bulk'], ['Take away…', 'trash', 'tok.delete']].forEach(function (x) {
+   ['Edit…', 'edit', 'tok.edit'], ['Try', 'check', 'tok.test'], ['Many at once', 'list', 'tok.bulk'], ['Take away…', 'trash', 'tok.delete'],
+   ['QR code', 'key', 'tok.qr'], ['Code now', 'clock', 'tok.code'], ['Recovery codes', 'list', 'tok.codes'], ['Send by mail', 'mail', 'tok.mail'],
+   ['Export .totp', 'download', 'tok.totp'], ['Move to', 'next', 'tok.rename']].forEach(function (x) {
     var ok = role === 'tokenadmin' && w[x[2]];
     var b = el('span', 'rbac-fake' + (ok ? '' : ' off'));
     b.innerHTML = iconMarkup(ok ? x[1] : 'lock', 14);
@@ -24624,42 +24671,65 @@ function rbacDraw() {
     btns.appendChild(b);
   });
   pv.appendChild(btns);
+  /* What of a token they see (1.0.346). */
+  var pieces = el('div', 'rbac-btns rbac-pieces');
+  rbacKeys(role).filter(function (k) { return k.kind === 'view'; }).forEach(function (k) {
+    var ok = w[k.key];
+    var b = el('span', 'rbac-fake' + (ok ? '' : ' off'));
+    b.innerHTML = iconMarkup(ok ? 'eye' : 'lock', 14);
+    b.appendChild(el('span', '', (RBAC_INFO[k.key] || [k.words])[0]));
+    pieces.appendChild(b);
+  });
+  pv.appendChild(pieces);
   wrap.appendChild(pv);
 
-  /* Saved by, and the buttons. */
+  /* Who changed it last, and the way back - the buttons on the left, as everywhere. Saved, and put
+     back, with the one save bar at the bottom, as every other pane (1.0.346). */
   var foot = el('div', 'rbac-foot');
+  if (may) {
+    var reset = cmdButton('Everything as before', 'refresh', 'rbac-reset');
+    reset.setAttribute('aria-label', 'Everything as before');
+    reset.disabled = !d.at;
+    reset.onclick = function () {
+      confirmThen('Everything as before', 'Every switch of both roles as it comes - the keys of tokens a full administrator\'s alone again - and every domain: as an installation that never set these.', 'Set as before', function () {
+        api('rbac', {action: 'reset'}).then(function (r) { rbacDone(r); }).catch(oops);
+      });
+    };
+    foot.appendChild(reset);
+  }
   var said = el('div', 'rbac-said muted small');
   if (d.at) {
     said.appendChild(el('span', '', 'Last changed'));
     said.appendChild(noI18n(el('b', '', ' ' + dayWords(new Date(d.at * 1000)) + ' ' + clockWords(new Date(d.at * 1000)) + ' · ' + (d.by || '?'))));
   } else said.appendChild(el('span', '', 'Never changed - everything as before.'));
   foot.appendChild(said);
-  if (may) {
-    var dirty = rbacDirty();
-    var undo = cmdButton('Undo', 'undo', '');
-    undo.disabled = !dirty;
-    undo.onclick = function () { RBAC.want = JSON.parse(JSON.stringify(RBAC.d.roles)); RBAC.scope = (RBAC.d.scope.tokenadmin || []).slice(); rbacDraw(); };
-    var reset = cmdButton('Everything as before', 'refresh', 'rbac-reset');
-    reset.setAttribute('aria-label', 'Everything as before');
-    reset.onclick = function () {
-      confirmThen('Everything as before', 'Every switch of both roles on again and every domain - as an installation that never set these.', 'Set as before', function () {
-        api('rbac', {action: 'reset'}).then(function (r) { rbacDone(r); }).catch(oops);
-      });
-    };
-    var save = cmdButton('Save', 'save', 'primary');
-    save.disabled = !dirty;
-    save.onclick = rbacSave;
-    foot.appendChild(reset);
-    foot.appendChild(undo);
-    foot.appendChild(save);
-  } else {
-    foot.appendChild(el('span', 'tag dim', 'only a full administrator changes these'));
-  }
+  if (!may) foot.appendChild(el('span', 'tag dim', 'only a full administrator changes these'));
   wrap.appendChild(foot);
+  rbacBar();
   if (Math.abs(window.scrollY - keepY) > 2) window.scrollTo(0, keepY);
 }
 
+/* Changed and not saved: on the one save bar (1.0.346), counted with the rest. */
+function rbacBar() {
+  if (!RBAC.d || !RBAC.d.may_change || typeof pendingSet !== 'function') return;
+  if (rbacDirty()) {
+    if (!PENDING.roles) pendingSet('roles', {pane: 'roles', save: rbacSave, reset: rbacUndo});
+    else markDirtyCount();
+  } else if (PENDING.roles) { delete PENDING.roles; markDirtyCount(); }
+}
+function rbacUndo() {
+  if (!RBAC.d) return;
+  RBAC.want = JSON.parse(JSON.stringify(RBAC.d.roles));
+  RBAC.scope = (RBAC.d.scope.tokenadmin || []).slice();
+  RBAC.scopeOpen = false;
+  delete PENDING.roles;
+  rbacDraw();
+}
+/* Saved after saying what changes: true once saved, false if not (the save bar's way). */
 function rbacSave() {
+  return new Promise(function (done) {
+  var ended = false;
+  var end = function (v) { if (!ended) { ended = true; done(v); } };
   var lines = [];
   ['tokenadmin', 'readonly'].forEach(function (role) {
     var a = RBAC.d.roles[role] || {}, b = RBAC.want[role] || {};
@@ -24695,8 +24765,16 @@ function rbacSave() {
     body.appendChild(list);
   }, [{words: 'Cancel', close: true},
       {words: 'Save', cls: 'primary', icon: 'save', once: true, go: function () {
-        api('rbac', {action: 'save', roles: RBAC.want, scope: {tokenadmin: RBAC.scope}}).then(function (r) { closeModal(); rbacDone(r); }).catch(oops);
+        api('rbac', {action: 'save', roles: RBAC.want, scope: {tokenadmin: RBAC.scope}}).then(function (r) {
+          closeModal(); rbacDone(r); end(true);
+        }).catch(function (e) { oops(e); end(false); });
       }}], true);
+  var gen = MODAL_GEN;
+  var watch = setInterval(function () {
+    if (ended) { clearInterval(watch); return; }
+    if ($('modal').hidden || MODAL_GEN > gen + 1) { clearInterval(watch); setTimeout(function () { end(false); }, 400); }
+  }, 300);
+  });
 }
 
 function rbacDone(r) {
