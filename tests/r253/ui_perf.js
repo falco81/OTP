@@ -32,6 +32,7 @@ async function setting(p, on) {
   p.on('request', r => { if (/[?&]api=load\b/.test(r.url())) asks.push(r.url()); });
   await login(p);
   ok('switched off (as it is out of the box)', await setting(p, false) === 200);
+  asks.length = 0;   /* what was asked before: the meter as an earlier test may have left it */
   await p.reload(); await p.waitForTimeout(7000);
   ok('off: nothing in the header', await p.$eval('#hload', e => e.hidden && !e.children.length));
   ok('off: ?api=load never asked', asks.length === 0, asks.join(' '));

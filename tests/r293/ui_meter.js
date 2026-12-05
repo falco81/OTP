@@ -127,10 +127,17 @@ function ok(w, c, more) { R.push(!!c); console.log((c ? 'ok   ' : 'FAIL ') + w +
   ok('...nothing of it in English', !/the database server of|The machine|Connections|The size of/.test(pcs), pcs.slice(0, 500));
   ok('...the row\'s title', /Databázový server uzlu .+: 192\.0\.2\.21/.test(tcs), tcs);
   await p.locator('#hload-panel').screenshot({ path: SHOTS + '/52-meter-db-panel-cs.png' }).catch(() => {});
-  await p.evaluate(async () => {
+  /* put back as it was - and seen to be: the meter left on spoilt a later test (r253/ui_perf) */
+  const back = await p.evaluate(async () => {
     await fetch('?api=prefs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lang: 'en'})});
-    await fetch('?api=settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({settings: {perf_meter: false}})});
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch('?api=settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({settings: {perf_meter: false}})});
+      if (r.status === 200) return 200;
+      await new Promise(z => setTimeout(z, 3000));
+    }
+    return 0;
   });
+  ok('the meter switched off again', back === 200, back);
   ok('no error on the page', errs.length === 0, errs);
   await b.close();
   console.log('ALL ' + R.filter(x => x).length + ' / ' + R.length);

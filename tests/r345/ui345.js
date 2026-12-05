@@ -1,4 +1,5 @@
 // ui345.js - Settings - Roles drawn and saved, and a token administrator narrowed by it - in a browser.
+// Superseded by r346/ui346.js since 1.0.346 (six ready-made for a token administrator, 32 switches, the bar of Save at the left): kept as the record of 1.0.345, not run against later versions.
 // node ui345.js SHOTDIR
 const { chromium } = require('playwright');
 const fs = require('fs');
