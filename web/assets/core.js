@@ -509,6 +509,8 @@ var ICONS = {
   in: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/>'
     + '<path d="M14 12h7"/><path d="M18 9l3 3-3 3"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  /* A funnel: filters (1.0.347). */
+  filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v5h-5"/>',
   save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>'
     + '<path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
