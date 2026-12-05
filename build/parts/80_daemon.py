@@ -3058,10 +3058,14 @@ def db_job(what, work):
     def beat():
         # Said again every half minute, so the other node - or this one,
         # after a restart - can tell a job going on from one that died.
-        while DB_JOB.get('running'):
-            time.sleep(30)
-            if DB_JOB.get('running'):
-                job_publish({k: v for k, v in DB_JOB.items() if not k.startswith('_')})
+        apart = {}
+        try:
+            while DB_JOB.get('running'):
+                time.sleep(30)
+                if DB_JOB.get('running'):
+                    job_publish_apart({k: v for k, v in DB_JOB.items() if not k.startswith('_')}, apart)
+        finally:
+            job_apart_close(apart)
 
     threading.Thread(target=run, name='db-job', daemon=True).start()
     threading.Thread(target=beat, name='db-job-beat', daemon=True).start()

@@ -266,8 +266,12 @@ class Authenticator(object):
         Nothing was used up yet: the directory is asked before the code."""
         # Not for this node's own limit (a directory busy here), nor for the reading account
         # refused - the directory's own answer, the same on the other node (1.0.224).
-        why = '' if getattr(e, 'held', False) or getattr(e, 'refused', False) else \
-            clock_dir_failover(self.store)
+        why = '' if getattr(e, 'refused', False) else clock_dir_failover(self.store)
+        if why and getattr(e, 'held', False):
+            # This node's own limit (1.0.348): with the other node well and reaching the directory,
+            # left to it - refused, FTD, UAG and the Connection Server took it as the last word and
+            # a right password and code failed in a morning's crowd.
+            why = 'this node is busy at the directory - the other node answers'
         if why:
             d.silent = why
         if getattr(e, 'held', False):
@@ -1738,9 +1742,28 @@ class RadiusServer(object):
             return None
         if not self.ma_check(pkt, client, secret, ip, port):
             return None
+        if not self.status_db_ok():
+            return None
         self.count('status')
         return build_reply(pkt, ACCESS_ACCEPT, [attr_bytes('Reply-Message', 'otp is alive')],
                            secret, True)
+
+    def status_db_ok(self):
+        """Alive only with the database there (1.0.348): without it no sign-in is answered, and a
+        balancer asking Status-Server sent them all here. Asked at most every 5 s."""
+        now = time.time()
+        if now - float(DB_TROUBLE_SEEN.get('at') or 0) < 15:
+            return False
+        got = getattr(self, '_status_db', None)
+        if got and now - got[0] < 5:
+            return got[1]
+        try:
+            self.store.db.value('SELECT 1')
+            good = True
+        except Exception:                               # noqa: BLE001
+            good = False
+        self._status_db = (now, good)
+        return good
 
     def access(self, pkt, client, ip, port, secret, arrived, sock=None, peer=None,
                remember=None):
@@ -2044,6 +2067,8 @@ class RadiusServer(object):
             if not CONFIG.get('radius_status_server', 1):
                 return None
             if not self.ma_check(pkt, client, secret, ip, port):
+                return None
+            if not self.status_db_ok():
                 return None
             self.count('status')
             return build_reply(pkt, ACCOUNTING_RESPONSE, [], secret, True)

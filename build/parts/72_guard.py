@@ -34,7 +34,9 @@ GUARD_NOT_GUESSES = ('gone away', 'could not decide', 'cannot be built', 'is not
                      # a suffix added to a name that had one (1.0.265): no guess either
                      'more than one @',
                      # this node's own limit of requests at the directory (1.0.265)
-                     'this node is busy')
+                     'this node is busy',
+                     # nothing typed (1.0.348): a client asking first with no password guesses nothing
+                     'the password is empty')
 
 
 def guard_on():

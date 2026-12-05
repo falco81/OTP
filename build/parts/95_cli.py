@@ -4677,6 +4677,9 @@ def cli_main(argv=None):
                   'again with --yes' % (store.db.where(), '' if args.keep_node_name else
                                         ' and make this machine node %s' % m.get('node')))
             return 0
+        # Said to the other node and to this node's service (1.0.348): without the store known
+        # here, the job was never written - the other node could put back or erase at once.
+        HA_STORE['store'] = HA_STORE.get('store') or store
         try:
             got = rb_restore(store, path, password, cli_who(),
                              keep_node_name=args.keep_node_name, need_admin=False,
@@ -4703,6 +4706,7 @@ def cli_main(argv=None):
         # of what is replaced made first, the key beside it or in it.
         if not Path(args.restore).is_file():
             raise SystemExit('otp: there is no file %s' % args.restore)
+        HA_STORE['store'] = HA_STORE.get('store') or store       # (1.0.348, as above)
         try:
             got = db_file_restore(store, args.restore, cli_who(),
                                   key_file=_key_beside(args.restore), need_admin=False,

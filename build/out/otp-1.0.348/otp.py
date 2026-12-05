@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.347'
+__version__ = '1.0.348'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -5259,7 +5259,10 @@ def dump_tables(db, out, tables=None, child=False):
     # renamed meanwhile was missing from the copy, or its rows in meta did not match it. In
     # the process of its own that makes the copy (child): one transaction that reads alone -
     # its own connection, so it holds nothing against RADIUS.
-    snap = child and _dump_snapshot_begin(db)
+    # The command line's too (1.0.348): otp --backup, --rbackup-now and the copy made before
+    # otp --restore read table by table while the service and the other node wrote.
+    snap = (child or (tables is None and DAEMON_DB[0] is None and not getattr(db, 'in_tx', False))) \
+        and _dump_snapshot_begin(db)
     try:
         _dump_tables_into(db, out, tables, gzip)
     except BaseException:
@@ -5347,7 +5350,7 @@ def _dump_tables_child(out):
     return out
 
 
-def load_tables(db, src, keep_logs=True, say=None):
+def load_tables(db, src, keep_logs=True, say=None, live=False):
     """Put a copy made by `dump_tables` back, over whatever is there.
     `say(table, done)` hears how far it has got, a batch at a time."""
     import gzip
@@ -5361,13 +5364,13 @@ def load_tables(db, src, keep_logs=True, say=None):
         # No time limit (1.0.208): emptying a log of millions of rows took
         # longer than two minutes, and the copy could never be put back.
         with db.unlimited():
-            return _load_tables_held(db, src, keep_logs, say, gzip)
+            return _load_tables_held(db, src, keep_logs, say, gzip, live)
     finally:
         db.restoring = False
         DB_RESTORING.clear()
 
 
-def _load_tables_held(db, src, keep_logs, say, gzip):
+def _load_tables_held(db, src, keep_logs, say, gzip, live=False):
     # RADIUS's own lane waits for it too (1.0.136): DB_RESTORING sends its
     # statements to the main lane, whose lock this holds.
     with db.lock:
@@ -5376,7 +5379,7 @@ def _load_tables_held(db, src, keep_logs, say, gzip):
         db.run('START TRANSACTION' if db.engine == 'mariadb' else 'BEGIN')
         db.in_tx = True
         try:
-            counts = _load_tables(db, src, keep_logs, say, gzip)
+            counts = _load_tables(db, src, keep_logs, say, gzip, live)
             db.in_tx = False
             db.run('COMMIT')
         except BaseException:
@@ -5472,11 +5475,41 @@ def se_was_put(db):
             pass
 
 
-def _load_tables(db, src, keep_logs, say, gzip):
+# Put back over a database in use (live, 1.0.348): who is signed in is left as it is, and the codes
+# used up are added to, never emptied. Read before the load and written again after it, a code used on
+# the other node during a long load came in by replication, was emptied with the table - on both nodes -
+# and was good again; a sign-out there was undone.
+LOAD_LIVE_KEEP = ('sessions',)
+LOAD_LIVE_ADD = ('token_once',)
+
+
+def _load_ignore_sql(db, table, keys):
+    cols = ', '.join(keys)
+    marks = ', '.join('?' for _ in keys)
+    if db.engine == 'mariadb':
+        return 'INSERT IGNORE INTO %s (%s) VALUES (%s)' % (table, cols, marks)
+    if db.engine == 'sqlite':
+        return 'INSERT OR IGNORE INTO %s (%s) VALUES (%s)' % (table, cols, marks)
+    return 'INSERT INTO %s (%s) VALUES (%s) ON CONFLICT DO NOTHING' % (table, cols, marks)
+
+
+def _load_tables(db, src, keep_logs, say, gzip, live=False):
     counts = {}
     batch, keys, table, have = [], None, None, set()
 
     def flush():
+        if table and batch and live and table in LOAD_LIVE_ADD:
+            # Its own numbers (id) left out: one of the copy's taken by a row of now would have
+            # dropped the copy's code with it.
+            pick = [i for i, k in enumerate(keys) if k.lower() != 'id']
+            sql = _load_ignore_sql(db, table, [keys[i] for i in pick])
+            for row in batch:
+                db.run(sql, tuple(row[i] for i in pick))
+            counts[table] += len(batch)
+            if say:
+                say(table, counts[table])
+            del batch[:]
+            return
         if table and batch:
             db.insert_many(table, keys, batch)
             counts[table] += len(batch)
@@ -5494,7 +5527,8 @@ def _load_tables(db, src, keep_logs, say, gzip):
                 flush()
                 keys = None
                 table = got['table']
-                if table not in TABLES or (not keep_logs and table in ('radius_log', 'otp_log')):
+                if table not in TABLES or (not keep_logs and table in ('radius_log', 'otp_log')) or \
+                        (live and table in LOAD_LIVE_KEEP):
                     table = None
                     continue
                 if table == 'meta':
@@ -5504,7 +5538,7 @@ def _load_tables(db, src, keep_logs, say, gzip):
                     # the other node too.
                     db.run('DELETE FROM meta WHERE ' + ' AND '.join(
                         "k NOT LIKE '%s%%'" % p.replace("'", "") for p in META_TRANSIENT))
-                else:
+                elif not (live and table in LOAD_LIVE_ADD):
                     db.run('DELETE FROM %s' % table)
                 have = set(c.lower() for c in db.columns(table))
                 counts[table] = 0
@@ -15261,8 +15295,12 @@ class Authenticator(object):
         Nothing was used up yet: the directory is asked before the code."""
         # Not for this node's own limit (a directory busy here), nor for the reading account
         # refused - the directory's own answer, the same on the other node (1.0.224).
-        why = '' if getattr(e, 'held', False) or getattr(e, 'refused', False) else \
-            clock_dir_failover(self.store)
+        why = '' if getattr(e, 'refused', False) else clock_dir_failover(self.store)
+        if why and getattr(e, 'held', False):
+            # This node's own limit (1.0.348): with the other node well and reaching the directory,
+            # left to it - refused, FTD, UAG and the Connection Server took it as the last word and
+            # a right password and code failed in a morning's crowd.
+            why = 'this node is busy at the directory - the other node answers'
         if why:
             d.silent = why
         if getattr(e, 'held', False):
@@ -16733,9 +16771,28 @@ class RadiusServer(object):
             return None
         if not self.ma_check(pkt, client, secret, ip, port):
             return None
+        if not self.status_db_ok():
+            return None
         self.count('status')
         return build_reply(pkt, ACCESS_ACCEPT, [attr_bytes('Reply-Message', 'otp is alive')],
                            secret, True)
+
+    def status_db_ok(self):
+        """Alive only with the database there (1.0.348): without it no sign-in is answered, and a
+        balancer asking Status-Server sent them all here. Asked at most every 5 s."""
+        now = time.time()
+        if now - float(DB_TROUBLE_SEEN.get('at') or 0) < 15:
+            return False
+        got = getattr(self, '_status_db', None)
+        if got and now - got[0] < 5:
+            return got[1]
+        try:
+            self.store.db.value('SELECT 1')
+            good = True
+        except Exception:                               # noqa: BLE001
+            good = False
+        self._status_db = (now, good)
+        return good
 
     def access(self, pkt, client, ip, port, secret, arrived, sock=None, peer=None,
                remember=None):
@@ -17040,6 +17097,8 @@ class RadiusServer(object):
                 return None
             if not self.ma_check(pkt, client, secret, ip, port):
                 return None
+            if not self.status_db_ok():
+                return None
             self.count('status')
             return build_reply(pkt, ACCOUNTING_RESPONSE, [], secret, True)
         # Sparingly, as on the other port (1.0.59): neither is proven to come
@@ -17148,7 +17207,9 @@ GUARD_NOT_GUESSES = ('gone away', 'could not decide', 'cannot be built', 'is not
                      # a suffix added to a name that had one (1.0.265): no guess either
                      'more than one @',
                      # this node's own limit of requests at the directory (1.0.265)
-                     'this node is busy')
+                     'this node is busy',
+                     # nothing typed (1.0.348): a client asking first with no password guesses nothing
+                     'the password is empty')
 
 
 def guard_on():
@@ -20340,10 +20401,14 @@ def db_job(what, work):
     def beat():
         # Said again every half minute, so the other node - or this one,
         # after a restart - can tell a job going on from one that died.
-        while DB_JOB.get('running'):
-            time.sleep(30)
-            if DB_JOB.get('running'):
-                job_publish({k: v for k, v in DB_JOB.items() if not k.startswith('_')})
+        apart = {}
+        try:
+            while DB_JOB.get('running'):
+                time.sleep(30)
+                if DB_JOB.get('running'):
+                    job_publish_apart({k: v for k, v in DB_JOB.items() if not k.startswith('_')}, apart)
+        finally:
+            job_apart_close(apart)
 
     threading.Thread(target=run, name='db-job', daemon=True).start()
     threading.Thread(target=beat, name='db-job-beat', daemon=True).start()
@@ -21713,8 +21778,12 @@ def db_file_restore(store, path, by, key_file=None, from_name='', need_admin=Tru
             job_publish(said)
 
             def _beat():
-                while not beat.wait(30):
-                    job_publish(said)
+                apart = {}
+                try:
+                    while not beat.wait(30):
+                        job_publish_apart(said, apart)
+                finally:
+                    job_apart_close(apart)
             threading.Thread(target=_beat, name='restore-beat', daemon=True).start()
         return _db_file_restore_one(store, path, by, key_file, from_name, need_admin, said_kind=kind)
     finally:
@@ -21725,6 +21794,39 @@ def db_file_restore(store, path, by, key_file=None, from_name='', need_admin=Tru
 
 
 RESTORE_ONE = threading.Lock()
+
+
+def copy_token_sample(path, kind, n=5):
+    """Up to n (name, secret) of the tokens in a copy (gzip JSON lines) or an SQLite file (1.0.348)."""
+    out = []
+    if kind == 'sqlite':
+        import sqlite3
+        con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        try:
+            for name, sec in con.execute("SELECT name, secret FROM tokens WHERE secret IS NOT NULL "
+                                         "AND secret <> '' ORDER BY id LIMIT %d" % int(n)):
+                out.append((name, sec))
+        finally:
+            con.close()
+        return out
+    if kind != 'copy':
+        return out
+    import gzip
+    inside = False
+    with gzip.open(str(path), 'rt', encoding='utf-8') as f:
+        f.readline()
+        for line in f:
+            got = json.loads(line)
+            if set(got.keys()) == {'table'}:
+                if inside:
+                    break
+                inside = got['table'] == 'tokens'
+                continue
+            if inside and got.get('secret'):
+                out.append((got.get('name'), got.get('secret')))
+                if len(out) >= n:
+                    break
+    return out
 
 
 def _db_file_restore_one(store, path, by, key_file, from_name, need_admin, said_kind):
@@ -21798,6 +21900,20 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
             raise ValueError('this copy was sealed with another key than the one both nodes '
                              'use; in a cluster it cannot be put back - the other node could '
                              'not open its tokens')
+    # No key came with it (an upload, a kept copy whose .key went, otp --restore with none beside):
+    # in a cluster its tokens are tried with the key both nodes use before anything is replaced
+    # (1.0.348). Put back, every token was refused on both nodes, and the copy with the right key
+    # was then refused as sealed with another key - only the copy made before it helped.
+    if in_cluster(store) and not re.match(r'^[0-9a-f]{64}\Z', key_hex):
+        try:
+            sample = copy_token_sample(path, kind)
+        except Exception:                               # noqa: BLE001
+            sample = []
+        if sample and not any(unseal_secret(sec, token_bind(nm)) for nm, sec in sample):
+            raise ValueError('no key came with this copy and its tokens do not open with the key '
+                             'both nodes use: in a cluster it cannot be put back - every token '
+                             'would be refused on both nodes. Put it back with its .key file '
+                             '(the key must be the cluster\'s), or a copy made in this cluster')
     safety = make_backup(store, 'before putting %s back, by %s' % (from_name or 'a file', by))
     # The link between the databases describes the machines, not the data
     # (1.0.104): the authority and each node's steps as they are now stay;
@@ -21832,14 +21948,14 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
     c = _db_conf()
     COPY_SAW.clear()
     if kind == 'copy':
-        load_tables(store.db, path)
+        load_tables(store.db, path, live=True)
     elif kind == 'sqlite':
         fd, tmp = tempfile.mkstemp(prefix='otp-restore-', suffix='.json.gz', dir=str(STATE_DIR))
         os.close(fd)                    # not left open, one each time (1.0.139)
         tmp = Path(tmp)
         try:
             _sqlite_to_copy(path, tmp)
-            load_tables(store.db, tmp)
+            load_tables(store.db, tmp, live=True)
         finally:
             tmp.unlink()
     elif kind == 'mariadb':
@@ -21894,7 +22010,9 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
             log('putting back: this node\'s own rows of meta could not be kept: %s' % e, 'warn')
     if CONFIG.get('ha_mode') == 'replicated' and store.db.engine == 'postgres':
         ha_sequences(store.db, int(CONFIG.get('ha_slot') or 1))
-    if live_sessions is not None:
+    # A dump replaced the table whole; a copy (read in live) left it as it is (1.0.348) - written
+    # again from what was read before, a sign-out on the other node meanwhile came undone.
+    if live_sessions is not None and kind in ('mariadb', 'postgres'):
         try:
             store.db.run('DELETE FROM sessions')
             have = set(c.lower() for c in store.db.columns('sessions'))
@@ -26386,6 +26504,13 @@ def rb_restore(store, path, password, by, keep_node_name=False, need_admin=True,
         # keys as they are - a key taken away since the backup came back otherwise.
         try:
             fresh = not int(store.db.value('SELECT COUNT(*) FROM tokens') or 0)
+            # Its tokens taken away by mistake - the very day a backup is put back (1.0.348): a
+            # machine with events older than a day was in use, and the local users and SSH keys
+            # taken away since the backup (a key withdrawn) came back.
+            if fresh:
+                oldest = store.db.value('SELECT MIN(ts) FROM events')
+                if oldest and time.time() - float(oldest) > 86400:
+                    fresh = False
         except Exception:                               # noqa: BLE001
             fresh = False
         got = db_file_restore(store, os.path.join(top, 'otp-copy.json.gz'), by,
@@ -27335,6 +27460,35 @@ def job_publish(job):
                                                            default=str))
     except Exception:                                   # noqa: BLE001
         pass
+
+
+def job_publish_apart(job, apart):
+    """Said again every half minute - on a connection of its own while a copy is being loaded
+    (1.0.348): the load holds the main one from its first row to its last, the word went stale after
+    five minutes, and the other node took the job for dead and began one of its own."""
+    store = HA_STORE.get('store')
+    if not store or HA_REBUILDING.is_set():
+        return
+    db = store.db
+    if db.engine == 'sqlite' or not getattr(db, 'restoring', False):
+        return job_publish(job)
+    try:
+        if apart.get('db') is None:
+            apart['db'] = open_db()
+        apart['db'].upsert('meta', 'k', {'k': 'db_job:' + node_name(),
+                                         'v': json.dumps(dict(job, node=node_name(), at=time.time()),
+                                                         default=str)})
+    except Exception as e:                              # noqa: BLE001
+        log_sparing('job-apart', 'the job\'s word could not be said again: %s' % e, 'warn')
+
+
+def job_apart_close(apart):
+    d = apart.pop('db', None)
+    if d is not None:
+        try:
+            d.close()
+        except Exception:                               # noqa: BLE001
+            pass
 
 
 def job_read():
@@ -75139,6 +75293,9 @@ def cli_main(argv=None):
                   'again with --yes' % (store.db.where(), '' if args.keep_node_name else
                                         ' and make this machine node %s' % m.get('node')))
             return 0
+        # Said to the other node and to this node's service (1.0.348): without the store known
+        # here, the job was never written - the other node could put back or erase at once.
+        HA_STORE['store'] = HA_STORE.get('store') or store
         try:
             got = rb_restore(store, path, password, cli_who(),
                              keep_node_name=args.keep_node_name, need_admin=False,
@@ -75165,6 +75322,7 @@ def cli_main(argv=None):
         # of what is replaced made first, the key beside it or in it.
         if not Path(args.restore).is_file():
             raise SystemExit('otp: there is no file %s' % args.restore)
+        HA_STORE['store'] = HA_STORE.get('store') or store       # (1.0.348, as above)
         try:
             got = db_file_restore(store, args.restore, cli_who(),
                                   key_file=_key_beside(args.restore), need_admin=False,

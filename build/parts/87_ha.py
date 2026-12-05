@@ -513,6 +513,35 @@ def job_publish(job):
         pass
 
 
+def job_publish_apart(job, apart):
+    """Said again every half minute - on a connection of its own while a copy is being loaded
+    (1.0.348): the load holds the main one from its first row to its last, the word went stale after
+    five minutes, and the other node took the job for dead and began one of its own."""
+    store = HA_STORE.get('store')
+    if not store or HA_REBUILDING.is_set():
+        return
+    db = store.db
+    if db.engine == 'sqlite' or not getattr(db, 'restoring', False):
+        return job_publish(job)
+    try:
+        if apart.get('db') is None:
+            apart['db'] = open_db()
+        apart['db'].upsert('meta', 'k', {'k': 'db_job:' + node_name(),
+                                         'v': json.dumps(dict(job, node=node_name(), at=time.time()),
+                                                         default=str)})
+    except Exception as e:                              # noqa: BLE001
+        log_sparing('job-apart', 'the job\'s word could not be said again: %s' % e, 'warn')
+
+
+def job_apart_close(apart):
+    d = apart.pop('db', None)
+    if d is not None:
+        try:
+            d.close()
+        except Exception:                               # noqa: BLE001
+            pass
+
+
 def job_read():
     """The job as the database has it - this node's, or the other's."""
     if DB_JOB.get('running') or DB_JOB.get('ended'):

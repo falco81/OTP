@@ -2043,6 +2043,13 @@ def rb_restore(store, path, password, by, keep_node_name=False, need_admin=True,
         # keys as they are - a key taken away since the backup came back otherwise.
         try:
             fresh = not int(store.db.value('SELECT COUNT(*) FROM tokens') or 0)
+            # Its tokens taken away by mistake - the very day a backup is put back (1.0.348): a
+            # machine with events older than a day was in use, and the local users and SSH keys
+            # taken away since the backup (a key withdrawn) came back.
+            if fresh:
+                oldest = store.db.value('SELECT MIN(ts) FROM events')
+                if oldest and time.time() - float(oldest) > 86400:
+                    fresh = False
         except Exception:                               # noqa: BLE001
             fresh = False
         got = db_file_restore(store, os.path.join(top, 'otp-copy.json.gz'), by,

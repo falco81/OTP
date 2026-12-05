@@ -589,8 +589,12 @@ def db_file_restore(store, path, by, key_file=None, from_name='', need_admin=Tru
             job_publish(said)
 
             def _beat():
-                while not beat.wait(30):
-                    job_publish(said)
+                apart = {}
+                try:
+                    while not beat.wait(30):
+                        job_publish_apart(said, apart)
+                finally:
+                    job_apart_close(apart)
             threading.Thread(target=_beat, name='restore-beat', daemon=True).start()
         return _db_file_restore_one(store, path, by, key_file, from_name, need_admin, said_kind=kind)
     finally:
@@ -601,6 +605,39 @@ def db_file_restore(store, path, by, key_file=None, from_name='', need_admin=Tru
 
 
 RESTORE_ONE = threading.Lock()
+
+
+def copy_token_sample(path, kind, n=5):
+    """Up to n (name, secret) of the tokens in a copy (gzip JSON lines) or an SQLite file (1.0.348)."""
+    out = []
+    if kind == 'sqlite':
+        import sqlite3
+        con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        try:
+            for name, sec in con.execute("SELECT name, secret FROM tokens WHERE secret IS NOT NULL "
+                                         "AND secret <> '' ORDER BY id LIMIT %d" % int(n)):
+                out.append((name, sec))
+        finally:
+            con.close()
+        return out
+    if kind != 'copy':
+        return out
+    import gzip
+    inside = False
+    with gzip.open(str(path), 'rt', encoding='utf-8') as f:
+        f.readline()
+        for line in f:
+            got = json.loads(line)
+            if set(got.keys()) == {'table'}:
+                if inside:
+                    break
+                inside = got['table'] == 'tokens'
+                continue
+            if inside and got.get('secret'):
+                out.append((got.get('name'), got.get('secret')))
+                if len(out) >= n:
+                    break
+    return out
 
 
 def _db_file_restore_one(store, path, by, key_file, from_name, need_admin, said_kind):
@@ -674,6 +711,20 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
             raise ValueError('this copy was sealed with another key than the one both nodes '
                              'use; in a cluster it cannot be put back - the other node could '
                              'not open its tokens')
+    # No key came with it (an upload, a kept copy whose .key went, otp --restore with none beside):
+    # in a cluster its tokens are tried with the key both nodes use before anything is replaced
+    # (1.0.348). Put back, every token was refused on both nodes, and the copy with the right key
+    # was then refused as sealed with another key - only the copy made before it helped.
+    if in_cluster(store) and not re.match(r'^[0-9a-f]{64}\Z', key_hex):
+        try:
+            sample = copy_token_sample(path, kind)
+        except Exception:                               # noqa: BLE001
+            sample = []
+        if sample and not any(unseal_secret(sec, token_bind(nm)) for nm, sec in sample):
+            raise ValueError('no key came with this copy and its tokens do not open with the key '
+                             'both nodes use: in a cluster it cannot be put back - every token '
+                             'would be refused on both nodes. Put it back with its .key file '
+                             '(the key must be the cluster\'s), or a copy made in this cluster')
     safety = make_backup(store, 'before putting %s back, by %s' % (from_name or 'a file', by))
     # The link between the databases describes the machines, not the data
     # (1.0.104): the authority and each node's steps as they are now stay;
@@ -708,14 +759,14 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
     c = _db_conf()
     COPY_SAW.clear()
     if kind == 'copy':
-        load_tables(store.db, path)
+        load_tables(store.db, path, live=True)
     elif kind == 'sqlite':
         fd, tmp = tempfile.mkstemp(prefix='otp-restore-', suffix='.json.gz', dir=str(STATE_DIR))
         os.close(fd)                    # not left open, one each time (1.0.139)
         tmp = Path(tmp)
         try:
             _sqlite_to_copy(path, tmp)
-            load_tables(store.db, tmp)
+            load_tables(store.db, tmp, live=True)
         finally:
             tmp.unlink()
     elif kind == 'mariadb':
@@ -770,7 +821,9 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
             log('putting back: this node\'s own rows of meta could not be kept: %s' % e, 'warn')
     if CONFIG.get('ha_mode') == 'replicated' and store.db.engine == 'postgres':
         ha_sequences(store.db, int(CONFIG.get('ha_slot') or 1))
-    if live_sessions is not None:
+    # A dump replaced the table whole; a copy (read in live) left it as it is (1.0.348) - written
+    # again from what was read before, a sign-out on the other node meanwhile came undone.
+    if live_sessions is not None and kind in ('mariadb', 'postgres'):
         try:
             store.db.run('DELETE FROM sessions')
             have = set(c.lower() for c in store.db.columns('sessions'))

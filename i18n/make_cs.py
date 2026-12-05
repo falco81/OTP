@@ -496,6 +496,9 @@ from cs_316 import S316, P316
 for _k, _v in S316.items(): S.setdefault(_k, _v)
 from cs_317 import S317, P317
 for _k, _v in P317.items(): P.setdefault(_k, _v)
+from cs_348 import S348, P348
+for _k, _v in S348.items(): S.setdefault(_k, _v)
+for _k, _v in P348.items(): P.setdefault(_k, _v)
 from cs_347 import S347, P347
 for _k, _v in S347.items(): S.setdefault(_k, _v)
 for _k, _v in P347.items(): P.setdefault(_k, _v)
@@ -596,9 +599,9 @@ def ids(d,pre):
     for i,(k,v) in enumerate(sorted(d.items())):
         out['%s%04d'%(pre,i+1)]={'source':k,'text':v}
     return out
-pack={'_meta':{'code':'cs','name':'Čeština','english':'Czech','version':'1.0.347','made':'2026-10-23',
+pack={'_meta':{'code':'cs','name':'Čeština','english':'Czech','version':'1.0.348','made':'2026-10-23',
   'about':'Texty stránek otp v češtině. Stejná ID jako en.json; měňte jen "text", nikdy "source". Prázdný text znamená: zobrazit anglicky.'},
   'strings':ids(S,'s'),'patterns':ids(P,'p'),'rich':ids(R,'r')}
-out='/home/claude/build/out/otp-1.0.347/web/lang/cs.json'
+out='/home/claude/build/out/otp-1.0.348/web/lang/cs.json'
 json.dump(pack,open(out,'w'),ensure_ascii=False,indent=1)
 print(len(S),len(P),len(R))

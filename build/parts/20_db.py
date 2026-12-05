@@ -1345,7 +1345,10 @@ def dump_tables(db, out, tables=None, child=False):
     # renamed meanwhile was missing from the copy, or its rows in meta did not match it. In
     # the process of its own that makes the copy (child): one transaction that reads alone -
     # its own connection, so it holds nothing against RADIUS.
-    snap = child and _dump_snapshot_begin(db)
+    # The command line's too (1.0.348): otp --backup, --rbackup-now and the copy made before
+    # otp --restore read table by table while the service and the other node wrote.
+    snap = (child or (tables is None and DAEMON_DB[0] is None and not getattr(db, 'in_tx', False))) \
+        and _dump_snapshot_begin(db)
     try:
         _dump_tables_into(db, out, tables, gzip)
     except BaseException:
@@ -1433,7 +1436,7 @@ def _dump_tables_child(out):
     return out
 
 
-def load_tables(db, src, keep_logs=True, say=None):
+def load_tables(db, src, keep_logs=True, say=None, live=False):
     """Put a copy made by `dump_tables` back, over whatever is there.
     `say(table, done)` hears how far it has got, a batch at a time."""
     import gzip
@@ -1447,13 +1450,13 @@ def load_tables(db, src, keep_logs=True, say=None):
         # No time limit (1.0.208): emptying a log of millions of rows took
         # longer than two minutes, and the copy could never be put back.
         with db.unlimited():
-            return _load_tables_held(db, src, keep_logs, say, gzip)
+            return _load_tables_held(db, src, keep_logs, say, gzip, live)
     finally:
         db.restoring = False
         DB_RESTORING.clear()
 
 
-def _load_tables_held(db, src, keep_logs, say, gzip):
+def _load_tables_held(db, src, keep_logs, say, gzip, live=False):
     # RADIUS's own lane waits for it too (1.0.136): DB_RESTORING sends its
     # statements to the main lane, whose lock this holds.
     with db.lock:
@@ -1462,7 +1465,7 @@ def _load_tables_held(db, src, keep_logs, say, gzip):
         db.run('START TRANSACTION' if db.engine == 'mariadb' else 'BEGIN')
         db.in_tx = True
         try:
-            counts = _load_tables(db, src, keep_logs, say, gzip)
+            counts = _load_tables(db, src, keep_logs, say, gzip, live)
             db.in_tx = False
             db.run('COMMIT')
         except BaseException:
@@ -1558,11 +1561,41 @@ def se_was_put(db):
             pass
 
 
-def _load_tables(db, src, keep_logs, say, gzip):
+# Put back over a database in use (live, 1.0.348): who is signed in is left as it is, and the codes
+# used up are added to, never emptied. Read before the load and written again after it, a code used on
+# the other node during a long load came in by replication, was emptied with the table - on both nodes -
+# and was good again; a sign-out there was undone.
+LOAD_LIVE_KEEP = ('sessions',)
+LOAD_LIVE_ADD = ('token_once',)
+
+
+def _load_ignore_sql(db, table, keys):
+    cols = ', '.join(keys)
+    marks = ', '.join('?' for _ in keys)
+    if db.engine == 'mariadb':
+        return 'INSERT IGNORE INTO %s (%s) VALUES (%s)' % (table, cols, marks)
+    if db.engine == 'sqlite':
+        return 'INSERT OR IGNORE INTO %s (%s) VALUES (%s)' % (table, cols, marks)
+    return 'INSERT INTO %s (%s) VALUES (%s) ON CONFLICT DO NOTHING' % (table, cols, marks)
+
+
+def _load_tables(db, src, keep_logs, say, gzip, live=False):
     counts = {}
     batch, keys, table, have = [], None, None, set()
 
     def flush():
+        if table and batch and live and table in LOAD_LIVE_ADD:
+            # Its own numbers (id) left out: one of the copy's taken by a row of now would have
+            # dropped the copy's code with it.
+            pick = [i for i, k in enumerate(keys) if k.lower() != 'id']
+            sql = _load_ignore_sql(db, table, [keys[i] for i in pick])
+            for row in batch:
+                db.run(sql, tuple(row[i] for i in pick))
+            counts[table] += len(batch)
+            if say:
+                say(table, counts[table])
+            del batch[:]
+            return
         if table and batch:
             db.insert_many(table, keys, batch)
             counts[table] += len(batch)
@@ -1580,7 +1613,8 @@ def _load_tables(db, src, keep_logs, say, gzip):
                 flush()
                 keys = None
                 table = got['table']
-                if table not in TABLES or (not keep_logs and table in ('radius_log', 'otp_log')):
+                if table not in TABLES or (not keep_logs and table in ('radius_log', 'otp_log')) or \
+                        (live and table in LOAD_LIVE_KEEP):
                     table = None
                     continue
                 if table == 'meta':
@@ -1590,7 +1624,7 @@ def _load_tables(db, src, keep_logs, say, gzip):
                     # the other node too.
                     db.run('DELETE FROM meta WHERE ' + ' AND '.join(
                         "k NOT LIKE '%s%%'" % p.replace("'", "") for p in META_TRANSIENT))
-                else:
+                elif not (live and table in LOAD_LIVE_ADD):
                     db.run('DELETE FROM %s' % table)
                 have = set(c.lower() for c in db.columns(table))
                 counts[table] = 0
