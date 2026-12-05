@@ -86,7 +86,7 @@ ok('1 node b: not of its domain', c == 403 and 'ha.test' in str(x), (c, x))
 c, x = as_tok('b', '/api/token?name=' + T1)
 ok('1 node b: the note not sent', c == 200 and x['token']['note'] == '' and 'view.note' in x['hidden'], (c, str(x)[:300]))
 c, x = as_tok('b', '/api/auth/whoami')
-may = ((x.get('account') or x).get('may') or {}) if isinstance(x, dict) else {}
+may = ((x.get('who') or x.get('account') or x).get('may') or {}) if isinstance(x, dict) else {}
 ok('1 node b tells the page', may.get('tok.switch') is False and may.get('tok.qr') is True, (c, str(x)[:300]))
 c, x = as_tok('a', '/api/token', {'action': 'disable', 'name': T1})
 ok('1 node a refuses it too', c == 403, (c, x))
