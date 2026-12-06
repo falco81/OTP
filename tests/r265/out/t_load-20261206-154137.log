@@ -1,0 +1,230 @@
+t_load.py 1.0.351 --quick - 2026-12-06 15:41:37
+setup: 34000 tokens in 6.1 s; the database: /var/lib/otp/otp.db (SQLite 3.45.1)
+daemon at start: {'rss': 283540, 'th': 36, 'fds': 20, 'cpu': 564711} | radius counters {'packets': 2180633, 'accept': 243561, 'stale': 1806, 'accounting': 133691, 'repeated': 2978, 'challenge': 6920, 'reject': 1793483} | rows {'radius_log': 0, 'otp_log': 5449, 'events': 140591, 'tokens': 34012, 'sessions': 25}
+R pw 50/s              auth/pw                       50      50    1000     2.7     4.1     7.1       16     0     0     0   0
+  R pw 50/s              daemon cpu avg    13% max    18%  rss  276.9-> 276.9 MB (max  276.9)  threads 39->40 (max 40)  fds 20->19  | machine busy   6% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R pw 50/s: no wrong answer, no code let in twice
+R pw 100/s             auth/pw                      100     100    2000     2.8    10.1   149.4      348     0     0     3   0
+  R pw 100/s             daemon cpu avg    27% max    37%  rss  276.9-> 276.9 MB (max  276.9)  threads 40->40 (max 40)  fds 19->26  | machine busy   9% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  refused right codes, by the daemon's reason: {'this node is busy: 8 requests wait for the directory zz-r265-dir': 3}
+  ok   R pw 100/s: no wrong answer, no code let in twice
+  -> past the knee (timeouts 0, refused right codes 3, p99 149.4 ms, 100/s done)
+KNEE pw: 50 requests a second (the highest level with every request answered, every right code let in, p99 < 100 ms)
+R otp 50/s             auth/otp                      50      50    1000     1.3     2.1    13.8       44     0     0     0   0
+  R otp 50/s             daemon cpu avg    10% max    20%  rss  276.9-> 279.3 MB (max  279.3)  threads 40->40 (max 41)  fds 26->19  | machine busy   1% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 50/s: no wrong answer, no code let in twice
+R otp 100/s            auth/otp                     100     100    2000     1.1     3.0    13.4       32     0     0     0   0
+  R otp 100/s            daemon cpu avg    17% max    21%  rss  279.3-> 279.3 MB (max  279.3)  threads 40->42 (max 42)  fds 19->19  | machine busy   7% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 100/s: no wrong answer, no code let in twice
+R otp 200/s            auth/otp                     200     200    4000     1.2    10.2    36.6      100     0     0     0   0
+  R otp 200/s            daemon cpu avg    35% max    47%  rss  279.3-> 279.3 MB (max  279.3)  threads 42->42 (max 42)  fds 19->19  | machine busy  12% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 200/s: no wrong answer, no code let in twice
+R otp 300/s            auth/otp                     300     300    6000     5.4    29.3    42.3       61     0     0     0   0
+  R otp 300/s            daemon cpu avg    75% max   100%  rss  279.3-> 279.3 MB (max  279.3)  threads 42->42 (max 42)  fds 19->19  | machine busy  24% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 300/s: no wrong answer, no code let in twice
+R otp 400/s            auth/otp                     400     400    8000  2265.5  2588.4  2650.9     2704     0     0     0   0
+  R otp 400/s            daemon cpu avg    93% max   104%  rss  279.3-> 279.3 MB (max  279.3)  threads 40->39 (max 40)  fds 19->19  | machine busy  29% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 400/s: no wrong answer, no code let in twice
+  -> past the knee (timeouts 0, refused right codes 0, p99 2650.9 ms, 400/s done)
+KNEE otp: 300 requests a second (the highest level with every request answered, every right code let in, p99 < 100 ms)
+  auth/pw counts: {'double_accept': 0, 'fresh:accept': 531, 'replay:reject': 85, 'sent': 750, 'wrong:reject': 134}
+  chal/ch counts: {'chal1:challenge': 300, 'chal2:accept': 300, 'double_accept': 0, 'sent': 600}
+  acct/acct counts: {'double_accept': 0, 'interim:acct-ok': 4512, 'sent': 9000, 'start:acct-ok': 2343, 'stop:acct-ok': 2145}
+  retr/otp counts: {'double_accept': 0, 'retr_after:accept': 79, 'retr_now:accept': 71, 'retr_replies_1': 71, 'retr_replies_2': 79, 'sent': 150}
+  auth/otp counts: {'double_accept': 0, 'fresh:accept': 238, 'sent': 300, 'wrong:reject': 62}
+phase                  stream                   offered  done/s       n     p50     p95     p99      max   tmo wrong  rej!  2x
+M mixed 25/s           auth/pw                       25      25     750     4.9    22.4    34.8       53     0     0     0   0
+M mixed 25/s           auth/pw:fresh                 25      18     531     3.7    17.6    23.3       37     0     0     0   0
+M mixed 25/s           auth/pw:replay                25       3      85     6.7    33.8    52.8       53     0     0     0   0
+M mixed 25/s           auth/pw:wrong                 25       4     134     9.6    32.0    49.2       52     0     0     0   0
+M mixed 25/s           chal/ch                       10      20     600     5.2    14.9    20.4       30     0     0     0   0
+M mixed 25/s           chal/ch:chal1                 10      10     300     7.0    16.4    23.8       30     0     0     0   0
+M mixed 25/s           chal/ch:chal2                 10      10     300     3.9    11.6    18.6       21     0     0     0   0
+M mixed 25/s           acct/acct                    300     300    9000     0.7     3.0    11.2       19     0     0     0   0
+M mixed 25/s           acct/acct:interim            300     150    4512     0.7     2.9    11.4       19     0     0     0   0
+M mixed 25/s           acct/acct:start              300      78    2343     0.7     2.9    10.5       17     0     0     0   0
+M mixed 25/s           acct/acct:stop               300      71    2145     0.7     3.5    11.2       17     0     0     0   0
+M mixed 25/s           retr/otp                       5       5     150     7.0    14.0    18.7       28     0     0     0   0
+M mixed 25/s           retr/otp:retr_after            5       3      79     7.1    14.4    28.2       28     0     0     0   0
+M mixed 25/s           retr/otp:retr_now              5       2      71     6.9    13.3    18.7       19     0     0     0   0
+M mixed 25/s           auth/otp                      10      10     300     4.4    13.7    23.7       28     0     0     0   0
+M mixed 25/s           auth/otp:fresh                10       8     238     3.4     9.4    14.2       28     0     0     0   0
+M mixed 25/s           auth/otp:wrong                10       2      62     9.4    20.0    24.3       24     0     0     0   0
+  M mixed 25/s           daemon cpu avg    37% max    64%  rss  279.3-> 279.3 MB (max  279.3)  threads 41->41 (max 41)  fds 19->20  | machine busy  11% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   M mixed 25/s: no wrong answer (wrong codes and replays refused, retransmissions answered alike)
+  ok   M mixed 25/s: no code let in twice
+  ok   M mixed 25/s: nothing unanswered (auth, challenge, accounting)   [{'auth/pw': 0, 'chal/ch': 0, 'acct/acct': 0, 'retr/otp': 0, 'auth/otp': 0}]
+  ok   M mixed 25/s: every right code let in   [{'auth/pw': 0, 'chal/ch': 0, 'acct/acct': 0, 'retr/otp': 0, 'auth/otp': 0}]
+  ok   M mixed 25/s: accounting p99 < 50 ms (11.2)
+  ok   M mixed 25/s: password+code p99 < 50 ms with accounting flood + challenges (34.8)
+  HTTP H http 20 clients: 200:7826 401:18 429:850
+    admin:activity         n=   388  200:287 429:101                              ok p50   72.7 p95  127.3 p99  158.1 ms
+    admin:dashboard        n=   388  200:301 429:87                               ok p50   24.3 p95   77.8 p99  109.6 ms
+    admin:events           n=   386  200:297 429:89                               ok p50   38.5 p95   91.0 p99  110.2 ms
+    admin:load             n=   386  200:303 429:83                               ok p50   21.8 p95   57.1 p99   78.6 ms
+    admin:login            n=     8  200:8                                        ok p50  267.6 p95  289.2 p99  289.2 ms
+    admin:status           n=   763  200:575 429:188                              ok p50   58.6 p95  129.8 p99  168.1 ms
+    admin:tokens           n=   386  200:291 429:95                               ok p50   54.2 p95  108.0 p99  128.2 ms
+    portal:page            n=  1296  200:1192 429:104                             ok p50   26.8 p95   66.9 p99   85.6 ms
+    portal:signin          n=   121  401:18 429:103                               ok p50      - p95      - p99      - ms
+    static                 n=  4572  200:4572                                     ok p50    3.1 p95   23.4 p99   33.8 ms
+  H http 20 clients      daemon cpu avg    93% max   105%  rss  279.3-> 279.5 MB (max  279.6)  threads 41->41 (max 53)  fds 20->20  | machine busy  49% | php-fpm otp children max 15 (rss 265 MB) | nginx fds max 94
+  ok   H http 20 clients: no 5xx and no failed connection
+  ok   H http 20 clients: the RADIUS probe beside it (10/s): all answered, right, p99 < 50 ms (16.8)
+  HTTP H http 50 clients: 200:13219 401:119 429:106
+    admin:activity         n=   223  200:223                                      ok p50  292.9 p95  473.2 p99  534.0 ms
+    admin:dashboard        n=   224  200:224                                      ok p50  215.8 p95  398.5 p99  564.4 ms
+    admin:events           n=   220  200:220                                      ok p50  265.3 p95  438.4 p99  554.9 ms
+    admin:load             n=   212  200:212                                      ok p50   60.5 p95  138.2 p99  171.8 ms
+    admin:login            n=    20  200:20                                       ok p50  756.1 p95  918.6 p99  918.6 ms
+    admin:status           n=   421  200:421                                      ok p50  242.8 p95  428.2 p99  514.6 ms
+    admin:tokens           n=   216  200:216                                      ok p50  257.7 p95  480.3 p99  519.8 ms
+    portal:page            n=  2069  200:2069                                     ok p50   66.6 p95  154.3 p99  286.4 ms
+    portal:signin          n=   225  401:119 429:106                              ok p50      - p95      - p99      - ms
+    static                 n=  9614  200:9614                                     ok p50    5.1 p95   33.7 p99   46.7 ms
+  H http 50 clients      daemon cpu avg    87% max   114%  rss  279.5-> 280.6 MB (max  280.8)  threads 41->64 (max 65)  fds 20->44  | machine busy  73% | php-fpm otp children max 24 (rss 424 MB) | nginx fds max 148
+  php-fpm said: [06-Dec-2026 15:46:10] WARNING: [pool otp] server reached max_children setting (24), consider raising it (x1)
+  ok   H http 50 clients: no 5xx and no failed connection
+  ok   H http 50 clients: the RADIUS probe beside it (10/s): all answered, right, p99 < 50 ms (38.3)
+  HTTP H http 100 clients: 200:17896 401:238 429:141
+    admin:activity         n=   276  200:276                                      ok p50  438.4 p95  680.3 p99  780.4 ms
+    admin:dashboard        n=   278  200:278                                      ok p50  329.2 p95  772.6 p99  985.6 ms
+    admin:events           n=   271  200:271                                      ok p50  409.0 p95  609.9 p99  690.5 ms
+    admin:load             n=   262  200:262                                      ok p50  255.9 p95  393.9 p99  430.1 ms
+    admin:login            n=    40  200:29 429:11                                ok p50  807.8 p95 1449.5 p99 1480.1 ms
+    admin:login-again      n=    11  200:11                                       ok p50      - p95      - p99      - ms
+    admin:status           n=   508  200:508                                      ok p50  359.4 p95  577.3 p99  671.1 ms
+    admin:tokens           n=   267  200:267                                      ok p50  406.1 p95  610.6 p99  746.3 ms
+    portal:page            n=  1586  200:1586                                     ok p50  257.4 p95  424.3 p99  666.0 ms
+    portal:signin          n=   368  401:238 429:130                              ok p50      - p95      - p99      - ms
+    static                 n= 14408  200:14408                                    ok p50   12.1 p95   51.7 p99   77.1 ms
+  H http 100 clients     daemon cpu avg    92% max   170%  rss  280.3-> 280.3 MB (max  280.8)  threads 42->42 (max 66)  fds 21->20  | machine busy  85% | php-fpm otp children max 24 (rss 425 MB) | nginx fds max 232
+  ok   H http 100 clients: no 5xx and no failed connection
+  ok   H http 100 clients: the RADIUS probe beside it (10/s): all answered, right, p99 < 50 ms (37.2)
+B ref RADIUS alone 35/ auth/pw                       35      35    1050     3.4     9.8    14.9       18     0     0     0   0
+  B ref RADIUS alone 35/s daemon cpu avg    18% max    24%  rss  280.3-> 280.3 MB (max  280.3)  threads 41->41 (max 41)  fds 20->20  | machine busy  10% | php-fpm otp children max 24 (rss 425 MB) | nginx fds max 61
+B RADIUS 35/s + http 1 auth/pw                       35      35    1050     2.8     8.7    41.0      131     0     0     0   0
+  HTTP B RADIUS 35/s + http 100: 200:2109 401:21 429:66
+    admin:activity         n=    20  200:20                                       ok p50   22.4 p95   35.6 p99   35.6 ms
+    admin:dashboard        n=    22  200:22                                       ok p50    3.0 p95  574.8 p99  575.9 ms
+    admin:events           n=    20  200:20                                       ok p50    3.7 p95    8.8 p99    8.8 ms
+    admin:load             n=    20  200:20                                       ok p50    2.7 p95    7.8 p99    7.8 ms
+    admin:login            n=     5  200:5                                        ok p50  277.6 p95  368.1 p99  368.1 ms
+    admin:status           n=    40  200:40                                       ok p50    6.0 p95   32.5 p99   44.8 ms
+    admin:tokens           n=    20  200:20                                       ok p50   20.2 p95   54.8 p99   54.8 ms
+    portal:page            n=   475  200:475                                      ok p50    2.5 p95  157.6 p99  287.3 ms
+    portal:signin          n=    87  401:21 429:66                                ok p50      - p95      - p99      - ms
+    static                 n=  1487  200:1487                                     ok p50    1.2 p95   16.6 p99   22.8 ms
+  B RADIUS 35/s + http 100 daemon cpu avg    19% max    89%  rss  280.3-> 280.3 MB (max  280.4)  threads 41->40 (max 46)  fds 20->20  | machine busy  10% | php-fpm otp children max 24 (rss 424 MB) | nginx fds max 167
+  ok   B RADIUS 35/s + http 100: RADIUS all answered, right, none twice   [{'timeouts': 0, 'refused right': 0, 'wrong': []}]
+  ok   B RADIUS 35/s + http 100: RADIUS p99 < 50 ms while the pages are hammered (alone 14.9, with HTTP 41.0)
+  ok   B RADIUS 35/s + http 100: HTTP load does not multiply RADIUS p99 (with/alone 2.8x <= 3x or +10 ms)
+  ok   B RADIUS 35/s + http 100: accounting p99 < 50 ms (12.7)
+  ok   B RADIUS 35/s + http 100: no 5xx and no failed connection
+B RADIUS 35/s + http 1 auth/pw                       35      35    1050    13.4    51.9   167.1      379     0     0     0   0
+  HTTP B RADIUS 35/s + http 100 flood (said only): 200:24096 429:656
+    admin:activity         n=   283  200:283                                      ok p50  626.4 p95 1024.7 p99 1167.5 ms
+    admin:dashboard        n=   296  200:296                                      ok p50  478.9 p95 1075.5 p99 1277.6 ms
+    admin:events           n=   274  200:274                                      ok p50  624.0 p95  947.2 p99 1114.0 ms
+    admin:load             n=   269  200:269                                      ok p50  367.8 p95  700.7 p99  879.9 ms
+    admin:login            n=    40  200:31 429:9                                 ok p50 1238.7 p95 1838.1 p99 1966.9 ms
+    admin:login-again      n=     9  200:9                                        ok p50      - p95      - p99      - ms
+    admin:status           n=   530  200:530                                      ok p50  526.0 p95  899.9 p99 1067.0 ms
+    admin:tokens           n=   273  200:273                                      ok p50  653.6 p95  987.7 p99 1157.4 ms
+    portal:page            n=  1729  200:1729                                     ok p50  360.6 p95  708.4 p99  978.8 ms
+    portal:signin          n=   647  429:647                                      ok p50      - p95      - p99      - ms
+    static                 n= 20402  200:20402                                    ok p50   14.0 p95   55.5 p99   80.7 ms
+  B RADIUS 35/s + http 100 flood (said only) daemon cpu avg    99% max   189%  rss  280.3-> 280.5 MB (max  280.6)  threads 40->57 (max 64)  fds 20->40  | machine busy  90% | php-fpm otp children max 24 (rss 425 MB) | nginx fds max 237
+phase                  stream                   offered  done/s       n     p50     p95     p99      max   tmo wrong  rej!  2x
+S soak 120s            auth/pw                       20      20    2400     4.0    13.6    20.1       88     0     0     0   0
+S soak 120s            chal/ch                        5      10    1200     3.3     7.9    17.2       23     0     0     0   0
+S soak 120s            acct/acct                     50      50    6000     0.8     1.9     7.6      102     0     0     0   0
+S soak 120s            retr/otp                       2       2     240     3.0     7.5    15.9       32     0     0     0   0
+  HTTP S soak 120s: 200:1682 401:15 429:50
+    admin:activity         n=    17  200:17                                       ok p50   27.8 p95   39.8 p99   39.8 ms
+    admin:dashboard        n=    18  200:18                                       ok p50    3.6 p95  144.4 p99  144.4 ms
+    admin:events           n=    17  200:17                                       ok p50    6.6 p95   15.9 p99   15.9 ms
+    admin:load             n=    17  200:17                                       ok p50    3.5 p95    5.3 p99    5.3 ms
+    admin:login            n=     1  200:1                                        ok p50   98.2 p95   98.2 p99   98.2 ms
+    admin:status           n=    34  200:34                                       ok p50    9.2 p95   17.8 p99   26.8 ms
+    admin:tokens           n=    17  200:17                                       ok p50   52.7 p95   68.8 p99   68.8 ms
+    portal:page            n=   365  200:365                                      ok p50    3.1 p95   10.8 p99   51.6 ms
+    portal:signin          n=    65  401:15 429:50                                ok p50      - p95      - p99      - ms
+    static                 n=  1196  200:1196                                     ok p50    1.4 p95   16.7 p99   19.7 ms
+  S soak 120s            daemon cpu avg    19% max    25%  rss  280.3-> 280.3 MB (max  280.3)  threads 40->39 (max 42)  fds 22->20  | machine busy   7% | php-fpm otp children max 24 (rss 425 MB) | nginx fds max 81
+  database rows gained: {'radius_log': 9840, 'otp_log': 3240, 'events': 16, 'tokens': 0, 'sessions': 0} for 9840 RADIUS requests (1.00 radius_log rows / request)
+  soak daemon rss MB      first    280.3  last    280.3
+  soak daemon threads     first     39.0  last     39.0
+  soak daemon fds         first     22.0  last     20.0
+  soak php-fpm rss MB     first    425.3  last    425.3
+  soak php-fpm children   first     24.0  last     24.0
+  soak nginx rss MB       first     78.4  last     78.4
+  soak nginx fds          first     71.0  last     62.5
+  soak daemon rss over the second half: 280.3 -> 280.3 MB
+  ok   S soak 120s: daemon memory bounded (last minute <= first minute + 25% + 30 MB)   [(280.255859375, 280.279296875)]
+  ok   S soak 120s: daemon threads bounded (+10 at most)   [(39.0, 39.0)]
+  ok   S soak 120s: daemon FDs bounded (+50 at most)   [(22.0, 20.0)]
+  ok   S soak 120s: nginx/php-fpm memory bounded   [((78.44921875, 78.44921875), (425.326171875, 425.30859375))]
+  ok   S soak 120s: RADIUS no wrong answer, none twice, nothing unanswered   [{'auth/pw': (0, 0, 0), 'chal/ch': (0, 0, 0), 'acct/acct': (0, 0, 0), 'retr/otp': (0, 0, 0)}]
+  ok   S soak 120s: password+code p99 < 50 ms over the whole soak (20.1)
+  ok   S soak 120s: accounting p99 < 50 ms (7.6)
+  ok   S soak 120s: no 5xx and no failed connection
+  ok   the whole run: no code let in twice (31400 codes let in)
+  ok   the daemon's own log: no token let in twice for one 30 s step (otp_log)
+daemon radius counters, start -> end: {'packets': 2180633, 'accept': 243561, 'stale': 1806, 'accounting': 133691, 'repeated': 2978, 'challenge': 6920, 'reject': 1793483} -> {'packets': 2233913, 'accept': 274961, 'stale': 1806, 'accounting': 153191, 'repeated': 3368, 'challenge': 7820, 'reject': 1794573}
+  ok   the daemon dropped nothing for a full queue (overflow) or as too old (stale)   [{'overflow': 0, 'stale': 0, 'no_database': 0, 'repeated': 390}]
+php-fpm log lines during the run: 36; max_children reached: 2
+    [06-Dec-2026 15:48:41] NOTICE: [pool otp] child 31846 started
+    [06-Dec-2026 15:48:43] NOTICE: [pool otp] child 16490 exited with code 0 after 153.351830 seconds from start
+    [06-Dec-2026 15:48:43] NOTICE: [pool otp] child 32146 started
+    [06-Dec-2026 15:49:45] NOTICE: [pool otp] child 16496 exited with code 0 after 215.441300 seconds from start
+    [06-Dec-2026 15:49:45] NOTICE: [pool otp] child 2031 started
+daemon at end: {'rss': 286988, 'th': 39, 'fds': 20, 'cpu': 585142}
+the database: /var/lib/otp/otp.db (SQLite 3.45.1) (PostgreSQL not run: the live install is a standalone SQLite one; moving it to PostgreSQL is the HA wizard, not a switch - t_latency.py VERSION postgres measures the engine on a private daemon)
+
+==== SUMMARY (latency ms; tmo = unanswered in 5 s; wrong = a wrong answer; rej! = a right code refused; 2x = a code let in twice)
+phase                  stream                   offered  done/s       n     p50     p95     p99      max   tmo wrong  rej!  2x
+R pw 50/s              auth/pw                       50      50    1000     2.7     4.1     7.1       16     0     0     0   0
+R pw 100/s             auth/pw                      100     100    2000     2.8    10.1   149.4      348     0     0     3   0
+R otp 50/s             auth/otp                      50      50    1000     1.3     2.1    13.8       44     0     0     0   0
+R otp 100/s            auth/otp                     100     100    2000     1.1     3.0    13.4       32     0     0     0   0
+R otp 200/s            auth/otp                     200     200    4000     1.2    10.2    36.6      100     0     0     0   0
+R otp 300/s            auth/otp                     300     300    6000     5.4    29.3    42.3       61     0     0     0   0
+R otp 400/s            auth/otp                     400     400    8000  2265.5  2588.4  2650.9     2704     0     0     0   0
+M mixed 25/s           auth/pw                       25      25     750     4.9    22.4    34.8       53     0     0     0   0
+M mixed 25/s           auth/pw:fresh                 25      18     531     3.7    17.6    23.3       37     0     0     0   0
+M mixed 25/s           auth/pw:replay                25       3      85     6.7    33.8    52.8       53     0     0     0   0
+M mixed 25/s           auth/pw:wrong                 25       4     134     9.6    32.0    49.2       52     0     0     0   0
+M mixed 25/s           chal/ch                       10      20     600     5.2    14.9    20.4       30     0     0     0   0
+M mixed 25/s           chal/ch:chal1                 10      10     300     7.0    16.4    23.8       30     0     0     0   0
+M mixed 25/s           chal/ch:chal2                 10      10     300     3.9    11.6    18.6       21     0     0     0   0
+M mixed 25/s           acct/acct                    300     300    9000     0.7     3.0    11.2       19     0     0     0   0
+M mixed 25/s           acct/acct:interim            300     150    4512     0.7     2.9    11.4       19     0     0     0   0
+M mixed 25/s           acct/acct:start              300      78    2343     0.7     2.9    10.5       17     0     0     0   0
+M mixed 25/s           acct/acct:stop               300      71    2145     0.7     3.5    11.2       17     0     0     0   0
+M mixed 25/s           retr/otp                       5       5     150     7.0    14.0    18.7       28     0     0     0   0
+M mixed 25/s           retr/otp:retr_after            5       3      79     7.1    14.4    28.2       28     0     0     0   0
+M mixed 25/s           retr/otp:retr_now              5       2      71     6.9    13.3    18.7       19     0     0     0   0
+M mixed 25/s           auth/otp                      10      10     300     4.4    13.7    23.7       28     0     0     0   0
+M mixed 25/s           auth/otp:fresh                10       8     238     3.4     9.4    14.2       28     0     0     0   0
+M mixed 25/s           auth/otp:wrong                10       2      62     9.4    20.0    24.3       24     0     0     0   0
+H http 20 clients      auth/otp                      10      10     200     3.0    10.9    16.8       28     0     0     0   0
+H http 50 clients      auth/otp                      10      10     200     5.2    16.8    38.3       49     0     0     0   0
+H http 100 clients     auth/otp                      10      10     200     4.0    20.9    37.2       89     0     0     0   0
+B ref RADIUS alone 35/ auth/pw                       35      35    1050     3.4     9.8    14.9       18     0     0     0   0
+B RADIUS 35/s + http 1 auth/pw                       35      35    1050     2.8     8.7    41.0      131     0     0     0   0
+B RADIUS 35/s + http 1 auth/pw                       35      35    1050    13.4    51.9   167.1      379     0     0     0   0
+S soak 120s            auth/pw                       20      20    2400     4.0    13.6    20.1       88     0     0     0   0
+S soak 120s            chal/ch                        5      10    1200     3.3     7.9    17.2       23     0     0     0   0
+S soak 120s            acct/acct                     50      50    6000     0.8     1.9     7.6      102     0     0     0   0
+S soak 120s            retr/otp                       2       2     240     3.0     7.5    15.9       32     0     0     0   0
+KNEE: {'pw': 50, 'otp': 300}
+cleanup ...
+  removed: {'tokens': 34000, 'radius_log': 52890, 'otp_log': 32487}
+  --del-realm zz-r265-otp: ok
+  --del-realm zz-r265-pw: ok
+  --del-realm zz-r265-ch: ok
+  --del-client zz-r265-nas: ok
+  --del-directory zz-r265-dir: ok
+
+RESULT: PASS - 35 of 35 checks passed

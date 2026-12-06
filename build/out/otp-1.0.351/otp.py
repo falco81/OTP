@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.350'
+__version__ = '1.0.351'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -61785,6 +61785,25 @@ class _Metrics(object):
         return '\n'.join(self.out) + '\n'
 
 
+def protect_counts(daemon):
+    """What the protections hold now on this node (1.0.351): places blocked and still counted by the
+    sign-in protection of RADIUS, names and addresses of the pages' sign-ins blocked and counted - this
+    node's memory, as Lockouts shows them."""
+    out = {'places_blocked': 0, 'places_counted': 0, 'signin_blocked': 0, 'signin_counted': 0}
+    if not hasattr(daemon, 'login_fails'):
+        return out
+    for r in lockouts_view(daemon):
+        k = 'places' if r.get('by') == 'place' else 'signin'
+        out[k + ('_blocked' if r.get('locked') else '_counted')] += 1
+    return out
+
+
+def tokens_locked_now(store):
+    """Tokens locked out now (their wrong codes): of both nodes - the database's."""
+    return int(store.db.value('SELECT COUNT(*) AS n FROM tokens WHERE locked_until > ?',
+                              (time.time(),), 0) or 0)
+
+
 def metrics_text(daemon):
     store = daemon.store
     m = _Metrics()
@@ -61813,6 +61832,19 @@ def metrics_text(daemon):
           [({'kind': k}, v) for k, v in sorted(odict(r.get('counts')).items())])
     m.put('otp_radius_queued', 'gauge', 'RADIUS requests waiting for a worker.',
           [({}, r.get('queued') or 0)])
+    # The protections (1.0.351): a guessing attack was not seen by the monitoring at all.
+    try:
+        pc = protect_counts(daemon)
+        m.put('otp_guard_on', 'gauge', 'Whether the sign-in protection of RADIUS (a place) is on.',
+              [({}, 1 if _setting_on(CONFIG.get('radius_guard')) else 0)])
+        m.put('otp_lockouts', 'gauge',
+              'Lockouts this node holds now: by place (RADIUS) or sign-in (the pages), blocked or counted.',
+              [({'by': 'place', 'state': 'blocked'}, pc['places_blocked']),
+               ({'by': 'place', 'state': 'counted'}, pc['places_counted']),
+               ({'by': 'signin', 'state': 'blocked'}, pc['signin_blocked']),
+               ({'by': 'signin', 'state': 'counted'}, pc['signin_counted'])])
+    except Exception as e:                              # noqa: BLE001
+        log_sparing('metrics-lockouts', 'Prometheus, the lockouts: %s' % e, 'warn', every=600)
     if not db_ok:
         return m.text()
     try:
@@ -61820,6 +61852,8 @@ def metrics_text(daemon):
         m.put('otp_tokens', 'gauge', 'Tokens, by state and kind.',
               [({'state': k}, v) for k, v in sorted(tc.items()) if not k.startswith('kind_')] +
               [({'kind': k[5:]}, v) for k, v in sorted(tc.items()) if k.startswith('kind_')])
+        m.put('otp_tokens_locked', 'gauge', 'Tokens locked out now by their wrong codes (both nodes).',
+              [({}, tokens_locked_now(store))])
         m.put('otp_clients', 'gauge', 'RADIUS clients.', [({}, len(store.clients()))])
         m.put('otp_realms', 'gauge', 'Realms.', [({}, len(store.realms()))])
         m.put('otp_directories', 'gauge', 'Directories (Active Directory).',
@@ -62331,7 +62365,7 @@ def snmp_mib(daemon, agent):
     # The rest the application can tell, typed (1.0.281): each part by itself - one that fails
     # leaves the others answered.
     for part in (snmp_mib_radius, snmp_mib_host, snmp_mib_dirs, snmp_mib_ha, snmp_mib_backup,
-                 snmp_mib_mail, snmp_mib_signin, snmp_mib_clock, snmp_mib_logs):
+                 snmp_mib_mail, snmp_mib_signin, snmp_mib_clock, snmp_mib_logs, snmp_mib_protect):
         try:
             rows += part(daemon, store, db_ok)
         except Exception as e:                          # noqa: BLE001
@@ -62552,6 +62586,21 @@ def snmp_mib_logs(daemon, store, db_ok):
                  (B + (i, 2, 0), 'int', 1 if odict(st.get('trouble')) else 0),
                  (B + (i, 3, 0), 'counter64', sum(int(v or 0) for v in odict(st.get('sent')).values())),
                  (B + (i, 4, 0), 'counter64', int(st.get('dropped') or 0))]
+    return rows
+
+
+def snmp_mib_protect(daemon, store, db_ok):
+    """.18 (1.0.351): the protections - the sign-in protection of RADIUS on, places blocked and counted,
+    the pages' sign-ins blocked and counted (this node), tokens locked out (both nodes)."""
+    B = SNMP_BASE + (18,)
+    pc = protect_counts(daemon)
+    rows = [(B + (1, 0), 'int', 1 if _setting_on(CONFIG.get('radius_guard')) else 0),
+            (B + (2, 0), 'gauge', _sn_g(pc['places_blocked'])),
+            (B + (3, 0), 'gauge', _sn_g(pc['places_counted'])),
+            (B + (4, 0), 'gauge', _sn_g(pc['signin_blocked'])),
+            (B + (5, 0), 'gauge', _sn_g(pc['signin_counted']))]
+    if db_ok:
+        rows.append((B + (6, 0), 'gauge', _sn_g(tokens_locked_now(store))))
     return rows
 
 

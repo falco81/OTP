@@ -190,6 +190,7 @@ for i in range(2):
     q.put_nowait('B%d' % i, key='B')
 order = [q.get(timeout=0.1) for _ in range(6)]
 ok('P3 each line in turn, each in its order', order == ['A0', 'B0', 'A1', 'B1', 'A2', 'A3'], order)
+q.put_nowait('c', key='C')     # another line waits: one line holds half at most (alone 9/10, 1.0.280)
 for i in range(5):
     q.put_nowait(i, key='A')
 try:
@@ -197,14 +198,22 @@ try:
 except queue.Full:
     full = True
 q.put_nowait('b', key='B')
-ok('P3 one line holds at most half: another still gets in', full and q.qsize() == 6)
+ok('P3 one line holds at most half: another still gets in', full and q.qsize() == 7)
 try:
-    for _ in range(6):
+    for _ in range(7):
         q.get(timeout=0.01)
     q.get(timeout=0.05); empty = False
 except queue.Empty:
     empty = True
 ok('P3 empty: queue.Empty after the timeout', empty and q.qsize() == 0)
+q3 = g['RadiusQueue'](maxsize=10)
+for i in range(9):
+    q3.put_nowait(i, key='A')
+try:
+    q3.put_nowait(9, key='A'); full3 = False
+except queue.Full:
+    full3 = True
+ok('P3 one line alone: nine tenths at most', full3 and q3.qsize() == 9)
 q2 = g['RadiusQueue'](maxsize=5000)
 q2.KEYS_MOST = 3
 for k in 'abcdef':

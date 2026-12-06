@@ -17,11 +17,14 @@ IMPORTS
         FROM NET-SNMP-MIB;
 
 otp MODULE-IDENTITY
-    LAST-UPDATED "202611150000Z"
+    LAST-UPDATED "202612060000Z"
     ORGANIZATION "otp"
     CONTACT-INFO "The administrators of the otp servers - Settings, Monitoring."
     DESCRIPTION  "otp: RADIUS, the tokens, the database, the alerts, the
                   certificates and the cluster of one node."
+    REVISION     "202612060000Z"
+    DESCRIPTION  "1.0.351: the protections - places blocked by the sign-in protection of
+                  RADIUS, the pages' sign-ins refused, tokens locked out."
     REVISION     "202611150000Z"
     DESCRIPTION  "1.0.281: the machine, the directories, the VIP address and the replication,
                   the backups, the mail, the ways of signing in, the clock, the logs sent."
@@ -47,6 +50,7 @@ otpMail          OBJECT IDENTIFIER ::= { otp 14 }
 otpSignIn        OBJECT IDENTIFIER ::= { otp 15 }
 otpClock         OBJECT IDENTIFIER ::= { otp 16 }
 otpLogs          OBJECT IDENTIFIER ::= { otp 17 }
+otpProtection    OBJECT IDENTIFIER ::= { otp 18 }
 otpLogsIsemon    OBJECT IDENTIFIER ::= { otpLogs 1 }
 otpLogsSiem      OBJECT IDENTIFIER ::= { otpLogs 2 }
 
@@ -537,6 +541,27 @@ otpLogsSiemDropped OBJECT-TYPE
     SYNTAX Counter64 MAX-ACCESS read-only STATUS current
     DESCRIPTION "Lines dropped, the queue full." ::= { otpLogsSiem 4 }
 
+-- otpProtection: what the protections hold now (1.0.351)
+
+otpProtGuardOn OBJECT-TYPE
+    SYNTAX Integer32 (0..1) MAX-ACCESS read-only STATUS current
+    DESCRIPTION "1 when the sign-in protection of RADIUS (a place that keeps guessing blocked) is on." ::= { otpProtection 1 }
+otpProtPlacesBlocked OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Places (Calling-Station-Id) the sign-in protection of RADIUS blocks now, on this node." ::= { otpProtection 2 }
+otpProtPlacesCounted OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Places with wrong sign-ins still counted, not blocked (yet), on this node." ::= { otpProtection 3 }
+otpProtSignInBlocked OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Names and addresses refused signing in to the pages (administration, enrolment) now, on this node." ::= { otpProtection 4 }
+otpProtSignInCounted OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Names and addresses with wrong sign-ins to the pages still counted, not refused (yet), on this node." ::= { otpProtection 5 }
+otpProtTokensLocked OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Tokens locked out now by their wrong codes (both nodes: the database)." ::= { otpProtection 6 }
+
 
 -- what the traps carry
 
@@ -728,6 +753,12 @@ otpObjectsGroup OBJECT-GROUP
               otpLogsSiemTrouble,
               otpLogsSiemSent,
               otpLogsSiemDropped,
+              otpProtGuardOn,
+              otpProtPlacesBlocked,
+              otpProtPlacesCounted,
+              otpProtSignInBlocked,
+              otpProtSignInCounted,
+              otpProtTokensLocked,
               otpMetricIndex,
               otpMetricName,
               otpMetricLabels,

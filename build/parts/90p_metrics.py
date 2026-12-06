@@ -33,6 +33,25 @@ class _Metrics(object):
         return '\n'.join(self.out) + '\n'
 
 
+def protect_counts(daemon):
+    """What the protections hold now on this node (1.0.351): places blocked and still counted by the
+    sign-in protection of RADIUS, names and addresses of the pages' sign-ins blocked and counted - this
+    node's memory, as Lockouts shows them."""
+    out = {'places_blocked': 0, 'places_counted': 0, 'signin_blocked': 0, 'signin_counted': 0}
+    if not hasattr(daemon, 'login_fails'):
+        return out
+    for r in lockouts_view(daemon):
+        k = 'places' if r.get('by') == 'place' else 'signin'
+        out[k + ('_blocked' if r.get('locked') else '_counted')] += 1
+    return out
+
+
+def tokens_locked_now(store):
+    """Tokens locked out now (their wrong codes): of both nodes - the database's."""
+    return int(store.db.value('SELECT COUNT(*) AS n FROM tokens WHERE locked_until > ?',
+                              (time.time(),), 0) or 0)
+
+
 def metrics_text(daemon):
     store = daemon.store
     m = _Metrics()
@@ -61,6 +80,19 @@ def metrics_text(daemon):
           [({'kind': k}, v) for k, v in sorted(odict(r.get('counts')).items())])
     m.put('otp_radius_queued', 'gauge', 'RADIUS requests waiting for a worker.',
           [({}, r.get('queued') or 0)])
+    # The protections (1.0.351): a guessing attack was not seen by the monitoring at all.
+    try:
+        pc = protect_counts(daemon)
+        m.put('otp_guard_on', 'gauge', 'Whether the sign-in protection of RADIUS (a place) is on.',
+              [({}, 1 if _setting_on(CONFIG.get('radius_guard')) else 0)])
+        m.put('otp_lockouts', 'gauge',
+              'Lockouts this node holds now: by place (RADIUS) or sign-in (the pages), blocked or counted.',
+              [({'by': 'place', 'state': 'blocked'}, pc['places_blocked']),
+               ({'by': 'place', 'state': 'counted'}, pc['places_counted']),
+               ({'by': 'signin', 'state': 'blocked'}, pc['signin_blocked']),
+               ({'by': 'signin', 'state': 'counted'}, pc['signin_counted'])])
+    except Exception as e:                              # noqa: BLE001
+        log_sparing('metrics-lockouts', 'Prometheus, the lockouts: %s' % e, 'warn', every=600)
     if not db_ok:
         return m.text()
     try:
@@ -68,6 +100,8 @@ def metrics_text(daemon):
         m.put('otp_tokens', 'gauge', 'Tokens, by state and kind.',
               [({'state': k}, v) for k, v in sorted(tc.items()) if not k.startswith('kind_')] +
               [({'kind': k[5:]}, v) for k, v in sorted(tc.items()) if k.startswith('kind_')])
+        m.put('otp_tokens_locked', 'gauge', 'Tokens locked out now by their wrong codes (both nodes).',
+              [({}, tokens_locked_now(store))])
         m.put('otp_clients', 'gauge', 'RADIUS clients.', [({}, len(store.clients()))])
         m.put('otp_realms', 'gauge', 'Realms.', [({}, len(store.realms()))])
         m.put('otp_directories', 'gauge', 'Directories (Active Directory).',

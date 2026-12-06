@@ -1,0 +1,231 @@
+t_load.py 1.0.351 --quick - 2026-12-06 15:32:14
+setup: 34000 tokens in 4.9 s; the database: /var/lib/otp/otp.db (SQLite 3.45.1)
+daemon at start: {'rss': 280944, 'th': 40, 'fds': 20, 'cpu': 534481} | radius counters {'packets': 2124005, 'accept': 212101, 'stale': 1806, 'accounting': 114193, 'repeated': 2588, 'challenge': 6020, 'reject': 1789103} | rows {'radius_log': 1777587, 'otp_log': 5449, 'events': 140350, 'tokens': 34012, 'sessions': 24}
+R pw 50/s              auth/pw                       50      50    1000     3.1  1063.5  1388.7     1575     0     0     0   0
+  R pw 50/s              daemon cpu avg    16% max    46%  rss  274.4-> 274.3 MB (max  274.4)  threads 40->40 (max 40)  fds 20->20  | machine busy   7% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R pw 50/s: no wrong answer, no code let in twice
+  -> past the knee (timeouts 0, refused right codes 0, p99 1388.7 ms, 50/s done)
+KNEE pw: None requests a second (the highest level with every request answered, every right code let in, p99 < 100 ms)
+R otp 50/s             auth/otp                      50      50    1000     1.6     2.5     6.1       16     0     0     0   0
+  R otp 50/s             daemon cpu avg    11% max    17%  rss  274.3-> 274.3 MB (max  274.3)  threads 39->38 (max 39)  fds 20->20  | machine busy   6% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 50/s: no wrong answer, no code let in twice
+R otp 100/s            auth/otp                     100     100    2000     1.4     2.3    12.5       23     0     0     0   0
+  R otp 100/s            daemon cpu avg    19% max    24%  rss  274.3-> 274.3 MB (max  274.3)  threads 38->38 (max 38)  fds 20->20  | machine busy   7% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 100/s: no wrong answer, no code let in twice
+R otp 200/s            auth/otp                     200     200    4000     1.4    18.2   322.3      425     0     0     0   0
+  R otp 200/s            daemon cpu avg    41% max    64%  rss  274.3-> 274.3 MB (max  274.3)  threads 38->40 (max 40)  fds 20->20  | machine busy  11% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   R otp 200/s: no wrong answer, no code let in twice
+  -> past the knee (timeouts 0, refused right codes 0, p99 322.3 ms, 200/s done)
+KNEE otp: 100 requests a second (the highest level with every request answered, every right code let in, p99 < 100 ms)
+  auth/pw counts: {'double_accept': 0, 'fresh:accept': 2086, 'replay:reject': 309, 'sent': 3000, 'wrong:reject': 605}
+  chal/ch counts: {'chal1:challenge': 300, 'chal2:accept': 300, 'double_accept': 0, 'sent': 600}
+  acct/acct counts: {'double_accept': 0, 'interim:acct-ok': 4500, 'sent': 9000, 'start:acct-ok': 2350, 'stop:acct-ok': 2150}
+  retr/otp counts: {'double_accept': 0, 'retr_after:accept': 75, 'retr_now:accept': 75, 'retr_replies_1': 29, 'retr_replies_2': 121, 'sent': 150}
+  auth/otp counts: {'double_accept': 0, 'fresh:accept': 593, 'sent': 750, 'wrong:reject': 157}
+phase                  stream                   offered  done/s       n     p50     p95     p99      max   tmo wrong  rej!  2x
+M mixed 100/s          auth/pw                      100     100    3000   261.1  3152.6  3379.6     3549     0     0     0   0
+M mixed 100/s          auth/pw:fresh                100      70    2086   156.9  3087.2  3280.5     3315     0     0     0   0
+M mixed 100/s          auth/pw:replay               100      10     309   313.2  3191.9  3432.8     3469     0     0     0   0
+M mixed 100/s          auth/pw:wrong                100      20     605   366.4  3253.1  3491.5     3549     0     0     0   0
+M mixed 100/s          chal/ch                       10      20     600   133.9   325.4   375.2      410     0     0     0   0
+M mixed 100/s          chal/ch:chal1                 10      10     300   133.9   325.5   375.2      410     0     0     0   0
+M mixed 100/s          chal/ch:chal2                 10      10     300   133.9   324.0   363.7      390     0     0     0   0
+M mixed 100/s          acct/acct                    300     300    9000     1.3     8.3   130.9      340     0     0     0   0
+M mixed 100/s          acct/acct:interim            300     150    4500     1.3     8.2   103.9      337     0     0     0   0
+M mixed 100/s          acct/acct:start              300      78    2350     1.3     7.9   135.7      332     0     0     0   0
+M mixed 100/s          acct/acct:stop               300      72    2150     1.3     9.1   170.1      340     0     0     0   0
+M mixed 100/s          retr/otp                       5       5     150   116.9   344.8   419.3      450     0     0     0   0
+M mixed 100/s          retr/otp:retr_after            5       2      75   121.4   355.1   408.6      409     0     0     0   0
+M mixed 100/s          retr/otp:retr_now              5       2      75    90.7   344.8   449.6      450     0     0     0   0
+M mixed 100/s          auth/otp                      25      25     750   126.0   394.2   608.6      879     0     0     0   0
+M mixed 100/s          auth/otp:fresh                25      20     593   110.4   381.7   608.6      879     0     0     0   0
+M mixed 100/s          auth/otp:wrong                25       5     157   163.4   431.1   656.3      818     0     0     0   0
+  M mixed 100/s          daemon cpu avg   104% max   118%  rss  274.4-> 274.4 MB (max  274.4)  threads 40->39 (max 40)  fds 20->21  | machine busy  33% | php-fpm otp children max 1 (rss 17 MB) | nginx fds max 61
+  ok   M mixed 100/s: no wrong answer (wrong codes and replays refused, retransmissions answered alike)
+  ok   M mixed 100/s: no code let in twice
+  ok   M mixed 100/s: nothing unanswered (auth, challenge, accounting)   [{'auth/pw': 0, 'chal/ch': 0, 'acct/acct': 0, 'retr/otp': 0, 'auth/otp': 0}]
+  ok   M mixed 100/s: every right code let in   [{'auth/pw': 0, 'chal/ch': 0, 'acct/acct': 0, 'retr/otp': 0, 'auth/otp': 0}]
+  FAIL M mixed 100/s: accounting p99 < 50 ms (130.9)
+  FAIL M mixed 100/s: password+code p99 < 50 ms with accounting flood + challenges (3379.6)
+  HTTP H http 20 clients: 200:5381 429:128
+    admin:activity         n=    79  200:79                                       ok p50  172.3 p95 5583.8 p99 6468.8 ms
+    admin:dashboard        n=    79  200:79                                       ok p50   57.1 p95 5426.5 p99 8054.1 ms
+    admin:events           n=    78  200:78                                       ok p50   77.7 p95  287.1 p99  433.3 ms
+    admin:load             n=    77  200:77                                       ok p50   32.5 p95  175.7 p99  298.6 ms
+    admin:login            n=     8  200:8                                        ok p50 4087.5 p95 5075.9 p99 5075.9 ms
+    admin:status           n=   149  200:149                                      ok p50   92.4 p95  229.0 p99  362.8 ms
+    admin:tokens           n=    77  200:77                                       ok p50   74.7 p95  246.1 p99  485.5 ms
+    portal:page            n=   401  200:401                                      ok p50   43.8 p95  306.4 p99 3886.9 ms
+    portal:signin          n=   128  429:128                                      ok p50      - p95      - p99      - ms
+    static                 n=  4433  200:4433                                     ok p50    3.3 p95   24.1 p99   35.6 ms
+  H http 20 clients      daemon cpu avg    96% max   107%  rss  274.3-> 274.4 MB (max  274.5)  threads 39->40 (max 52)  fds 21->21  | machine busy  47% | php-fpm otp children max 14 (rss 247 MB) | nginx fds max 95
+  ok   H http 20 clients: no 5xx and no failed connection
+  ok   H http 20 clients: the RADIUS probe beside it (10/s): all answered, right, p99 < 50 ms (21.4)
+  HTTP H http 50 clients: 200:12298 429:186 503:8
+    admin:activity         n=    99  200:99                                       ok p50  472.0 p95  999.0 p99 1404.5 ms
+    admin:dashboard        n=   103  200:103                                      ok p50  254.9 p95  677.8 p99  922.5 ms
+    admin:events           n=    96  200:93 503:3                                 ok p50  459.7 p95 1056.7 p99 7189.2 ms
+    admin:load             n=    89  200:89                                       ok p50   82.0 p95  385.8 p99 4383.9 ms
+    admin:login            n=    20  200:20                                       ok p50  951.0 p95 1010.9 p99 1010.9 ms
+    admin:status           n=   171  200:169 503:2                                ok p50  322.4 p95 1371.2 p99 7239.2 ms
+    admin:tokens           n=    94  200:91 503:3                                 ok p50  339.7 p95  908.0 p99 7138.1 ms
+    portal:page            n=  1110  200:1110                                     ok p50   88.6 p95  327.0 p99 4372.4 ms
+    portal:signin          n=   186  429:186                                      ok p50      - p95      - p99      - ms
+    static                 n= 10524  200:10524                                    ok p50    3.7 p95   29.3 p99   42.5 ms
+    !! err_said:admin:tokens:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x3
+    !! err_said:admin:events:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x3
+    !! err_said:admin:status:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x2
+  H http 50 clients      daemon cpu avg    94% max   123%  rss  274.4-> 274.4 MB (max  274.7)  threads 40->40 (max 67)  fds 21->21  | machine busy  75% | php-fpm otp children max 24 (rss 424 MB) | nginx fds max 154
+  php-fpm said: [06-Dec-2026 15:35:32] WARNING: [pool otp] server reached max_children setting (24), consider raising it (x1)
+  FAIL H http 50 clients: no 5xx and no failed connection   [{'err_said:admin:tokens:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 3, 'err_said:admin:status:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 2, 'err_said:admin:events:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 3}]
+  ok   H http 50 clients: the RADIUS probe beside it (10/s): all answered, right, p99 < 50 ms (28.2)
+  HTTP H http 100 clients: 200:15897 429:262 503:6
+    admin:activity         n=   126  200:125 503:1                                ok p50  873.1 p95 6663.1 p99 6978.5 ms
+    admin:dashboard        n=   132  200:131 503:1                                ok p50  433.0 p95 1266.6 p99 6626.5 ms
+    admin:events           n=   109  200:107 503:2                                ok p50  791.4 p95 1278.4 p99 6426.6 ms
+    admin:load             n=   106  200:106                                      ok p50  395.8 p95  708.9 p99 6292.0 ms
+    admin:login            n=    40  200:26 429:14                                ok p50  832.4 p95 1280.4 p99 1327.3 ms
+    admin:login-again      n=    14  200:14                                       ok p50      - p95      - p99      - ms
+    admin:status           n=   202  200:200 503:2                                ok p50  472.3 p95 1230.4 p99 1362.8 ms
+    admin:tokens           n=   106  200:106                                      ok p50  659.8 p95 6727.3 p99 6888.9 ms
+    portal:page            n=   780  200:780                                      ok p50  391.2 p95  813.0 p99 6338.5 ms
+    portal:signin          n=   248  429:248                                      ok p50      - p95      - p99      - ms
+    static                 n= 14302  200:14302                                    ok p50   12.7 p95   51.8 p99   79.3 ms
+    !! err_said:admin:events:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x2
+    !! err_said:admin:status:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x2
+    !! err_said:admin:activity:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x1
+    !! err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x1
+  H http 100 clients     daemon cpu avg    98% max   166%  rss  274.4-> 274.6 MB (max  274.7)  threads 40->57 (max 64)  fds 21->39  | machine busy  87% | php-fpm otp children max 24 (rss 424 MB) | nginx fds max 245
+  FAIL H http 100 clients: no 5xx and no failed connection   [{'err_said:admin:activity:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 1, 'err_said:admin:events:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 2, 'err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 1, 'err_said:admin:status:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 2}]
+  ok   H http 100 clients: the RADIUS probe beside it (10/s): all answered, right, p99 < 50 ms (34.6)
+B ref RADIUS alone 140 auth/pw                      140     140    4200     3.4    21.9    50.2      142     0     0     0   0
+  B ref RADIUS alone 140/s daemon cpu avg    57% max    93%  rss  274.4-> 274.3 MB (max  274.4)  threads 39->38 (max 39)  fds 21->21  | machine busy  18% | php-fpm otp children max 24 (rss 425 MB) | nginx fds max 61
+B RADIUS 140/s + http  auth/pw                      140     140    4200     3.6   192.9   324.0      582     0     0     0   0
+  HTTP B RADIUS 140/s + http 100: 200:1767 401:10 429:45 503:1
+    admin:activity         n=     5  200:5                                        ok p50 1998.1 p95 13688.1 p99 13688.1 ms
+    admin:dashboard        n=     5  200:4 503:1                                  ok p50 24163.4 p95 24314.1 p99 24314.1 ms
+    admin:events           n=     5  200:5                                        ok p50   10.0 p95  113.1 p99  113.1 ms
+    admin:load             n=     5  200:5                                        ok p50    6.3 p95   12.9 p99   12.9 ms
+    admin:login            n=     5  200:5                                        ok p50  279.0 p95  311.8 p99  311.8 ms
+    admin:status           n=     5  200:5                                        ok p50   14.1 p95  347.9 p99  347.9 ms
+    admin:tokens           n=     5  200:5                                        ok p50   25.4 p95   61.9 p99   61.9 ms
+    portal:page            n=   237  200:237                                      ok p50  923.1 p95 12418.1 p99 15725.7 ms
+    portal:signin          n=    55  401:10 429:45                                ok p50      - p95      - p99      - ms
+    static                 n=  1496  200:1496                                     ok p50    1.5 p95   18.7 p99   27.0 ms
+    !! err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x1
+  B RADIUS 140/s + http 100 daemon cpu avg   110% max   178%  rss  274.3-> 274.7 MB (max  275.8)  threads 38->41 (max 108)  fds 21->22  | machine busy  35% | php-fpm otp children max 24 (rss 423 MB) | nginx fds max 234
+  ok   B RADIUS 140/s + http 100: RADIUS all answered, right, none twice   [{'timeouts': 0, 'refused right': 0, 'wrong': []}]
+  FAIL B RADIUS 140/s + http 100: RADIUS p99 < 50 ms while the pages are hammered (alone 50.2, with HTTP 324.0)
+  FAIL B RADIUS 140/s + http 100: HTTP load does not multiply RADIUS p99 (with/alone 6.5x <= 3x or +10 ms)
+  ok   B RADIUS 140/s + http 100: accounting p99 < 50 ms (16.7)
+  FAIL B RADIUS 140/s + http 100: no 5xx and no failed connection   [{'err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 1}]
+B RADIUS 140/s + http  auth/pw                      140     140    4200     8.6   659.8   829.7     1054     0     0    24   0
+  HTTP B RADIUS 140/s + http 100 flood (said only): 200:20807 401:62 429:34 503:4
+    admin:activity         n=    40  200:40                                       ok p50 2932.8 p95 22952.7 p99 22997.9 ms
+    admin:dashboard        n=    40  200:36 503:4                                 ok p50 17816.7 p95 23309.7 p99 23485.6 ms
+    admin:events           n=    40  200:40                                       ok p50 2153.7 p95 3115.5 p99 3149.3 ms
+    admin:load             n=    19  200:19                                       ok p50  814.3 p95  995.6 p99  995.6 ms
+    admin:login            n=    40  200:37 429:3                                 ok p50 1535.9 p95 18348.7 p99 19895.2 ms
+    admin:login-again      n=     3  200:3                                        ok p50      - p95      - p99      - ms
+    admin:status           n=     5  200:5                                        ok p50 1431.4 p95 1789.1 p99 1789.1 ms
+    admin:tokens           n=    40  200:40                                       ok p50 1390.5 p95 2526.4 p99 2552.9 ms
+    portal:page            n=   211  200:211                                      ok p50 1100.7 p95 17142.2 p99 18399.6 ms
+    portal:signin          n=    93  401:62 429:31                                ok p50      - p95      - p99      - ms
+    static                 n= 20376  200:20376                                    ok p50   13.6 p95   55.5 p99   80.1 ms
+    !! err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": " x4
+  B RADIUS 140/s + http 100 flood (said only) daemon cpu avg   125% max   215%  rss  274.7-> 274.7 MB (max  275.3)  threads 41->41 (max 73)  fds 22->26  | machine busy  89% | php-fpm otp children max 24 (rss 424 MB) | nginx fds max 245
+  flood: refused right codes, by reason: {'this node is busy: 8 requests wait for the directory zz-r265-dir': 24}
+phase                  stream                   offered  done/s       n     p50     p95     p99      max   tmo wrong  rej!  2x
+S soak 120s            auth/pw                       80      80    9600     3.6    10.2    23.6      147     0     0     0   0
+S soak 120s            chal/ch                        5      10    1200     4.5     8.7    21.8       86     0     0     0   0
+S soak 120s            acct/acct                     50      50    6000     0.9     2.3     5.2       27     0     0     0   0
+S soak 120s            retr/otp                       2       2     240     1.6     7.0    11.2       28     0     0     0   0
+  HTTP S soak 120s: 200:1587 401:42 429:15
+    admin:activity         n=    13  200:13                                       ok p50   58.4 p95   95.4 p99   95.4 ms
+    admin:dashboard        n=    13  200:13                                       ok p50    4.1 p95 6334.7 p99 6334.7 ms
+    admin:events           n=    13  200:13                                       ok p50    5.4 p95   15.2 p99   15.2 ms
+    admin:load             n=    13  200:13                                       ok p50    3.4 p95   11.9 p99   11.9 ms
+    admin:login            n=     1  200:1                                        ok p50  157.8 p95  157.8 p99  157.8 ms
+    admin:status           n=    25  200:25                                       ok p50  220.2 p95  343.8 p99  399.8 ms
+    admin:tokens           n=    13  200:13                                       ok p50   55.2 p95   79.5 p99   79.5 ms
+    portal:page            n=   324  200:324                                      ok p50    3.8 p95 3422.6 p99 4632.6 ms
+    portal:signin          n=    57  401:42 429:15                                ok p50      - p95      - p99      - ms
+    static                 n=  1172  200:1172                                     ok p50    1.4 p95   17.1 p99   19.7 ms
+  S soak 120s            daemon cpu avg    60% max   130%  rss  274.7-> 274.7 MB (max  274.9)  threads 41->38 (max 51)  fds 26->20  | machine busy  22% | php-fpm otp children max 24 (rss 424 MB) | nginx fds max 93
+  database rows gained: {'radius_log': 17040, 'otp_log': 10439, 'events': 43, 'tokens': 0, 'sessions': 0} for 17040 RADIUS requests (1.00 radius_log rows / request)
+  soak daemon rss MB      first    274.7  last    274.7
+  soak daemon threads     first     41.0  last     38.0
+  soak daemon fds         first     26.0  last     20.0
+  soak php-fpm rss MB     first    424.3  last    424.4
+  soak php-fpm children   first     24.0  last     24.0
+  soak nginx rss MB       first     78.2  last     78.2
+  soak nginx fds          first     71.0  last     62.5
+  soak daemon rss over the second half: 274.8 -> 274.7 MB
+  ok   S soak 120s: daemon memory bounded (last minute <= first minute + 25% + 30 MB)   [(274.693359375, 274.74609375)]
+  ok   S soak 120s: daemon threads bounded (+10 at most)   [(41.0, 38.0)]
+  ok   S soak 120s: daemon FDs bounded (+50 at most)   [(26.0, 20.0)]
+  ok   S soak 120s: nginx/php-fpm memory bounded   [((78.234375, 78.234375), (424.25390625, 424.44140625))]
+  ok   S soak 120s: RADIUS no wrong answer, none twice, nothing unanswered   [{'auth/pw': (0, 0, 0), 'chal/ch': (0, 0, 0), 'acct/acct': (0, 0, 0), 'retr/otp': (0, 0, 0)}]
+  ok   S soak 120s: password+code p99 < 50 ms over the whole soak (23.6)
+  ok   S soak 120s: accounting p99 < 50 ms (5.2)
+  ok   S soak 120s: no 5xx and no failed connection
+  ok   the whole run: no code let in twice (31460 codes let in)
+  ok   the daemon's own log: no token let in twice for one 30 s step (otp_log)
+daemon radius counters, start -> end: {'packets': 2124005, 'accept': 212101, 'stale': 1806, 'accounting': 114193, 'repeated': 2588, 'challenge': 6020, 'reject': 1789103} -> {'packets': 2180633, 'accept': 243561, 'stale': 1806, 'accounting': 133691, 'repeated': 2978, 'challenge': 6920, 'reject': 1793483}
+  ok   the daemon dropped nothing for a full queue (overflow) or as too old (stale)   [{'overflow': 0, 'stale': 0, 'no_database': 0, 'repeated': 390}]
+php-fpm log lines during the run: 2; max_children reached: 2
+    [06-Dec-2026 15:35:32] WARNING: [pool otp] server reached max_children setting (24), consider raising it
+    [06-Dec-2026 15:36:55] WARNING: [pool otp] server reached max_children setting (24), consider raising it
+daemon at end: {'rss': 281340, 'th': 38, 'fds': 20, 'cpu': 564623}
+the database: /var/lib/otp/otp.db (SQLite 3.45.1) (PostgreSQL not run: the live install is a standalone SQLite one; moving it to PostgreSQL is the HA wizard, not a switch - t_latency.py VERSION postgres measures the engine on a private daemon)
+
+==== SUMMARY (latency ms; tmo = unanswered in 5 s; wrong = a wrong answer; rej! = a right code refused; 2x = a code let in twice)
+phase                  stream                   offered  done/s       n     p50     p95     p99      max   tmo wrong  rej!  2x
+R pw 50/s              auth/pw                       50      50    1000     3.1  1063.5  1388.7     1575     0     0     0   0
+R otp 50/s             auth/otp                      50      50    1000     1.6     2.5     6.1       16     0     0     0   0
+R otp 100/s            auth/otp                     100     100    2000     1.4     2.3    12.5       23     0     0     0   0
+R otp 200/s            auth/otp                     200     200    4000     1.4    18.2   322.3      425     0     0     0   0
+M mixed 100/s          auth/pw                      100     100    3000   261.1  3152.6  3379.6     3549     0     0     0   0
+M mixed 100/s          auth/pw:fresh                100      70    2086   156.9  3087.2  3280.5     3315     0     0     0   0
+M mixed 100/s          auth/pw:replay               100      10     309   313.2  3191.9  3432.8     3469     0     0     0   0
+M mixed 100/s          auth/pw:wrong                100      20     605   366.4  3253.1  3491.5     3549     0     0     0   0
+M mixed 100/s          chal/ch                       10      20     600   133.9   325.4   375.2      410     0     0     0   0
+M mixed 100/s          chal/ch:chal1                 10      10     300   133.9   325.5   375.2      410     0     0     0   0
+M mixed 100/s          chal/ch:chal2                 10      10     300   133.9   324.0   363.7      390     0     0     0   0
+M mixed 100/s          acct/acct                    300     300    9000     1.3     8.3   130.9      340     0     0     0   0
+M mixed 100/s          acct/acct:interim            300     150    4500     1.3     8.2   103.9      337     0     0     0   0
+M mixed 100/s          acct/acct:start              300      78    2350     1.3     7.9   135.7      332     0     0     0   0
+M mixed 100/s          acct/acct:stop               300      72    2150     1.3     9.1   170.1      340     0     0     0   0
+M mixed 100/s          retr/otp                       5       5     150   116.9   344.8   419.3      450     0     0     0   0
+M mixed 100/s          retr/otp:retr_after            5       2      75   121.4   355.1   408.6      409     0     0     0   0
+M mixed 100/s          retr/otp:retr_now              5       2      75    90.7   344.8   449.6      450     0     0     0   0
+M mixed 100/s          auth/otp                      25      25     750   126.0   394.2   608.6      879     0     0     0   0
+M mixed 100/s          auth/otp:fresh                25      20     593   110.4   381.7   608.6      879     0     0     0   0
+M mixed 100/s          auth/otp:wrong                25       5     157   163.4   431.1   656.3      818     0     0     0   0
+H http 20 clients      auth/otp                      10      10     200     2.1     6.8    21.4       30     0     0     0   0
+H http 50 clients      auth/otp                      10      10     200     3.6    14.8    28.2       49     0     0     0   0
+H http 100 clients     auth/otp                      10      10     200     3.6    20.7    34.6       37     0     0     0   0
+B ref RADIUS alone 140 auth/pw                      140     140    4200     3.4    21.9    50.2      142     0     0     0   0
+B RADIUS 140/s + http  auth/pw                      140     140    4200     3.6   192.9   324.0      582     0     0     0   0
+B RADIUS 140/s + http  auth/pw                      140     140    4200     8.6   659.8   829.7     1054     0     0    24   0
+S soak 120s            auth/pw                       80      80    9600     3.6    10.2    23.6      147     0     0     0   0
+S soak 120s            chal/ch                        5      10    1200     4.5     8.7    21.8       86     0     0     0   0
+S soak 120s            acct/acct                     50      50    6000     0.9     2.3     5.2       27     0     0     0   0
+S soak 120s            retr/otp                       2       2     240     1.6     7.0    11.2       28     0     0     0   0
+KNEE: {'pw': None, 'otp': 100}
+cleanup ...
+  removed: {'tokens': 34000, 'radius_log': 56238, 'otp_log': 35805}
+  --del-realm zz-r265-otp: ok
+  --del-realm zz-r265-pw: ok
+  --del-realm zz-r265-ch: ok
+  --del-client zz-r265-nas: ok
+  --del-directory zz-r265-dir: ok
+
+RESULT: FAIL - 25 of 32 checks passed
+  FAIL M mixed 100/s: accounting p99 < 50 ms (130.9) 
+  FAIL M mixed 100/s: password+code p99 < 50 ms with accounting flood + challenges (3379.6) 
+  FAIL H http 50 clients: no 5xx and no failed connection {'err_said:admin:tokens:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 3, 'err_said:admin:status:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 2, 'err_said:admin:events:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 3}
+  FAIL H http 100 clients: no 5xx and no failed connection {'err_said:admin:activity:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 1, 'err_said:admin:events:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 2, 'err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 1, 'err_said:admin:status:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 2}
+  FAIL B RADIUS 140/s + http 100: RADIUS p99 < 50 ms while the pages are hammered (alone 50.2, with HTTP 324.0) 
+  FAIL B RADIUS 140/s + http 100: HTTP load does not multiply RADIUS p99 (with/alone 6.5x <= 3x or +10 ms) 
+  FAIL B RADIUS 140/s + http 100: no 5xx and no failed connection {'err_said:admin:dashboard:503:{"ok": false, "error": "the server is busy - try again in a moment", "detail": "': 1}

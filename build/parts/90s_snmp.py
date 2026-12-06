@@ -359,7 +359,7 @@ def snmp_mib(daemon, agent):
     # The rest the application can tell, typed (1.0.281): each part by itself - one that fails
     # leaves the others answered.
     for part in (snmp_mib_radius, snmp_mib_host, snmp_mib_dirs, snmp_mib_ha, snmp_mib_backup,
-                 snmp_mib_mail, snmp_mib_signin, snmp_mib_clock, snmp_mib_logs):
+                 snmp_mib_mail, snmp_mib_signin, snmp_mib_clock, snmp_mib_logs, snmp_mib_protect):
         try:
             rows += part(daemon, store, db_ok)
         except Exception as e:                          # noqa: BLE001
@@ -580,6 +580,21 @@ def snmp_mib_logs(daemon, store, db_ok):
                  (B + (i, 2, 0), 'int', 1 if odict(st.get('trouble')) else 0),
                  (B + (i, 3, 0), 'counter64', sum(int(v or 0) for v in odict(st.get('sent')).values())),
                  (B + (i, 4, 0), 'counter64', int(st.get('dropped') or 0))]
+    return rows
+
+
+def snmp_mib_protect(daemon, store, db_ok):
+    """.18 (1.0.351): the protections - the sign-in protection of RADIUS on, places blocked and counted,
+    the pages' sign-ins blocked and counted (this node), tokens locked out (both nodes)."""
+    B = SNMP_BASE + (18,)
+    pc = protect_counts(daemon)
+    rows = [(B + (1, 0), 'int', 1 if _setting_on(CONFIG.get('radius_guard')) else 0),
+            (B + (2, 0), 'gauge', _sn_g(pc['places_blocked'])),
+            (B + (3, 0), 'gauge', _sn_g(pc['places_counted'])),
+            (B + (4, 0), 'gauge', _sn_g(pc['signin_blocked'])),
+            (B + (5, 0), 'gauge', _sn_g(pc['signin_counted']))]
+    if db_ok:
+        rows.append((B + (6, 0), 'gauge', _sn_g(tokens_locked_now(store))))
     return rows
 
 
