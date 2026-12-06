@@ -46,6 +46,8 @@ now*.
 | `otp_radius_queued` | requests waiting for a worker |
 | `otp_radius_last_day{result}` | Access-Requests of the last 24 hours (the database's - both nodes) |
 | `otp_tokens{state}`, `otp_tokens{kind}` | tokens |
+| `otp_tokens_locked` | tokens locked out now by their wrong codes (both nodes) - 1.0.351 |
+| `otp_guard_on`, `otp_lockouts{by,state}` | the sign-in protection of RADIUS on; what this node holds now: `by` `place` (RADIUS, a Calling-Station-Id) or `signin` (the pages' names and addresses), `state` `blocked` or `counted` - 1.0.351 |
 | `otp_clients`, `otp_realms`, `otp_directories` | how many |
 | `otp_ha_node_up{node}`, `otp_ha_heartbeat_age_seconds{node}` | the cluster |
 | `otp_ha_replication_running{name}`, `otp_ha_replication_errors_total{name}`, `otp_ha_replication_behind_bytes{name}` | replication, as this node's PostgreSQL sees it |
@@ -135,6 +137,7 @@ Under `.7` (1.0.281: everything the application can tell, typed):
 | `15` | `otpSignIn` | Windows, the certificate, no password at all, the second step; CRLs kept and not had; OCSP (off/first/only/both), the answers kept and those not good |
 | `16` | `otpClock` | the clock guard holding codes back, how it is set, the offset from the time servers, the skew from the other node or the directory, the correction (ms) |
 | `17` | `otpLogs` | the logs sent to isemon and to a SIEM: on, in trouble, lines sent and dropped |
+| `18` | `otpProtection` | (1.0.351) the sign-in protection of RADIUS on; places it blocks now and places still counted; names and addresses refused signing in to the pages and still counted (these four: this node's own); tokens locked out by their wrong codes (both nodes) |
 | `0` | `otpNotifications` | the traps: raised, cleared, a test |
 
 otp has no enterprise number of its own: its objects are under net-snmp's
@@ -172,13 +175,15 @@ snmpget  -v3 -l authPriv -u otpmon -a SHA-256 -A '...' -x AES -X '...' otp1 \
   replication stopped, behind or lost, no nightly copy, a backup sent away failed
   or late, mail failing or piling up, a CRL not had, an OCSP answer not good, the
   clock guard holding codes back, the clock off, the logs in trouble, the VIP
-  address moved, otp restarted or updated. The limits are macros
+  address moved, otp restarted or updated; (1.0.351) many places blocked by the
+  sign-in protection, sign-ins to the pages refused, many tokens locked out
+  (`{$OTP.PROT.PLACES.WARN}`, `{$OTP.PROT.SIGNIN.WARN}`, `{$OTP.PROT.TOKENS.WARN}`). The limits are macros
   (`{$OTP.CPU.UTIL.CRIT}`, `{$OTP.FS.PUSED.WARN}`, `{$OTP.CERT.EXPIRY.WARN}`,
   `{$OTP.RBACKUP.AGE.MAX}`...), to be changed on the host.
 - **Graphs** and a **dashboard** of five pages: *Overview* (RADIUS, the database,
   problems, warnings, the active tokens, the version; CPU and memory as gauges;
   the RADIUS requests; the problems), *RADIUS*, *Machine*, *Cluster and
-  directories*, *Certificates, sign-in, backups*.
+  directories*, *Certificates, sign-in, backups, protections*.
 
 In Zabbix 7.0: *Data collection → Templates → Import* the file. Then a host for
 **each node** (not the VIP address - each node answers for itself): an SNMP

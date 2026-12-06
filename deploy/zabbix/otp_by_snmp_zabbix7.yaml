@@ -1524,6 +1524,93 @@ zabbix_export:
       tags:
       - tag: component
         value: cluster
+    - uuid: ebc48928d88a4834997874eef087a647
+      name: 'Protection: RADIUS sign-in protection on'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.8072.9999.9999.7.18.1.0]
+      key: otp.protect.guard
+      delay: 5m
+      valuemap:
+        name: 'otp: yes/no'
+      description: 'OID: 1.3.6.1.4.1.8072.9999.9999.7.18.1.0 (OTP-MIB)'
+      tags:
+      - tag: component
+        value: protection
+    - uuid: 6ce31e1af4144e2697f94512972ebfa2
+      name: 'Protection: places blocked'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.8072.9999.9999.7.18.2.0]
+      key: otp.protect.places.blocked
+      description: 'OID: 1.3.6.1.4.1.8072.9999.9999.7.18.2.0 (OTP-MIB)'
+      tags:
+      - tag: component
+        value: protection
+      triggers:
+      - uuid: 430034df7e174ba2bb2a9865bb04e82c
+        expression: 'last(/otp by SNMP/otp.protect.places.blocked)>{$OTP.PROT.PLACES.WARN}'
+        name: 'otp: Many places blocked by the sign-in protection'
+        priority: WARNING
+        opdata: 'Current: {ITEM.LASTVALUE1}'
+        description: 'More places (Calling-Station-Id) than {$OTP.PROT.PLACES.WARN} keep guessing and are blocked: a guessing attack through the VPN? Lockouts shows them.'
+        tags:
+        - tag: scope
+          value: security
+    - uuid: fec699c78b1e45d29170771a000cac66
+      name: 'Protection: places counted'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.8072.9999.9999.7.18.3.0]
+      key: otp.protect.places.counted
+      description: 'OID: 1.3.6.1.4.1.8072.9999.9999.7.18.3.0 (OTP-MIB)'
+      tags:
+      - tag: component
+        value: protection
+    - uuid: fba4065195354215b18571f33a5dc068
+      name: 'Protection: page sign-ins refused'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.8072.9999.9999.7.18.4.0]
+      key: otp.protect.signin.blocked
+      description: 'OID: 1.3.6.1.4.1.8072.9999.9999.7.18.4.0 (OTP-MIB)'
+      tags:
+      - tag: component
+        value: protection
+      triggers:
+      - uuid: abdedc6d355d4fdcaf36623bdb572465
+        expression: 'last(/otp by SNMP/otp.protect.signin.blocked)>{$OTP.PROT.SIGNIN.WARN}'
+        name: 'otp: Sign-ins to the pages refused for wrong passwords'
+        priority: WARNING
+        opdata: 'Current: {ITEM.LASTVALUE1}'
+        description: 'More names or addresses than {$OTP.PROT.SIGNIN.WARN} are refused signing in to the administration or the enrolment pages: somebody guessing passwords? Lockouts shows them.'
+        tags:
+        - tag: scope
+          value: security
+    - uuid: bd0ad57944684bfa8028822b54ea9ee6
+      name: 'Protection: page sign-ins counted'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.8072.9999.9999.7.18.5.0]
+      key: otp.protect.signin.counted
+      description: 'OID: 1.3.6.1.4.1.8072.9999.9999.7.18.5.0 (OTP-MIB)'
+      tags:
+      - tag: component
+        value: protection
+    - uuid: d1f3ca6c36b64d6f866212f24dc9dfc9
+      name: 'Protection: tokens locked out'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.8072.9999.9999.7.18.6.0]
+      key: otp.protect.tokens.locked
+      description: 'OID: 1.3.6.1.4.1.8072.9999.9999.7.18.6.0 (OTP-MIB)'
+      tags:
+      - tag: component
+        value: protection
+      triggers:
+      - uuid: b18bddc42e6942ef85f42389d1419ac6
+        expression: 'last(/otp by SNMP/otp.protect.tokens.locked)>{$OTP.PROT.TOKENS.WARN}'
+        name: 'otp: Many tokens locked out'
+        priority: WARNING
+        opdata: 'Current: {ITEM.LASTVALUE1}'
+        description: 'More tokens than {$OTP.PROT.TOKENS.WARN} are locked out by their wrong codes (both nodes): people cannot sign in to the VPN until the lock ends or an administrator unlocks them (Tokens).'
+        tags:
+        - tag: scope
+          value: security
     discovery_rules:
     - uuid: 36e25a6fc93b460993c0ff4fc227aad7
       name: Problems otp sees
@@ -2243,6 +2330,15 @@ zabbix_export:
     - macro: '{$OTP.BACKUP.AGE.MAX}'
       value: '129600'
       description: The newest nightly copy older than this (seconds).
+    - macro: '{$OTP.PROT.PLACES.WARN}'
+      value: '5'
+      description: 'Places blocked by the sign-in protection of RADIUS, more than this: a warning.'
+    - macro: '{$OTP.PROT.SIGNIN.WARN}'
+      value: '3'
+      description: 'Names or addresses refused signing in to the pages, more than this: a warning.'
+    - macro: '{$OTP.PROT.TOKENS.WARN}'
+      value: '10'
+      description: 'Tokens locked out by their wrong codes, more than this: a warning.'
     - macro: '{$OTP.RBACKUP.AGE.MAX}'
       value: '129600'
       description: The newest good backup sent away older than this (seconds; 691200 for weekly).
@@ -3731,7 +3827,7 @@ zabbix_export:
           - type: STRING
             name: reference
             value: ABEBA
-      - name: Certificates, sign-in, backups
+      - name: 'Certificates, sign-in, backups, protections'
         widgets:
         - type: honeycomb
           name: 'Certificates: days left'
@@ -4081,6 +4177,193 @@ zabbix_export:
           - type: STRING
             name: reference
             value: ACBAA
+        - type: item
+          name: Places blocked
+          x: '0'
+          y: '12'
+          width: '12'
+          height: '3'
+          hide_header: 'YES'
+          fields:
+          - type: STRING
+            name: bg_color
+            value: E53935
+          - type: STRING
+            name: description
+            value: Places blocked
+          - type: STRING
+            name: desc_color
+            value: FFFFFF
+          - type: INTEGER
+            name: desc_size
+            value: '12'
+          - type: INTEGER
+            name: desc_v_pos
+            value: '0'
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: otp by SNMP
+              key: otp.protect.places.blocked
+          - type: INTEGER
+            name: show.0
+            value: '2'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: STRING
+            name: value_color
+            value: FFFFFF
+          - type: INTEGER
+            name: value_size
+            value: '22'
+          - type: INTEGER
+            name: decimal_places
+            value: '0'
+        - type: item
+          name: Places counted
+          x: '12'
+          y: '12'
+          width: '12'
+          height: '3'
+          hide_header: 'YES'
+          fields:
+          - type: STRING
+            name: bg_color
+            value: FF8F00
+          - type: STRING
+            name: description
+            value: Places counted
+          - type: STRING
+            name: desc_color
+            value: FFFFFF
+          - type: INTEGER
+            name: desc_size
+            value: '12'
+          - type: INTEGER
+            name: desc_v_pos
+            value: '0'
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: otp by SNMP
+              key: otp.protect.places.counted
+          - type: INTEGER
+            name: show.0
+            value: '2'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: STRING
+            name: value_color
+            value: FFFFFF
+          - type: INTEGER
+            name: value_size
+            value: '22'
+          - type: INTEGER
+            name: decimal_places
+            value: '0'
+        - type: item
+          name: Page sign-ins refused
+          x: '24'
+          y: '12'
+          width: '12'
+          height: '3'
+          hide_header: 'YES'
+          fields:
+          - type: STRING
+            name: bg_color
+            value: 8E24AA
+          - type: STRING
+            name: description
+            value: Page sign-ins refused
+          - type: STRING
+            name: desc_color
+            value: FFFFFF
+          - type: INTEGER
+            name: desc_size
+            value: '12'
+          - type: INTEGER
+            name: desc_v_pos
+            value: '0'
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: otp by SNMP
+              key: otp.protect.signin.blocked
+          - type: INTEGER
+            name: show.0
+            value: '2'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: STRING
+            name: value_color
+            value: FFFFFF
+          - type: INTEGER
+            name: value_size
+            value: '22'
+          - type: INTEGER
+            name: decimal_places
+            value: '0'
+        - type: item
+          name: Tokens locked out
+          x: '36'
+          y: '12'
+          width: '12'
+          height: '3'
+          hide_header: 'YES'
+          fields:
+          - type: STRING
+            name: bg_color
+            value: 2774A4
+          - type: STRING
+            name: description
+            value: Tokens locked out
+          - type: STRING
+            name: desc_color
+            value: FFFFFF
+          - type: INTEGER
+            name: desc_size
+            value: '12'
+          - type: INTEGER
+            name: desc_v_pos
+            value: '0'
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: otp by SNMP
+              key: otp.protect.tokens.locked
+          - type: INTEGER
+            name: show.0
+            value: '2'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: STRING
+            name: value_color
+            value: FFFFFF
+          - type: INTEGER
+            name: value_size
+            value: '22'
+          - type: INTEGER
+            name: decimal_places
+            value: '0'
+        - type: graph
+          name: Protections
+          x: '48'
+          y: '12'
+          width: '24'
+          height: '5'
+          fields:
+          - type: GRAPH
+            name: graphid.0
+            value:
+              host: otp by SNMP
+              name: 'otp: Protections'
+          - type: STRING
+            name: reference
+            value: ACCAA
     valuemaps:
     - uuid: ab6c18b6a919429aafd2acdc04cad233
       name: Host availability status
@@ -4207,6 +4490,28 @@ zabbix_export:
     - tag: scope
       value: availability
   graphs:
+  - uuid: d44a0a4fe8014bc38d63f096f64a63d4
+    name: 'otp: Protections'
+    graph_items:
+    - color: E53935
+      item:
+        host: otp by SNMP
+        key: otp.protect.places.blocked
+    - color: FF8F00
+      item:
+        host: otp by SNMP
+        key: otp.protect.places.counted
+      sortorder: '1'
+    - color: 8E24AA
+      item:
+        host: otp by SNMP
+        key: otp.protect.signin.blocked
+      sortorder: '2'
+    - color: 2774A4
+      item:
+        host: otp by SNMP
+        key: otp.protect.tokens.locked
+      sortorder: '3'
   - uuid: cdedc8e9e0a84e18ab61fa0ed4c332e0
     name: 'otp: RADIUS requests'
     type: STACKED
