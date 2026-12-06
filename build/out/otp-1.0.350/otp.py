@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.349'
+__version__ = '1.0.350'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -9145,6 +9145,12 @@ class Storage(object):
         old = self.db.row('SELECT * FROM realms WHERE id = ?', (int(ident),)) if ident else None
         if ident and not old:
             raise ValueError('that realm was taken away meanwhile - open it again')
+        # A name taken (1.0.350): the database's own refusal was a 500 - "the API broke".
+        # A realm being taken into this one may give its name up.
+        clash = self.db.row('SELECT id, name FROM realms WHERE LOWER(name) = ?', (name.lower(),))
+        if clash and (not old or clash['id'] != old['id']) and \
+                clash['name'].lower() not in [str(x).lower() for x in absorb or []]:
+            raise ValueError('there is a realm called %s already' % name)
         for other in self.realms():
             if old and other['id'] == old['id']:
                 continue
@@ -13820,7 +13826,7 @@ def node_key_streak(times, span, now=None):
     return ts[i:]
 
 
-def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None):
+def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None, got=None):
     """`time.time()` added to this node's own row for `name`, written only over
     what was read; the times older than `keep` seconds dropped. True once
     written. With `limit`: False, nothing written, when every node's rows
@@ -13861,11 +13867,15 @@ def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None):
         if raw is None:
             try:
                 store.db.run('INSERT INTO meta (k, v) VALUES (?, ?)', (k, new))
-                return _node_key_recount(store, prefix, name, k, t, keep, limit, streak)
             except Exception:                           # noqa: BLE001
                 continue
-        if store.db.run('UPDATE meta SET v = ? WHERE k = ? AND v = ?', (new, k, raw)):
-            return _node_key_recount(store, prefix, name, k, t, keep, limit, streak)
+        elif not store.db.run('UPDATE meta SET v = ? WHERE k = ? AND v = ?', (new, k, raw)):
+            continue
+        done = _node_key_recount(store, prefix, name, k, t, keep, limit, streak)
+        # Its own time told (1.0.350): given back later, that one is taken out - not the newest.
+        if done and got is not None:
+            got.append(t)
+        return done
     return False
 
 
@@ -49702,7 +49712,8 @@ def dir_pw_take(h, name, directory='', entry=None):
     # Counted as the directory counts (1.0.312): its counter goes back to 0 only `span` after the
     # LAST wrong password. Each one counted `span` after itself, wrong passwords 10 min apart got
     # past a cap of 3 in 30 min without end - 5 in 40 min locked an account with a threshold of 5.
-    if not node_key_add(h.store, 'adpw', who, span * (most + 1), limit=most, streak=span):
+    got = []
+    if not node_key_add(h.store, 'adpw', who, span * (most + 1), limit=most, streak=span, got=got):
         run = node_key_streak(node_key_times(h.store, 'adpw', who), span)
         wait = max(1, int(((run[-1] + span) - time.time()) // 60) + 1) if run else 1
         log_sparing('adpw:' + who, 'wrong directory passwords for %s: the cap of %d in %d min is '
@@ -49712,14 +49723,25 @@ def dir_pw_take(h, name, directory='', entry=None):
         # name no longer came back to it.
         h.failed(None)
         raise ApiError(429, 'too many wrong passwords for this name: try again in %d min' % wait)
-    return who
+    return DirPwHeld(who, got[0] if got else None)
+
+
+class DirPwHeld(str):
+    """The name a place is held for, and the time it was held at (1.0.350): a right password
+    gave back the NEWEST time of the name - with sign-ins at once, another's wrong password,
+    which then never counted."""
+
+    def __new__(cls, who, at=None):
+        self = str.__new__(cls, who)
+        self.at = at
+        return self
 
 
 def dir_pw_done(h, held, wrong):
     """The place given back when the password was right (or the directory not reached)."""
     if held and not wrong:
         try:
-            node_key_give_back(h.store, 'adpw', held)
+            node_key_give_back(h.store, 'adpw', str(held), getattr(held, 'at', None))
         except Exception:                               # noqa: BLE001
             pass
 

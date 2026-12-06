@@ -1173,7 +1173,8 @@ def dir_pw_take(h, name, directory='', entry=None):
     # Counted as the directory counts (1.0.312): its counter goes back to 0 only `span` after the
     # LAST wrong password. Each one counted `span` after itself, wrong passwords 10 min apart got
     # past a cap of 3 in 30 min without end - 5 in 40 min locked an account with a threshold of 5.
-    if not node_key_add(h.store, 'adpw', who, span * (most + 1), limit=most, streak=span):
+    got = []
+    if not node_key_add(h.store, 'adpw', who, span * (most + 1), limit=most, streak=span, got=got):
         run = node_key_streak(node_key_times(h.store, 'adpw', who), span)
         wait = max(1, int(((run[-1] + span) - time.time()) // 60) + 1) if run else 1
         log_sparing('adpw:' + who, 'wrong directory passwords for %s: the cap of %d in %d min is '
@@ -1183,14 +1184,25 @@ def dir_pw_take(h, name, directory='', entry=None):
         # name no longer came back to it.
         h.failed(None)
         raise ApiError(429, 'too many wrong passwords for this name: try again in %d min' % wait)
-    return who
+    return DirPwHeld(who, got[0] if got else None)
+
+
+class DirPwHeld(str):
+    """The name a place is held for, and the time it was held at (1.0.350): a right password
+    gave back the NEWEST time of the name - with sign-ins at once, another's wrong password,
+    which then never counted."""
+
+    def __new__(cls, who, at=None):
+        self = str.__new__(cls, who)
+        self.at = at
+        return self
 
 
 def dir_pw_done(h, held, wrong):
     """The place given back when the password was right (or the directory not reached)."""
     if held and not wrong:
         try:
-            node_key_give_back(h.store, 'adpw', held)
+            node_key_give_back(h.store, 'adpw', str(held), getattr(held, 'at', None))
         except Exception:                               # noqa: BLE001
             pass
 

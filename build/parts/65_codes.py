@@ -449,7 +449,7 @@ def node_key_streak(times, span, now=None):
     return ts[i:]
 
 
-def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None):
+def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None, got=None):
     """`time.time()` added to this node's own row for `name`, written only over
     what was read; the times older than `keep` seconds dropped. True once
     written. With `limit`: False, nothing written, when every node's rows
@@ -490,11 +490,15 @@ def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None):
         if raw is None:
             try:
                 store.db.run('INSERT INTO meta (k, v) VALUES (?, ?)', (k, new))
-                return _node_key_recount(store, prefix, name, k, t, keep, limit, streak)
             except Exception:                           # noqa: BLE001
                 continue
-        if store.db.run('UPDATE meta SET v = ? WHERE k = ? AND v = ?', (new, k, raw)):
-            return _node_key_recount(store, prefix, name, k, t, keep, limit, streak)
+        elif not store.db.run('UPDATE meta SET v = ? WHERE k = ? AND v = ?', (new, k, raw)):
+            continue
+        done = _node_key_recount(store, prefix, name, k, t, keep, limit, streak)
+        # Its own time told (1.0.350): given back later, that one is taken out - not the newest.
+        if done and got is not None:
+            got.append(t)
+        return done
     return False
 
 

@@ -1697,6 +1697,12 @@ class Storage(object):
         old = self.db.row('SELECT * FROM realms WHERE id = ?', (int(ident),)) if ident else None
         if ident and not old:
             raise ValueError('that realm was taken away meanwhile - open it again')
+        # A name taken (1.0.350): the database's own refusal was a 500 - "the API broke".
+        # A realm being taken into this one may give its name up.
+        clash = self.db.row('SELECT id, name FROM realms WHERE LOWER(name) = ?', (name.lower(),))
+        if clash and (not old or clash['id'] != old['id']) and \
+                clash['name'].lower() not in [str(x).lower() for x in absorb or []]:
+            raise ValueError('there is a realm called %s already' % name)
         for other in self.realms():
             if old and other['id'] == old['id']:
                 continue
