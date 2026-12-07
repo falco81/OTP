@@ -622,7 +622,7 @@ def split_frozen():
 # The pages' requests that go on while frozen: signing in and out, looking at the cluster,
 # the card of this itself (to switch it off), maintenance, restarts, acme's own.
 SPLIT_FREE = ('/api/auth/', '/api/split', '/api/ha', '/api/power', '/api/maintenance',
-              '/api/acme-push/', '/api/health', '/api/alerts', '/api/logs')
+              '/api/acme-push/', '/api/health', '/api/alerts', '/api/logs', '/api/preview')
 
 
 def split_refuses(method, path):

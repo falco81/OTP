@@ -6927,6 +6927,7 @@ function askBeforeRestoring(says, what, go) {
    goes the old way. */
 var BIG_PATH = true;
 function bigFetch(query, file) {
+  if (window.OTP_PREVIEW) { var pe = new Error(PV_NOT_DONE); pe.practice = true; return Promise.reject(pe); }
   var opts = {method: 'POST', body: file, credentials: 'same-origin',
               headers: {'X-Otp-Restore': '1', 'Content-Type': 'application/octet-stream'}};
   if (!BIG_PATH) return fetch(query, opts);
@@ -6995,7 +6996,7 @@ function dbDownloadAsk(o) {
       if (!body._with) {
         closeModal();
         if (o.now) toast('it is being made; the download starts when it is ready', 'good');
-        window.location.href = '?api=db-download' + (o.name ? '&name=' + encodeURIComponent(o.name) : '') + (o.kind === 'dump' ? '&kind=dump' : '');
+        pvGo('?api=db-download' + (o.name ? '&name=' + encodeURIComponent(o.name) : '') + (o.kind === 'dump' ? '&kind=dump' : ''));
         return;
       }
       var a = $('dbk-p1').value, b2 = $('dbk-p2').value;
@@ -7005,7 +7006,7 @@ function dbDownloadAsk(o) {
       if (o.now) toast('it is being made; the download starts when it is ready', 'good');
       api('db', {action: 'download_ticket', name: o.name || '', kind: o.kind || '', passphrase: a}).then(function (t) {
         closeModal();
-        window.location.href = '?api=db-download&ticket=' + encodeURIComponent(t.ticket);
+        pvGo('?api=db-download&ticket=' + encodeURIComponent(t.ticket));
         toast(t.name + ' - keep the passphrase apart from the file', 'good');
       }).catch(oops).then(function () { busy(button, false); });
     }}]);
@@ -14984,11 +14985,11 @@ function drawRbTop() {
   explain(dl, 'A backup made now, saved on the computer you are sitting at - locked with the password as the others.');
   dl.onclick = function () {
     if (!d.locked) {
-      confirmThen('Download a backup that is not locked?', 'No password of the backups is set: the file will hold <b>every token’s key</b> readable. Set the password first unless you know where the file goes.', 'Download it', function () { window.location.href = '?api=rbackup-download'; }, false);
+      confirmThen('Download a backup that is not locked?', 'No password of the backups is set: the file will hold <b>every token’s key</b> readable. Set the password first unless you know where the file goes.', 'Download it', function () { pvGo('?api=rbackup-download'); }, false);
       return;
     }
     toast('the backup is being made - the download starts when it is ready', 'good');
-    window.location.href = '?api=rbackup-download';
+    pvGo('?api=rbackup-download');
   };
   acts.appendChild(dl);
   var back = cmdButton('Put one back…', 'undo', '');
@@ -15824,7 +15825,7 @@ function rbListThere(t) {
         tr.appendChild(sz);
         var a = el('td', 'rowtools');
         var dl = iconButton('download', 'Download it');
-        dl.onclick = function () { window.location.href = '?api=rbackup-download&id=' + encodeURIComponent(t.id) + '&name=' + encodeURIComponent(fl.name); };
+        dl.onclick = function () { pvGo('?api=rbackup-download&id=' + encodeURIComponent(t.id) + '&name=' + encodeURIComponent(fl.name)); };
         a.appendChild(dl);
         var pb = iconButton('undo', 'Put this back…');
         pb.onclick = function () { rbPutBackConfirm({id: t.id, name: fl.name, encrypted: fl.encrypted, when: fl.when, node: fl.node}); };
@@ -24794,7 +24795,17 @@ function rbacDraw() {
   pvt.appendChild(el('h3', '', 'As they will see the pages'));
   pvt.appendChild(el('span', 'muted small', 'The tabs, and the buttons on a token.'));
   pvh.appendChild(pvt);
+  if (ADMIN && !window.OTP_PREVIEW) {
+    var pvgo = cmdButton('Open as this role', 'eye', 'primary rbac-pv-open');
+    pvgo.onclick = function () { pvwOpen(role, pvgo); };
+    pvh.appendChild(pvgo);
+  }
   pv.appendChild(pvh);
+  if (ADMIN && !window.OTP_PREVIEW) {
+    var pvn = el('p', 'note small rbac-pv-note');
+    pvn.appendChild(el('span', '', 'The real pages, clicked through as this role sees them - in a practice copy with a made-up firm, with the switches as they are here, saved or not. Nothing done there reaches this server.'));
+    pv.appendChild(pvn);
+  }
   var bar = el('div', 'rbac-tabs');
   RBAC_TABS.forEach(function (t) {
     var applies = !t[2] || rbacKeys(role).some(function (k) { return k.key === t[2]; });
@@ -24920,6 +24931,171 @@ function rbacSave() {
     if ($('modal').hidden || MODAL_GEN > gen + 1) { clearInterval(watch); setTimeout(function () { end(false); }, 400); }
   }, 300);
   });
+}
+
+/* ---- the practice window (1.0.353) -----------------------------------------------------------------
+   The pages as an account of the role sees them, over the whole page: the real pages, in a sandboxed
+   frame whose policy lets nothing out. Each question of theirs comes here as a message and goes on to
+   /api/preview - to the practice copy, a process of its own with a made-up firm in a database of its
+   own - never to anything of this server's. */
+var PVW = null;
+function pvwOpen(role, from) {
+  if (PVW) pvwClose();
+  var back = el('div', 'pvw-back');
+  back.setAttribute('role', 'dialog');
+  back.setAttribute('aria-modal', 'true');
+  back.setAttribute('aria-label', 'The pages as this role sees them');
+  var box = el('section', 'pvw');
+  var head = el('header', 'pvw-h');
+  var who = el('div', 'pvw-who');
+  var ic = el('span', 'pvw-ic');
+  who.appendChild(ic);
+  var wt = el('div', 'pvw-wt');
+  wt.appendChild(el('div', 'pvw-title', 'The pages as this role sees them'));
+  var sub = el('div', 'pvw-sub muted small');
+  wt.appendChild(sub);
+  who.appendChild(wt);
+  head.appendChild(who);
+  var seg = el('div', 'pvw-seg');
+  seg.setAttribute('role', 'tablist');
+  seg.setAttribute('aria-label', 'Which role');
+  ['tokenadmin', 'readonly'].forEach(function (r) {
+    var b = el('button', 'pvw-seg-b');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.dataset.role = r;
+    var bi = el('span', 'pvw-seg-i');
+    bi.innerHTML = iconMarkup(RBAC_ROLE[r][2], 14);
+    b.appendChild(bi);
+    b.appendChild(el('span', '', RBAC_ROLE[r][0]));
+    b.onclick = function () { if (PVW && PVW.role !== r) pvwLoad(r); };
+    seg.appendChild(b);
+  });
+  head.appendChild(seg);
+  var pill = el('span', 'pvw-pill');
+  var pd = el('span', 'pvw-pill-dot');
+  pill.appendChild(pd);
+  pill.appendChild(el('span', '', 'Practice copy · nothing is saved'));
+  head.appendChild(pill);
+  var draft = el('span', 'pvw-draft');
+  draft.appendChild(el('span', '', 'with the switches not saved yet'));
+  draft.hidden = true;
+  head.appendChild(draft);
+  var tools = el('div', 'pvw-tools');
+  var again = iconButton('refresh', 'Start again');
+  again.classList.add('pvw-again');
+  again.setAttribute('aria-label', 'Start again - the made-up firm as it was');
+  again.onclick = function () {
+    if (!PVW || !PVW.pv) return;
+    busy(again, true);
+    api('preview', {action: 'again', pv: PVW.pv}).then(function () {
+      busy(again, false);
+      pvwLoad(PVW.role);
+    }).catch(function (e) { busy(again, false); oops(e); });
+  };
+  tools.appendChild(again);
+  var x = el('button', 'pvw-x');
+  x.type = 'button';
+  x.setAttribute('aria-label', 'Close');
+  x.innerHTML = iconMarkup('close', 18);
+  x.onclick = pvwClose;
+  tools.appendChild(x);
+  head.appendChild(tools);
+  box.appendChild(head);
+  var stage = el('div', 'pvw-stage');
+  var wait = el('div', 'pvw-wait');
+  wait.appendChild(el('span', 'pvw-spin'));
+  wait.appendChild(el('span', '', 'Starting the practice copy…'));
+  stage.appendChild(wait);
+  box.appendChild(stage);
+  var foot = el('footer', 'pvw-f');
+  var fi = el('span', 'pvw-f-i');
+  fi.innerHTML = iconMarkup('info', 14);
+  foot.appendChild(fi);
+  foot.appendChild(el('span', '', 'A made-up firm in a copy of its own: what is done in it stays there. Mail, the directory and the server itself are not part of it.'));
+  box.appendChild(foot);
+  back.appendChild(box);
+  back.addEventListener('mousedown', function (e) { if (e.target === back) pvwClose(); });
+  document.body.appendChild(back);
+  document.documentElement.classList.add('pvw-on');
+  PVW = {back: back, stage: stage, wait: wait, sub: sub, ic: ic, seg: seg, draft: draft, frame: null,
+         pv: '', role: role, gen: 0, from: from || null};
+  document.addEventListener('keydown', pvwKey, true);
+  requestAnimationFrame(function () { back.classList.add('in'); });
+  pvwLoad(role);
+  x.focus();
+}
+function pvwLoad(role) {
+  if (!PVW) return;
+  var gen = ++PVW.gen;
+  PVW.role = role;
+  PVW.pv = '';
+  PVW.ic.innerHTML = iconMarkup(RBAC_ROLE[role][2], 18);
+  PVW.ic.className = 'pvw-ic ' + RBAC_ROLE[role][3];
+  Array.prototype.forEach.call(PVW.seg.children, function (b) {
+    var on = b.dataset.role === role;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  var w = RBAC.want && RBAC.d ? RBAC.want[role] : null;
+  var saved = RBAC.d ? RBAC.d.roles[role] : null;
+  PVW.draft.hidden = !(w && saved && (JSON.stringify(w) !== JSON.stringify(saved) ||
+    (role === 'tokenadmin' && JSON.stringify(RBAC.d.scope.tokenadmin || []) !== JSON.stringify(RBAC.scope || []))));
+  if (PVW.frame) { PVW.frame.remove(); PVW.frame = null; }
+  PVW.wait.hidden = false;
+  clear(PVW.sub);
+  api('preview', {action: 'open', role: role, may: w || {}, scope: role === 'tokenadmin' ? (RBAC.scope || []) : []}).then(function (r) {
+    if (!PVW || PVW.gen !== gen) return;
+    PVW.pv = r.pv;
+    PVW.sub.appendChild(el('span', '', 'Signed in as'));
+    PVW.sub.appendChild(noI18n(el('b', 'mono', ' ' + r.account)));
+    PVW.sub.appendChild(el('span', '', ' · ' + RBAC_ROLE[role][0]));
+    var f = document.createElement('iframe');
+    f.className = 'pvw-frame';
+    f.title = 'The pages as this role sees them';
+    f.setAttribute('sandbox', 'allow-scripts');
+    f.setAttribute('referrerpolicy', 'no-referrer');
+    f.onload = function () { if (PVW && PVW.gen === gen) PVW.wait.hidden = true; };
+    f.src = '/admin/?preview=' + encodeURIComponent(r.pv) + '&lang=' + encodeURIComponent(document.documentElement.lang || 'en');
+    PVW.frame = f;
+    PVW.stage.appendChild(f);
+  }).catch(function (e) {
+    if (!PVW || PVW.gen !== gen) return;
+    PVW.wait.hidden = true;
+    oops(e);
+  });
+}
+/* A question of the window's pages: only from that frame, only as a look or a change of the copy. */
+function pvwMessage(e) {
+  if (!PVW || !PVW.frame || e.source !== PVW.frame.contentWindow || !PVW.pv) return;
+  var m = e.data;
+  if (!m || typeof m !== 'object' || m.otpPv !== 'ask' || typeof m.what !== 'string') return;
+  var id = m.id, src = e.source, gen = PVW.gen;
+  var post = m.body !== null && m.body !== undefined;
+  var ask = {action: post ? 'post' : 'get', pv: PVW.pv, what: m.what.slice(0, 4000)};
+  if (post) ask.body = m.body;
+  api('preview', ask).then(function (r) {
+    if (!PVW || PVW.gen !== gen) return;
+    var a = r.answer || {};
+    src.postMessage({otpPv: 'answer', id: id, code: a.code, body: a.body}, '*');
+  }).catch(function (err) {
+    if (!PVW || PVW.gen !== gen) return;
+    src.postMessage({otpPv: 'answer', id: id, error: String(err && err.message || err)}, '*');
+  });
+}
+window.addEventListener('message', pvwMessage);
+function pvwKey(e) {
+  if (e.key === 'Escape' && PVW && !document.querySelector('.modal:not([hidden])')) { e.preventDefault(); pvwClose(); }
+}
+function pvwClose() {
+  if (!PVW) return;
+  var p = PVW;
+  PVW = null;
+  document.removeEventListener('keydown', pvwKey, true);
+  document.documentElement.classList.remove('pvw-on');
+  p.back.classList.remove('in');
+  setTimeout(function () { p.back.remove(); }, 180);
+  if (p.from && p.from.focus) p.from.focus();
 }
 
 function rbacDone(r) {

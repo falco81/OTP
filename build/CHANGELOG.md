@@ -4,6 +4,18 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.353 — 7 December 2026
+
+**Added (roles)**: Settings → Roles → **Open as this role** - the real administration pages, clicked through as an account of the role sees them, in a window over the page. A practice copy with a made-up firm: nothing done in it reaches the server.
+
+### Added
+- **Open as this role** (Settings → Roles, on the card *As they will see the pages*; a full administrator's): a window over nearly the whole page with the real pages in it - every tab, list, token and button as an account of the role gets them, with the switches as they are on the pane, saved or not. In its header the role to look as (Token administrators / Read only), *Practice copy · nothing is saved*, a mark when the switches are not saved yet, **Start again** and Close (also Esc).
+- **The practice copy**: a process of its own, started by the daemon when a window first asks, with a database of its own in a temporary folder filled with a made-up firm (corp.example: 28 tokens in every state, four RADIUS clients, a month of sign-ins, events, enrolment). The routes themselves answer there as the role's account (helpdesk.demo, auditor.demo) - what a switch takes away is refused or emptied exactly as it would be. What is done there stays there: a token switched off, let try again, its note changed, taken away is done in the copy; anything that would leave it - mail, the directory, the server's own settings, system, network and certificates - is answered *Not done in the practice copy - nothing was changed.* The copy ends itself after 15 min with nothing asked; *Start again* starts it afresh.
+- Each node of a cluster runs its own copy; the window works on either node and while the nodes are apart.
+
+### Security
+- The window's page is sandboxed (`sandbox="allow-scripts"`, an origin of none: no cookie, no storage of the real pages) and its own policy lets nothing out (`connect-src 'none'`, `form-action 'none'`, `frame-ancestors 'self'`): each of its questions goes as a message to the page around it, which accepts them only from that frame and passes them only to `/api/preview` - to the copy, never to a route of the real pages. Downloads, uploads and links out are not followed in it.
+- A window is signed (HMAC under the key of the secrets) with its role, switches and domains, for three hours; only a full administrator opens one, and the copy's process refuses to run on anything but a temporary folder otp made.
 ## 1.0.352 — 7 December 2026
 
 **Added (alerts and reports)**: a directory report - the token owners' accounts in Active Directory or LDAP that are not as they should be, by mail on its own schedule, to its own addresses, with its contents chosen. Look now on the Tokens page turns while the accounts are looked at, and the look by itself can be switched off.
