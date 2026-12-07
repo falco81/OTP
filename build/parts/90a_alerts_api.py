@@ -54,6 +54,16 @@ def _alerts_do(h):
                 raise ValueError('it did not go: %s' % entry.get('said'))
             return dict(alerts_view(h.store), message='the report went to %s' % ', '.join(entry['to'])
                         if entry['ok'] else 'it waits in the outgoing mail: %s' % entry.get('said'))
+        if act == 'dir_preview':                        # the directory report (1.0.352)
+            subject, page, _t, _n = dirrep_build(h.reader, report_lang())
+            return {'subject': subject, 'html': page}
+        if act == 'dir_report':
+            entry = dirrep_send(h.store, by=s['name'], reader=h.reader)
+            if not entry['ok'] and entry.get('queued') != 'waiting':
+                raise ValueError('it did not go: %s' % entry.get('said'))
+            return dict(alerts_view(h.store), message='the directory report went to %s'
+                        % ', '.join(entry['to']) if entry['ok']
+                        else 'it waits in the outgoing mail: %s' % entry.get('said'))
         if act == 'forget':
             # On the node that sends only (1.0.234): written from another node's older copy, the
             # whole row took back what the sending node had said - the same alerts again.

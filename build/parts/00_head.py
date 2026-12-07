@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.351'
+__version__ = '1.0.352'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -179,6 +179,8 @@ DEFAULTS = {
     # How often each token owner's account is looked at in the directory (1.0.344), in hours:
     # in the background, at most 10 a second, a directory not answering left be. 0: never.
     'dir_check_hours': 4,
+    # Looked at by itself at all (1.0.352): off, only Look now on the Tokens page looks.
+    'dir_check': 1,
     'high_security': 0,
     # Root's actions only from rows of the database otp signed (1.0.231): a setting of this
     # node's config.json, never of the database. 0 - as until now.
@@ -395,6 +397,22 @@ DEFAULTS = {
     'report_every': 'weekly',
     'report_day': '1',
     'report_at': '07:30',
+    # --- the directory report (1.0.352): the token owners' accounts ----------
+    'dirrep': 0,
+    'dirrep_to': '',
+    'dirrep_every': 'weekly',
+    'dirrep_day': '1',
+    'dirrep_at': '07:45',
+    'dirrep_missing': 1,
+    'dirrep_disabled': 1,
+    'dirrep_locked': 1,
+    'dirrep_pw_expired': 1,
+    'dirrep_expired': 1,
+    'dirrep_pw_soon': 14,
+    'dirrep_acct_soon': 14,
+    'dirrep_idle': 90,
+    'dirrep_unchecked': 1,
+    'dirrep_quiet': 0,
     # --- updates and restarts on a schedule (1.0.164) ----------------------
     'osup_check': 0,
     'osup_check_at': '06:15',
@@ -568,7 +586,7 @@ TUNABLE = {
     'radius_unknown_log': (0, 1), 'radius_reject_delay_ms': (0, 10000),
     'totp_digits': (6, 8), 'totp_period': (15, 120),
     'totp_algorithm': ('SHA1', 'SHA256', 'SHA512'),
-    'totp_window': (0, 10), 'admin_show_key': (0, 1), 'token_trash_days': (0, 3650), 'dir_check_hours': (0, 168), 'high_security': (0, 1), 'db_guard': (0, 1), 'totp_disallow_reuse': (0, 1),
+    'totp_window': (0, 10), 'admin_show_key': (0, 1), 'token_trash_days': (0, 3650), 'dir_check_hours': (0, 168), 'dir_check': (0, 1), 'high_security': (0, 1), 'db_guard': (0, 1), 'totp_disallow_reuse': (0, 1),
     'upgrade_check': (0, 1), 'upgrade_downgrade': (0, 1),
     'rate_limit_tries': (0, 100), 'rate_limit_s': (1, 86400),
     'lockout_after': (0, 1000), 'lockout_min': (1, 10080),
@@ -616,6 +634,12 @@ TUNABLE = {
     'alerts_shipping': (0, 1), 'alerts_snmp': (0, 1), 'alerts_acme': (0, 1), 'alerts_upgrade': (0, 1), 'alerts_trial': (0, 1), 'alerts_dbguard': (0, 1), 'alerts_mailq': (0, 1), 'alerts_split': (0, 1), 'alerts_clock': (0, 1), 'alerts_repl_behind_mb': (0, 100000), 'alerts_selinux': (0, 1), 'alerts_hisec': (0, 1), 'alerts_sso': (0, 1),
     'report': (0, 1), 'report_every': ('daily', 'weekly', 'monthly'),
     'report_day': ('1', '2', '3', '4', '5', '6', '7'),
+    'dirrep': (0, 1), 'dirrep_every': ('daily', 'weekly', 'monthly'),
+    'dirrep_day': ('1', '2', '3', '4', '5', '6', '7'),
+    'dirrep_missing': (0, 1), 'dirrep_disabled': (0, 1), 'dirrep_locked': (0, 1),
+    'dirrep_pw_expired': (0, 1), 'dirrep_expired': (0, 1), 'dirrep_pw_soon': (0, 90),
+    'dirrep_acct_soon': (0, 90), 'dirrep_idle': (0, 3650), 'dirrep_unchecked': (0, 1),
+    'dirrep_quiet': (0, 1),
     'alerts_lang': ('', 'cs', 'en'), 'report_lang': ('', 'cs', 'en'),
     'osup_check': (0, 1), 'osup_auto': (0, 1), 'osup_auto_what': ('security', 'all'),
     'osup_auto_every': ('daily', 'weekly', 'monthly'),
@@ -745,6 +769,10 @@ CHOICE_WORDS = {
                     'rfc5424': 'RFC 5424 with structured data, key="value"'},
     'report_day': {'1': 'Monday', '2': 'Tuesday', '3': 'Wednesday', '4': 'Thursday',
                    '5': 'Friday', '6': 'Saturday', '7': 'Sunday'},
+    'dirrep_every': {'daily': 'every day', 'weekly': 'every week, on the day below',
+                     'monthly': 'on the first of every month'},
+    'dirrep_day': {'1': 'Monday', '2': 'Tuesday', '3': 'Wednesday', '4': 'Thursday',
+                   '5': 'Friday', '6': 'Saturday', '7': 'Sunday'},
 }
 
 NAMES = {
@@ -811,6 +839,7 @@ NAMES = {
     'totp_window': 'Steps of clock drift allowed',
     'admin_show_key': 'Administrators may show a token\'s QR code and key',
     'token_trash_days': 'Days a token taken away stays in the trash',
+    'dir_check': 'Look at the owners\' accounts in the directory by itself',
     'dir_check_hours': 'Look at the owners\' accounts in the directory every (hours)',
     'high_security': 'High security',
     'db_guard': 'Guard against writes to the database',
@@ -1051,6 +1080,21 @@ NAMES = {
     'report_every': 'How often',
     'report_day': 'On the day',
     'report_at': 'At',
+    'dirrep': 'A directory report by mail',
+    'dirrep_to': 'Send it to',
+    'dirrep_every': 'How often',
+    'dirrep_day': 'On the day',
+    'dirrep_at': 'At',
+    'dirrep_missing': 'Gone from the directory',
+    'dirrep_disabled': 'Account switched off',
+    'dirrep_locked': 'Locked out',
+    'dirrep_pw_expired': 'Password expired',
+    'dirrep_expired': 'Account expired',
+    'dirrep_pw_soon': 'Password expiring within (days)',
+    'dirrep_acct_soon': 'Account expiring within (days)',
+    'dirrep_idle': 'Tokens not used for (days)',
+    'dirrep_unchecked': 'Accounts not looked at',
+    'dirrep_quiet': 'Not sent when all is well',
     'backup_at': 'At',
     'db_engine': 'The database',
     'db_host': 'Server',
@@ -1223,6 +1267,10 @@ SAYS = {
                        'those not looked at within these hours, a directory that does not answer '
                        'left be until the next hour (what was known stays). Signing in never '
                        'waits for it. 0: never looked at.',
+    'dir_check': 'On: each token\'s owner is looked up in the directory of their realm in the '
+                 'background, every so many hours as set below. Off: only when Look now is pressed '
+                 'on the Tokens page - the flags, the filters and the directory report then say '
+                 'what that last look found.',
     'admin_show_key': 'A full administrator may open a token and show its QR code and key - '
                       'for somebody whose phone cannot scan the page, or to set the same '
                       'token up again. Whoever has the key can make the codes, so every look '
@@ -1707,6 +1755,35 @@ SAYS = {
     'report_to': 'Addresses, separated by commas. Empty: the ones the alerts go to.',
     'alerts_lang': 'Czech or English, for the alerts and the test. Empty: the language of the mails.',
     'report_lang': 'Czech or English, for the report. Empty: the language of the alerts.',
+    'dirrep': 'A report by mail of the accounts in the directory (Active Directory, LDAP) that own a '
+              'token and are not as they should be: gone from the directory while the token is '
+              'still here, switched off, locked out, the password or the account expired or about '
+              'to, the tokens not used for long, the accounts that could not be looked at. As '
+              'they are at the time it is made - from what the background look at the accounts '
+              'found (Tokens, every few hours as set there). Its own addresses, schedule and '
+              'contents below. One node of a cluster sends it.',
+    'dirrep_to': 'Addresses, separated by commas - the people who look after the accounts. Empty: '
+                 'the ones the report goes to, else the alerts\u2019.',
+    'dirrep_every': 'A day, a week or a month - each one says how the accounts are then, and marks '
+                    'what is new since the one before.',
+    'dirrep_day': 'The day a weekly directory report goes.',
+    'dirrep_at': 'When, as <code>HH:MM</code> on this machine\u2019s clock.',
+    'dirrep_missing': 'The account is no longer in the directory - deleted or renamed - but its '
+                      'token is still here.',
+    'dirrep_disabled': 'The account is switched off in the directory.',
+    'dirrep_locked': 'The directory has locked the account out (too many wrong passwords).',
+    'dirrep_pw_expired': 'The account\u2019s password has expired - a sign-in with it fails until '
+                         'it is changed.',
+    'dirrep_expired': 'The account itself has expired (accountExpires).',
+    'dirrep_pw_soon': 'The password expires within so many days (Active Directory\u2019s '
+                      'msDS-UserPasswordExpiryTimeComputed). 0: not in the report.',
+    'dirrep_acct_soon': 'The account expires within so many days. 0: not in the report.',
+    'dirrep_idle': 'Tokens not used to sign in for so many days, or never since they were made - '
+                   'whether or not their realm has a directory. 0: not in the report.',
+    'dirrep_unchecked': 'Tokens of a realm with a directory whose owner could not be looked at, or '
+                        'not lately - a directory that did not answer, or the look switched off.',
+    'dirrep_quiet': 'On: when none of the above holds an account, the report is not sent. Off: it '
+                    'goes all the same and says all is well.',
     'osup_check': 'Each node looks what dnf (or apt) has waiting, every day at the time below - '
                   'for the cards here, the alerts and the report. Nothing is put in.',
     'osup_check_at': 'When, as <code>HH:MM</code> on this machine’s clock.',
@@ -1893,7 +1970,7 @@ PANES = {
                'radius_ma_sticky'],
     'tokens': ['totp_issuer', 'totp_label', 'totp_digits', 'totp_period', 'totp_algorithm',
                'totp_window', 'totp_disallow_reuse', 'rate_limit_tries', 'rate_limit_s',
-               'lockout_after', 'lockout_min', 'admin_show_key', 'token_trash_days', 'dir_check_hours',
+               'lockout_after', 'lockout_min', 'admin_show_key', 'token_trash_days', 'dir_check', 'dir_check_hours',
                'scratch_count', 'scratch_digits', 'token_names_case', 'names_czsk_letters',
                'names_any_letters'],
     'portal': ['portal', 'portal_title', 'portal_realm', 'portal_hint', 'portal_who',
@@ -1950,7 +2027,11 @@ PANES = {
                'alerts_nodes', 'alerts_db', 'alerts_vrrp', 'alerts_backup', 'alerts_cert_days', 'alerts_disk_pct',
                'alerts_time', 'alerts_updates', 'alerts_dir', 'alerts_sms', 'alerts_guard',
                'alerts_shipping', 'alerts_snmp', 'alerts_acme', 'alerts_upgrade', 'alerts_trial', 'alerts_dbguard', 'alerts_mailq', 'alerts_split', 'alerts_clock', 'alerts_repl_behind_mb', 'alerts_selinux', 'alerts_hisec', 'alerts_sso',
-               'alerts_lang', 'alerts_url', 'report', 'report_to', 'report_lang', 'report_every', 'report_day', 'report_at'],
+               'alerts_lang', 'alerts_url', 'report', 'report_to', 'report_lang', 'report_every', 'report_day', 'report_at',
+               'dirrep', 'dirrep_to', 'dirrep_every', 'dirrep_day', 'dirrep_at', 'dirrep_missing',
+               'dirrep_disabled', 'dirrep_locked', 'dirrep_pw_expired', 'dirrep_expired',
+               'dirrep_pw_soon', 'dirrep_acct_soon', 'dirrep_idle', 'dirrep_unchecked',
+               'dirrep_quiet'],
     'codes': ['code_digits', 'code_ttl_s', 'code_tries', 'code_send_max',
               'code_send_window_min', 'code_lang', 'code_mail_fmt', 'sms_mode', 'sms_url', 'sms_method',
               'sms_body', 'sms_headers', 'sms_token', 'sms_spool_dir', 'sms_prefix',
@@ -2028,6 +2109,14 @@ ONLY_WHEN = {
     'alerts_shipping': ['alerts', '1'], 'alerts_snmp': ['alerts', '1'], 'alerts_acme': ['alerts', '1'], 'alerts_upgrade': ['alerts', '1'], 'alerts_trial': ['alerts', '1'], 'alerts_dbguard': ['alerts', '1'], 'alerts_mailq': ['alerts', '1'], 'alerts_split': ['alerts', '1'], 'alerts_clock': ['alerts', '1'], 'alerts_repl_behind_mb': ['alerts', '1'], 'alerts_selinux': ['alerts', '1'], 'alerts_hisec': ['alerts', '1'], 'alerts_sso': ['alerts', '1'],
     'report_to': ['report', '1'], 'report_every': ['report', '1'],
     'alerts_lang': ['alerts', '1'], 'report_lang': ['report', '1'],
+    'dirrep_to': ['dirrep', '1'], 'dirrep_every': ['dirrep', '1'], 'dirrep_at': ['dirrep', '1'],
+    'dirrep_day': ['dirrep_every', 'weekly'], 'dirrep_missing': ['dirrep', '1'],
+    'dirrep_disabled': ['dirrep', '1'], 'dirrep_locked': ['dirrep', '1'],
+    'dirrep_pw_expired': ['dirrep', '1'], 'dirrep_expired': ['dirrep', '1'],
+    'dirrep_pw_soon': ['dirrep', '1'], 'dirrep_acct_soon': ['dirrep', '1'],
+    'dirrep_idle': ['dirrep', '1'], 'dirrep_unchecked': ['dirrep', '1'],
+    'dirrep_quiet': ['dirrep', '1'],
+    'dir_check_hours': ['dir_check', '1'],
     'osup_check_at': ['osup_check', '1'], 'osup_auto_what': ['osup_auto', '1'],
     'osup_auto_every': ['osup_auto', '1'], 'osup_auto_day': ['osup_auto_every', 'weekly'],
     'osup_auto_at': ['osup_auto', '1'], 'osup_auto_reboot': ['osup_auto', '1'],
@@ -2362,7 +2451,7 @@ def check_setting(key, value):
             raise BadSetting('%s: %d characters at most' % (key, most))
         if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]' if tall else r'[\x00-\x1f\x7f]', got):
             raise BadSetting('%s: no line breaks or other control characters' % key)
-    if key in ('alerts_to', 'report_to'):
+    if key in ('alerts_to', 'report_to', 'dirrep_to'):
         for one in [w for w in re.split(r'[\s,;]+', str(got)) if w]:
             if not re.match(r'^[^@\s<>"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\Z', one):
                 raise BadSetting('%s: %r is not a mail address' % (key, one))
@@ -2372,7 +2461,7 @@ def check_setting(key, value):
             not re.match(r'^https?://[^\s"<>]+\Z', str(got).strip()):
         raise BadSetting('alerts_url: an address starting https://')
     if key in ('backup_at', 'rbackup_at', 'report_at', 'osup_check_at', 'osup_auto_at',
-               'power_auto_at') and \
+               'power_auto_at', 'dirrep_at') and \
             not re.match(r'^([01]?\d|2[0-3]):[0-5]\d\Z', str(got).strip()):
         raise BadSetting('%s is a time of day, written HH:MM' % key)
     # What reaches a command line, an option file or pg_hba.conf (1.0.33):
@@ -2620,6 +2709,7 @@ def check_setting(key, value):
 SETTING_STRIPPED = frozenset((
     'radius_bind', 'snmp_bind', 'snmp_user', 'snmp_trap_to', 'node_name', 'db_host', 'db_name',
     'db_user', 'ha_address', 'ha_peer', 'alerts_url', 'backup_at', 'rbackup_at', 'report_at',
+    'dirrep_at', 'dirrep_to',
     'osup_check_at', 'osup_auto_at', 'power_auto_at', 'acme_email', 'acme_url', 'acme_dns_url',
     'acme_dns_server', 'acme_desec_domain', 'acme_dns_alias', 'acme_dns_zone',
     'acme_dns_tsig_name', 'acme_dns_user', 'acme_dns_subdomain', 'acme_node_name',

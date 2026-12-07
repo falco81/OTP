@@ -4589,3 +4589,12 @@ table tbody tr.tk-on td:first-child{box-shadow:inset 3px 0 0 var(--info)}
   /* The foot kept to one short row: it stays on the screen over the switches. */
   .rbac-foot{gap:8px}
 }
+
+/* 1.0.352: Look now turning while the owners' accounts are looked at; how often, a link to it;
+   the directory report's part of the card of the report. */
+.tk-pg-btn.spin svg{animation:turn 1s linear infinite}
+.tk-pg-btn.spin:disabled{opacity:.85}
+@media (prefers-reduced-motion: reduce){.tk-pg-btn.spin svg{animation:none}}
+.tk-pg-often{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}
+.tk-pg-often:hover{color:var(--info)}
+.al-sub{margin:20px 0 6px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;font-weight:700}

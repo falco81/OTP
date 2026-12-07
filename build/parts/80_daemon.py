@@ -1407,10 +1407,7 @@ class Daemon(object):
 
     def _dir_states(self, by, quiet, force):
         got = {'checked': 0, 'problems': 0, 'no_directory': 0, 'trouble': 0, 'fresh': 0}
-        try:
-            every = max(0, min(168, int(CONFIG.get('dir_check_hours', 4)))) * 3600
-        except (TypeError, ValueError):
-            every = 4 * 3600
+        every = dir_check_every()
         if not every and not force:
             return got
         dead = set()
@@ -1453,10 +1450,15 @@ class Daemon(object):
             got['checked'] += 1
             got['problems'] += bool(flags)
             try:
-                self.store.set_meta(DIR_STATE + name, json.dumps(
-                    {'f': ' '.join(flags), 'at': int(now),
-                     'since': int(was['since']) if was and was['f'] == flags and was.get('since')
-                     else int(now)}))
+                row = {'f': ' '.join(flags), 'at': int(now),
+                       'since': int(was['since']) if was and was['f'] == flags and was.get('since')
+                       else int(now)}
+                # When the password and the account expire (1.0.352): for the directory report.
+                for k, v in (('pwx', (entry or {}).get('pw_expires')),
+                             ('ax', (entry or {}).get('expires'))):
+                    if v:
+                        row[k] = int(v)
+                self.store.set_meta(DIR_STATE + name, json.dumps(row))
             except Exception:                           # noqa: BLE001
                 pass
         have = set(names)

@@ -28,7 +28,10 @@ AD_NEVER = (0, 0x7FFFFFFFFFFFFFFF)
 USER_ATTRS = ('distinguishedName', 'sAMAccountName', 'userPrincipalName', 'displayName',
               'mail', 'userAccountControl', 'accountExpires', 'memberOf', 'lockoutTime',
               'pwdLastSet', 'department', 'title', 'mobile', 'telephoneNumber',
-              'objectClass', 'msDS-User-Account-Control-Computed', 'objectSid', 'primaryGroupID')
+              'objectClass', 'msDS-User-Account-Control-Computed', 'objectSid', 'primaryGroupID',
+              # When the password expires (1.0.352), as AD works it out from the domain's or the
+              # account's policy: for the directory report. Other directories leave it out.
+              'msDS-UserPasswordExpiryTimeComputed')
 # msDS-User-Account-Control-Computed (1.0.101): what AD works out now -
 # locked out (0x10) and the password expired (0x800000). lockoutTime alone
 # stays set after the lockout is over.
@@ -51,12 +54,24 @@ def dir_state_flags(entry, now=None):
         out.append('disabled')
     if entry.get('locked'):
         out.append('locked')
-    if entry.get('pw_expired'):
+    # Or by when it expires (1.0.352): the computed bit is not set by every directory or proxy.
+    if entry.get('pw_expired') or (entry.get('pw_expires') and entry['pw_expires'] < now):
         out.append('pw_expired')
     exp = entry.get('expires')
     if exp and exp < now:
         out.append('expired')
     return out
+
+
+def dir_check_every():
+    """Seconds between two looks at the owners' accounts by itself (1.0.344); 0 when switched off
+    (dir_check, 1.0.352) or every 0 hours."""
+    if not CONFIG.get('dir_check', 1):
+        return 0
+    try:
+        return max(0, min(168, int(CONFIG.get('dir_check_hours', 4)))) * 3600
+    except (TypeError, ValueError):
+        return 4 * 3600
 
 
 def dir_state_read(v):
@@ -67,7 +82,9 @@ def dir_state_read(v):
     if not isinstance(e, dict):
         return None
     return {'f': [f for f in str(e.get('f') or '').split() if f in DIR_FLAGS],
-            'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0)}
+            'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0),
+            # When the password and the account expire (1.0.352): 0 never, or not known.
+            'pwx': fnum(e.get('pwx')), 'ax': fnum(e.get('ax'))}
 
 
 DIR_COUNTS = {'at': 0.0, 'db': None, 'got': None}
@@ -660,6 +677,7 @@ class Directory(object):
                      'mobile': entry_first(a, self.mobile_attrs),
                      'phone': first('telephoneNumber'),
                      'pw_set': ad_time(first('pwdLastSet')),
+                     'pw_expires': ad_time(first('msDS-UserPasswordExpiryTimeComputed')),
                      # The account's SID (1.0.275): what a certificate of AD CS names since KB5014754.
                      'sid': sid_text(bytes.fromhex(first('objectSid'))) if re.match(
                          r'^[0-9a-f]{16,136}\Z', first('objectSid') or '') else '',

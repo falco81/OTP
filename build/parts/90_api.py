@@ -2287,10 +2287,7 @@ def _tokens_picks(h):
                                      (TOKEN_TRASH + '%',), 0) or 0)
     except Exception:                                   # noqa: BLE001
         trash = 0
-    try:
-        every = int(CONFIG.get('dir_check_hours', 4))
-    except (TypeError, ValueError):
-        every = 4
+    every = dir_check_every() // 3600                   # 0: switched off (1.0.352)
     return {'counts': token_pick_counts(h.store), 'all': h.store.token_counts(),
             'trash': trash, 'trash_days': token_trash_days(), 'dir_every': every,
             'dir_busy': h.d.DIR_STATE_LOCK.locked() if hasattr(h.d, 'DIR_STATE_LOCK') else False}
