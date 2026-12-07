@@ -220,6 +220,7 @@ function apiLatest(key, what, body) {
 function apiLatestOut(key) { return !!LATEST_OUT[key]; }
 function oops(e) {
   if (e && e.stopped) return;           /* somebody stopped it: not a fault */
+  if (e && e.practice === true) { pvSaid(e.message); return; }      /* the practice copy (1.0.353) */
   /* An upgrade restarting what answers these pages (1.0.299): the band says so, once. */
   if (e && (e.upgrading || (e.unreachable && typeof upgradeExpected === 'function' && upgradeExpected()))) {
     if (!e.post) return;
@@ -1193,7 +1194,84 @@ function signedOutNow() {
    A daemon too busy for one more page says so (503, busy: 1.0.265): a GET is asked once more a
    moment later, then the error has .busy (and .unreachable - whatever asks every few seconds asks
    again, nothing broke). */
+/* ---- the practice copy's window (1.0.353) -------------------------------------------------------
+   These pages inside the window of Settings - Roles: nothing of theirs goes over the network (their
+   policy lets nothing out); each question goes to the page around them, which hands it to the
+   practice copy and its answer back. What would change anything outside the copy is answered "not
+   done", and said so here. */
+var PV_SEQ = 0, PV_WAIT = {};
+var PV_NOT_DONE = 'Not done in the practice copy - nothing was changed.';
+function pvSaid(words) { toast(words || PV_NOT_DONE, 'practice'); }
+function pvGo(url) {
+  if (window.OTP_PREVIEW) { pvSaid(); return; }
+  window.location.href = url;
+}
+if (window.OTP_PREVIEW) {
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) return;
+    var m = e.data;
+    if (!m || typeof m !== 'object' || m.otpPv !== 'answer' || !PV_WAIT[m.id]) return;
+    var w = PV_WAIT[m.id];
+    delete PV_WAIT[m.id];
+    w(m);
+  });
+  /* A link out of the copy is not followed - the copy's own places (#...) are. */
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var h = a.getAttribute('href') || '';
+    if (h.charAt(0) === '#' || /^(blob|data):/i.test(h)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pvSaid('Links out of the practice copy are not followed.');
+  }, true);
+}
+function pvApi(what, body, ctl) {
+  var post = body !== undefined && body !== null;
+  var stoppedErr = function () { var e = new Error('superseded'); e.stopped = true; return e; };
+  if (ctl && ctl.stopped) return Promise.reject(stoppedErr());
+  return new Promise(function (ok, bad) {
+    var id = ++PV_SEQ;
+    var timer = setTimeout(function () {
+      delete PV_WAIT[id];
+      var e = new Error('the practice copy did not answer - close the window and open it again');
+      e.unreachable = true;
+      e.post = post;
+      bad(e);
+    }, 45000);
+    if (ctl) ctl.stop = function () { ctl.stopped = true; clearTimeout(timer); delete PV_WAIT[id]; bad(stoppedErr()); };
+    PV_WAIT[id] = function (m) {
+      clearTimeout(timer);
+      if (ctl && ctl.stopped) { bad(stoppedErr()); return; }
+      var data = (m.body && typeof m.body === 'object') ? m.body : {};
+      var err = null;
+      if (m.error) {
+        err = new Error(m.error);
+      } else if (data.practice === 'not_done') {
+        err = new Error(data.error || PV_NOT_DONE);
+        err.practice = true;
+      } else if (m.code !== 200 || data.ok === false) {
+        err = new Error(data.error || ('HTTP ' + m.code));
+        err.status = m.code;
+        err.detail = data.detail || '';
+        err.data = data;
+      }
+      if (err) { err.post = post; bad(err); return; }
+      ok(data);
+    };
+    try {
+      window.parent.postMessage({otpPv: 'ask', id: id, what: String(what),
+                                 body: post ? JSON.parse(JSON.stringify(body)) : null}, '*');
+    } catch (e) {
+      clearTimeout(timer);
+      delete PV_WAIT[id];
+      bad(e);
+    }
+  });
+}
+
 function api(what, body, wait, ctl) {
+  if (window.OTP_PREVIEW) return pvApi(what, body, ctl);
   var opts = {credentials: 'same-origin'};
   var stoppedErr = function () { var e = new Error('superseded'); e.stopped = true; return e; };
   if (ctl && ctl.stopped) return Promise.reject(stoppedErr());

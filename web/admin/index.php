@@ -608,6 +608,7 @@ if (isset($_GET['api'])) {
         'certlogin' => '/api/certlogin',
         'card-gone' => '/api/auth/cardgone',
         'db-agent' => '/api/db-agent',
+        'preview' => '/api/preview',
     ];
     if ($post) {
         if (!isset($writes[$what])) {
@@ -642,7 +643,33 @@ if (isset($_GET['api'])) {
 }
 
 /* ---- the page ------------------------------------------------------------ */
-$me      = otp_whoami();
+/* A window of the practice copy (1.0.353, Settings - Roles - Open as this role): the same pages, made
+   for an account of the role in a made-up firm. Who it is and the first status come from the copy, for
+   a window otp opened (signed, three hours) - never from this sign-in. The window's page reaches
+   nothing over the network (connect-src 'none'); what it asks goes through the page around it. */
+$pv_boot = null;
+$pv_ask  = (isset($_GET['preview']) && is_string($_GET['preview'])) ? substr($_GET['preview'], 0, 6000) : '';
+if ($pv_ask !== '') {
+    $pv_boot = otp_get('/api/preview/boot?' . http_build_query(['pv' => $pv_ask]), 75.0);
+    header("Content-Security-Policy: default-src 'self'; "
+         . "script-src 'self' 'nonce-$nonce'; "
+         . "style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'nonce-$nonce'; "
+         . "img-src 'self' data: blob:; connect-src 'none'; font-src 'self'; object-src 'none'; "
+         . "base-uri 'none'; form-action 'none'; frame-ancestors 'self'", true);
+    header('Cache-Control: no-store');
+    if (!is_array($pv_boot) || !is_array($pv_boot['me'] ?? null)) {
+        http_response_code(403);
+        echo '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0d1117;color:#e6e9ef;'
+           . 'font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;'
+           . 'justify-content:center;height:100vh"><p>The practice window has run out - close it and open it again.</p>';
+        exit;
+    }
+    $pv_boot['me']['prefs'] = (is_array($pv_boot['me']['prefs'] ?? null) && $pv_boot['me']['prefs'])
+        ? $pv_boot['me']['prefs'] : new stdClass();
+    $pv_boot['me']['cols'] = (is_array($pv_boot['me']['cols'] ?? null) && $pv_boot['me']['cols'])
+        ? $pv_boot['me']['cols'] : new stdClass();
+}
+$me      = $pv_boot ? $pv_boot['me'] : otp_whoami();
 /* Signed in with the password, the second step still to give (1.0.125): the
    sign-in page, asking for it - nothing of the pages yet. */
 $mfa     = (is_array($me) && !empty($me['mfa'])) ? (string) $me['mfa'] : '';
@@ -702,17 +729,19 @@ if (isset($_GET['certsaid']) && isset($_COOKIE['otp_certsaid'])) {
     setcookie('otp_certsaid', '', ['expires' => time() - 3600, 'path' => OTP_COOKIE_PATH,
                                    'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
 }
-$initial = $me ? (otp_get('/api/status', 8.0) ?: null) : null;
+$initial = $pv_boot ? (is_array($pv_boot['status'] ?? null) ? $pv_boot['status'] : null)
+         : ($me ? (otp_get('/api/status', 8.0) ?: null) : null);
 /* The sign-in's picture, when it is to be shown here too (1.0.71). */
 $art_info = $me ? null : otp_get('/api/portal/info', 3.0);
 $art_here = $me ? '' : otp_art_for(is_array($art_info) ? ($art_info['admin_art'] ?? null) : null, 'admin', 'otp');
 $host    = (string) ($_SERVER['HTTP_HOST'] ?? php_uname('n'));
 $site    = (string) ($initial['site'] ?? '');
 $title   = $site !== '' ? $site . ' · OTP' : 'otp';
-$lang    = otp_lang_pick($me, (string) ($health['lang'] ?? 'cs'));
+$lang    = $pv_boot ? otp_lang_pick(['prefs' => ['lang' => substr((string) ($_GET['lang'] ?? ''), 0, 12)]], 'en')
+         : otp_lang_pick($me, (string) ($health['lang'] ?? 'cs'));
 // Listed is enough (1.0.265): the whole pack was read and decoded on every page drawn.
 $load    = $lang !== 'en' && isset(otp_langs()[$lang]);
-if ($me && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
+if ($me && !$pv_boot && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
     setcookie('otp_lang', $lang, ['expires' => time() + 365 * 86400, 'path' => '/',
               'secure' => otp_https(), 'httponly' => false, 'samesite' => 'Strict']);
 }
@@ -2408,8 +2437,9 @@ var ME = <?= json_encode($me, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_A
 /* Only Windows (1.0.274): no field for a password anywhere on these pages. */
 var PW_OFF = <?= (is_array($health) && array_key_exists('password', $health) && $health['password'] === false) ? 'true' : 'false' ?>;
 var STATUS = <?= $initial ? json_encode($initial, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) : 'null' ?>;
-var PHP_SAFETY = <?= ($me['role'] ?? '') === 'fulladmin' ? json_encode(otp_php_safety(), JSON_HEX_TAG | JSON_HEX_AMP) : 'null' ?>;
-</script>
+var PHP_SAFETY = <?= (!$pv_boot && ($me['role'] ?? '') === 'fulladmin') ? json_encode(otp_php_safety(), JSON_HEX_TAG | JSON_HEX_AMP) : 'null' ?>;
+<?php if ($pv_boot): ?>var OTP_PREVIEW = <?= json_encode(['role' => (string) ($pv_boot['role'] ?? '')], JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+<?php endif; ?></script>
 <script nonce="<?= h($nonce) ?>" src="/assets/core.js?v=<?= h(OTP_VERSION) ?>"></script>
 <script nonce="<?= h($nonce) ?>" src="/assets/cols.js?v=<?= h(OTP_VERSION) ?>"></script>
 <script nonce="<?= h($nonce) ?>" src="/assets/hload.js?v=<?= h(OTP_VERSION) ?>"></script>
