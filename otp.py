@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.351'
+__version__ = '1.0.352'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -179,6 +179,8 @@ DEFAULTS = {
     # How often each token owner's account is looked at in the directory (1.0.344), in hours:
     # in the background, at most 10 a second, a directory not answering left be. 0: never.
     'dir_check_hours': 4,
+    # Looked at by itself at all (1.0.352): off, only Look now on the Tokens page looks.
+    'dir_check': 1,
     'high_security': 0,
     # Root's actions only from rows of the database otp signed (1.0.231): a setting of this
     # node's config.json, never of the database. 0 - as until now.
@@ -395,6 +397,22 @@ DEFAULTS = {
     'report_every': 'weekly',
     'report_day': '1',
     'report_at': '07:30',
+    # --- the directory report (1.0.352): the token owners' accounts ----------
+    'dirrep': 0,
+    'dirrep_to': '',
+    'dirrep_every': 'weekly',
+    'dirrep_day': '1',
+    'dirrep_at': '07:45',
+    'dirrep_missing': 1,
+    'dirrep_disabled': 1,
+    'dirrep_locked': 1,
+    'dirrep_pw_expired': 1,
+    'dirrep_expired': 1,
+    'dirrep_pw_soon': 14,
+    'dirrep_acct_soon': 14,
+    'dirrep_idle': 90,
+    'dirrep_unchecked': 1,
+    'dirrep_quiet': 0,
     # --- updates and restarts on a schedule (1.0.164) ----------------------
     'osup_check': 0,
     'osup_check_at': '06:15',
@@ -568,7 +586,7 @@ TUNABLE = {
     'radius_unknown_log': (0, 1), 'radius_reject_delay_ms': (0, 10000),
     'totp_digits': (6, 8), 'totp_period': (15, 120),
     'totp_algorithm': ('SHA1', 'SHA256', 'SHA512'),
-    'totp_window': (0, 10), 'admin_show_key': (0, 1), 'token_trash_days': (0, 3650), 'dir_check_hours': (0, 168), 'high_security': (0, 1), 'db_guard': (0, 1), 'totp_disallow_reuse': (0, 1),
+    'totp_window': (0, 10), 'admin_show_key': (0, 1), 'token_trash_days': (0, 3650), 'dir_check_hours': (0, 168), 'dir_check': (0, 1), 'high_security': (0, 1), 'db_guard': (0, 1), 'totp_disallow_reuse': (0, 1),
     'upgrade_check': (0, 1), 'upgrade_downgrade': (0, 1),
     'rate_limit_tries': (0, 100), 'rate_limit_s': (1, 86400),
     'lockout_after': (0, 1000), 'lockout_min': (1, 10080),
@@ -616,6 +634,12 @@ TUNABLE = {
     'alerts_shipping': (0, 1), 'alerts_snmp': (0, 1), 'alerts_acme': (0, 1), 'alerts_upgrade': (0, 1), 'alerts_trial': (0, 1), 'alerts_dbguard': (0, 1), 'alerts_mailq': (0, 1), 'alerts_split': (0, 1), 'alerts_clock': (0, 1), 'alerts_repl_behind_mb': (0, 100000), 'alerts_selinux': (0, 1), 'alerts_hisec': (0, 1), 'alerts_sso': (0, 1),
     'report': (0, 1), 'report_every': ('daily', 'weekly', 'monthly'),
     'report_day': ('1', '2', '3', '4', '5', '6', '7'),
+    'dirrep': (0, 1), 'dirrep_every': ('daily', 'weekly', 'monthly'),
+    'dirrep_day': ('1', '2', '3', '4', '5', '6', '7'),
+    'dirrep_missing': (0, 1), 'dirrep_disabled': (0, 1), 'dirrep_locked': (0, 1),
+    'dirrep_pw_expired': (0, 1), 'dirrep_expired': (0, 1), 'dirrep_pw_soon': (0, 90),
+    'dirrep_acct_soon': (0, 90), 'dirrep_idle': (0, 3650), 'dirrep_unchecked': (0, 1),
+    'dirrep_quiet': (0, 1),
     'alerts_lang': ('', 'cs', 'en'), 'report_lang': ('', 'cs', 'en'),
     'osup_check': (0, 1), 'osup_auto': (0, 1), 'osup_auto_what': ('security', 'all'),
     'osup_auto_every': ('daily', 'weekly', 'monthly'),
@@ -745,6 +769,10 @@ CHOICE_WORDS = {
                     'rfc5424': 'RFC 5424 with structured data, key="value"'},
     'report_day': {'1': 'Monday', '2': 'Tuesday', '3': 'Wednesday', '4': 'Thursday',
                    '5': 'Friday', '6': 'Saturday', '7': 'Sunday'},
+    'dirrep_every': {'daily': 'every day', 'weekly': 'every week, on the day below',
+                     'monthly': 'on the first of every month'},
+    'dirrep_day': {'1': 'Monday', '2': 'Tuesday', '3': 'Wednesday', '4': 'Thursday',
+                   '5': 'Friday', '6': 'Saturday', '7': 'Sunday'},
 }
 
 NAMES = {
@@ -811,6 +839,7 @@ NAMES = {
     'totp_window': 'Steps of clock drift allowed',
     'admin_show_key': 'Administrators may show a token\'s QR code and key',
     'token_trash_days': 'Days a token taken away stays in the trash',
+    'dir_check': 'Look at the owners\' accounts in the directory by itself',
     'dir_check_hours': 'Look at the owners\' accounts in the directory every (hours)',
     'high_security': 'High security',
     'db_guard': 'Guard against writes to the database',
@@ -1051,6 +1080,21 @@ NAMES = {
     'report_every': 'How often',
     'report_day': 'On the day',
     'report_at': 'At',
+    'dirrep': 'A directory report by mail',
+    'dirrep_to': 'Send it to',
+    'dirrep_every': 'How often',
+    'dirrep_day': 'On the day',
+    'dirrep_at': 'At',
+    'dirrep_missing': 'Gone from the directory',
+    'dirrep_disabled': 'Account switched off',
+    'dirrep_locked': 'Locked out',
+    'dirrep_pw_expired': 'Password expired',
+    'dirrep_expired': 'Account expired',
+    'dirrep_pw_soon': 'Password expiring within (days)',
+    'dirrep_acct_soon': 'Account expiring within (days)',
+    'dirrep_idle': 'Tokens not used for (days)',
+    'dirrep_unchecked': 'Accounts not looked at',
+    'dirrep_quiet': 'Not sent when all is well',
     'backup_at': 'At',
     'db_engine': 'The database',
     'db_host': 'Server',
@@ -1223,6 +1267,10 @@ SAYS = {
                        'those not looked at within these hours, a directory that does not answer '
                        'left be until the next hour (what was known stays). Signing in never '
                        'waits for it. 0: never looked at.',
+    'dir_check': 'On: each token\'s owner is looked up in the directory of their realm in the '
+                 'background, every so many hours as set below. Off: only when Look now is pressed '
+                 'on the Tokens page - the flags, the filters and the directory report then say '
+                 'what that last look found.',
     'admin_show_key': 'A full administrator may open a token and show its QR code and key - '
                       'for somebody whose phone cannot scan the page, or to set the same '
                       'token up again. Whoever has the key can make the codes, so every look '
@@ -1707,6 +1755,35 @@ SAYS = {
     'report_to': 'Addresses, separated by commas. Empty: the ones the alerts go to.',
     'alerts_lang': 'Czech or English, for the alerts and the test. Empty: the language of the mails.',
     'report_lang': 'Czech or English, for the report. Empty: the language of the alerts.',
+    'dirrep': 'A report by mail of the accounts in the directory (Active Directory, LDAP) that own a '
+              'token and are not as they should be: gone from the directory while the token is '
+              'still here, switched off, locked out, the password or the account expired or about '
+              'to, the tokens not used for long, the accounts that could not be looked at. As '
+              'they are at the time it is made - from what the background look at the accounts '
+              'found (Tokens, every few hours as set there). Its own addresses, schedule and '
+              'contents below. One node of a cluster sends it.',
+    'dirrep_to': 'Addresses, separated by commas - the people who look after the accounts. Empty: '
+                 'the ones the report goes to, else the alerts\u2019.',
+    'dirrep_every': 'A day, a week or a month - each one says how the accounts are then, and marks '
+                    'what is new since the one before.',
+    'dirrep_day': 'The day a weekly directory report goes.',
+    'dirrep_at': 'When, as <code>HH:MM</code> on this machine\u2019s clock.',
+    'dirrep_missing': 'The account is no longer in the directory - deleted or renamed - but its '
+                      'token is still here.',
+    'dirrep_disabled': 'The account is switched off in the directory.',
+    'dirrep_locked': 'The directory has locked the account out (too many wrong passwords).',
+    'dirrep_pw_expired': 'The account\u2019s password has expired - a sign-in with it fails until '
+                         'it is changed.',
+    'dirrep_expired': 'The account itself has expired (accountExpires).',
+    'dirrep_pw_soon': 'The password expires within so many days (Active Directory\u2019s '
+                      'msDS-UserPasswordExpiryTimeComputed). 0: not in the report.',
+    'dirrep_acct_soon': 'The account expires within so many days. 0: not in the report.',
+    'dirrep_idle': 'Tokens not used to sign in for so many days, or never since they were made - '
+                   'whether or not their realm has a directory. 0: not in the report.',
+    'dirrep_unchecked': 'Tokens of a realm with a directory whose owner could not be looked at, or '
+                        'not lately - a directory that did not answer, or the look switched off.',
+    'dirrep_quiet': 'On: when none of the above holds an account, the report is not sent. Off: it '
+                    'goes all the same and says all is well.',
     'osup_check': 'Each node looks what dnf (or apt) has waiting, every day at the time below - '
                   'for the cards here, the alerts and the report. Nothing is put in.',
     'osup_check_at': 'When, as <code>HH:MM</code> on this machine’s clock.',
@@ -1893,7 +1970,7 @@ PANES = {
                'radius_ma_sticky'],
     'tokens': ['totp_issuer', 'totp_label', 'totp_digits', 'totp_period', 'totp_algorithm',
                'totp_window', 'totp_disallow_reuse', 'rate_limit_tries', 'rate_limit_s',
-               'lockout_after', 'lockout_min', 'admin_show_key', 'token_trash_days', 'dir_check_hours',
+               'lockout_after', 'lockout_min', 'admin_show_key', 'token_trash_days', 'dir_check', 'dir_check_hours',
                'scratch_count', 'scratch_digits', 'token_names_case', 'names_czsk_letters',
                'names_any_letters'],
     'portal': ['portal', 'portal_title', 'portal_realm', 'portal_hint', 'portal_who',
@@ -1950,7 +2027,11 @@ PANES = {
                'alerts_nodes', 'alerts_db', 'alerts_vrrp', 'alerts_backup', 'alerts_cert_days', 'alerts_disk_pct',
                'alerts_time', 'alerts_updates', 'alerts_dir', 'alerts_sms', 'alerts_guard',
                'alerts_shipping', 'alerts_snmp', 'alerts_acme', 'alerts_upgrade', 'alerts_trial', 'alerts_dbguard', 'alerts_mailq', 'alerts_split', 'alerts_clock', 'alerts_repl_behind_mb', 'alerts_selinux', 'alerts_hisec', 'alerts_sso',
-               'alerts_lang', 'alerts_url', 'report', 'report_to', 'report_lang', 'report_every', 'report_day', 'report_at'],
+               'alerts_lang', 'alerts_url', 'report', 'report_to', 'report_lang', 'report_every', 'report_day', 'report_at',
+               'dirrep', 'dirrep_to', 'dirrep_every', 'dirrep_day', 'dirrep_at', 'dirrep_missing',
+               'dirrep_disabled', 'dirrep_locked', 'dirrep_pw_expired', 'dirrep_expired',
+               'dirrep_pw_soon', 'dirrep_acct_soon', 'dirrep_idle', 'dirrep_unchecked',
+               'dirrep_quiet'],
     'codes': ['code_digits', 'code_ttl_s', 'code_tries', 'code_send_max',
               'code_send_window_min', 'code_lang', 'code_mail_fmt', 'sms_mode', 'sms_url', 'sms_method',
               'sms_body', 'sms_headers', 'sms_token', 'sms_spool_dir', 'sms_prefix',
@@ -2028,6 +2109,14 @@ ONLY_WHEN = {
     'alerts_shipping': ['alerts', '1'], 'alerts_snmp': ['alerts', '1'], 'alerts_acme': ['alerts', '1'], 'alerts_upgrade': ['alerts', '1'], 'alerts_trial': ['alerts', '1'], 'alerts_dbguard': ['alerts', '1'], 'alerts_mailq': ['alerts', '1'], 'alerts_split': ['alerts', '1'], 'alerts_clock': ['alerts', '1'], 'alerts_repl_behind_mb': ['alerts', '1'], 'alerts_selinux': ['alerts', '1'], 'alerts_hisec': ['alerts', '1'], 'alerts_sso': ['alerts', '1'],
     'report_to': ['report', '1'], 'report_every': ['report', '1'],
     'alerts_lang': ['alerts', '1'], 'report_lang': ['report', '1'],
+    'dirrep_to': ['dirrep', '1'], 'dirrep_every': ['dirrep', '1'], 'dirrep_at': ['dirrep', '1'],
+    'dirrep_day': ['dirrep_every', 'weekly'], 'dirrep_missing': ['dirrep', '1'],
+    'dirrep_disabled': ['dirrep', '1'], 'dirrep_locked': ['dirrep', '1'],
+    'dirrep_pw_expired': ['dirrep', '1'], 'dirrep_expired': ['dirrep', '1'],
+    'dirrep_pw_soon': ['dirrep', '1'], 'dirrep_acct_soon': ['dirrep', '1'],
+    'dirrep_idle': ['dirrep', '1'], 'dirrep_unchecked': ['dirrep', '1'],
+    'dirrep_quiet': ['dirrep', '1'],
+    'dir_check_hours': ['dir_check', '1'],
     'osup_check_at': ['osup_check', '1'], 'osup_auto_what': ['osup_auto', '1'],
     'osup_auto_every': ['osup_auto', '1'], 'osup_auto_day': ['osup_auto_every', 'weekly'],
     'osup_auto_at': ['osup_auto', '1'], 'osup_auto_reboot': ['osup_auto', '1'],
@@ -2362,7 +2451,7 @@ def check_setting(key, value):
             raise BadSetting('%s: %d characters at most' % (key, most))
         if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]' if tall else r'[\x00-\x1f\x7f]', got):
             raise BadSetting('%s: no line breaks or other control characters' % key)
-    if key in ('alerts_to', 'report_to'):
+    if key in ('alerts_to', 'report_to', 'dirrep_to'):
         for one in [w for w in re.split(r'[\s,;]+', str(got)) if w]:
             if not re.match(r'^[^@\s<>"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\Z', one):
                 raise BadSetting('%s: %r is not a mail address' % (key, one))
@@ -2372,7 +2461,7 @@ def check_setting(key, value):
             not re.match(r'^https?://[^\s"<>]+\Z', str(got).strip()):
         raise BadSetting('alerts_url: an address starting https://')
     if key in ('backup_at', 'rbackup_at', 'report_at', 'osup_check_at', 'osup_auto_at',
-               'power_auto_at') and \
+               'power_auto_at', 'dirrep_at') and \
             not re.match(r'^([01]?\d|2[0-3]):[0-5]\d\Z', str(got).strip()):
         raise BadSetting('%s is a time of day, written HH:MM' % key)
     # What reaches a command line, an option file or pg_hba.conf (1.0.33):
@@ -2620,6 +2709,7 @@ def check_setting(key, value):
 SETTING_STRIPPED = frozenset((
     'radius_bind', 'snmp_bind', 'snmp_user', 'snmp_trap_to', 'node_name', 'db_host', 'db_name',
     'db_user', 'ha_address', 'ha_peer', 'alerts_url', 'backup_at', 'rbackup_at', 'report_at',
+    'dirrep_at', 'dirrep_to',
     'osup_check_at', 'osup_auto_at', 'power_auto_at', 'acme_email', 'acme_url', 'acme_dns_url',
     'acme_dns_server', 'acme_desec_domain', 'acme_dns_alias', 'acme_dns_zone',
     'acme_dns_tsig_name', 'acme_dns_user', 'acme_dns_subdomain', 'acme_node_name',
@@ -10693,7 +10783,10 @@ AD_NEVER = (0, 0x7FFFFFFFFFFFFFFF)
 USER_ATTRS = ('distinguishedName', 'sAMAccountName', 'userPrincipalName', 'displayName',
               'mail', 'userAccountControl', 'accountExpires', 'memberOf', 'lockoutTime',
               'pwdLastSet', 'department', 'title', 'mobile', 'telephoneNumber',
-              'objectClass', 'msDS-User-Account-Control-Computed', 'objectSid', 'primaryGroupID')
+              'objectClass', 'msDS-User-Account-Control-Computed', 'objectSid', 'primaryGroupID',
+              # When the password expires (1.0.352), as AD works it out from the domain's or the
+              # account's policy: for the directory report. Other directories leave it out.
+              'msDS-UserPasswordExpiryTimeComputed')
 # msDS-User-Account-Control-Computed (1.0.101): what AD works out now -
 # locked out (0x10) and the password expired (0x800000). lockoutTime alone
 # stays set after the lockout is over.
@@ -10716,12 +10809,24 @@ def dir_state_flags(entry, now=None):
         out.append('disabled')
     if entry.get('locked'):
         out.append('locked')
-    if entry.get('pw_expired'):
+    # Or by when it expires (1.0.352): the computed bit is not set by every directory or proxy.
+    if entry.get('pw_expired') or (entry.get('pw_expires') and entry['pw_expires'] < now):
         out.append('pw_expired')
     exp = entry.get('expires')
     if exp and exp < now:
         out.append('expired')
     return out
+
+
+def dir_check_every():
+    """Seconds between two looks at the owners' accounts by itself (1.0.344); 0 when switched off
+    (dir_check, 1.0.352) or every 0 hours."""
+    if not CONFIG.get('dir_check', 1):
+        return 0
+    try:
+        return max(0, min(168, int(CONFIG.get('dir_check_hours', 4)))) * 3600
+    except (TypeError, ValueError):
+        return 4 * 3600
 
 
 def dir_state_read(v):
@@ -10732,7 +10837,9 @@ def dir_state_read(v):
     if not isinstance(e, dict):
         return None
     return {'f': [f for f in str(e.get('f') or '').split() if f in DIR_FLAGS],
-            'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0)}
+            'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0),
+            # When the password and the account expire (1.0.352): 0 never, or not known.
+            'pwx': fnum(e.get('pwx')), 'ax': fnum(e.get('ax'))}
 
 
 DIR_COUNTS = {'at': 0.0, 'db': None, 'got': None}
@@ -11325,6 +11432,7 @@ class Directory(object):
                      'mobile': entry_first(a, self.mobile_attrs),
                      'phone': first('telephoneNumber'),
                      'pw_set': ad_time(first('pwdLastSet')),
+                     'pw_expires': ad_time(first('msDS-UserPasswordExpiryTimeComputed')),
                      # The account's SID (1.0.275): what a certificate of AD CS names since KB5014754.
                      'sid': sid_text(bytes.fromhex(first('objectSid'))) if re.match(
                          r'^[0-9a-f]{16,136}\Z', first('objectSid') or '') else '',
@@ -18765,10 +18873,7 @@ class Daemon(object):
 
     def _dir_states(self, by, quiet, force):
         got = {'checked': 0, 'problems': 0, 'no_directory': 0, 'trouble': 0, 'fresh': 0}
-        try:
-            every = max(0, min(168, int(CONFIG.get('dir_check_hours', 4)))) * 3600
-        except (TypeError, ValueError):
-            every = 4 * 3600
+        every = dir_check_every()
         if not every and not force:
             return got
         dead = set()
@@ -18811,10 +18916,15 @@ class Daemon(object):
             got['checked'] += 1
             got['problems'] += bool(flags)
             try:
-                self.store.set_meta(DIR_STATE + name, json.dumps(
-                    {'f': ' '.join(flags), 'at': int(now),
-                     'since': int(was['since']) if was and was['f'] == flags and was.get('since')
-                     else int(now)}))
+                row = {'f': ' '.join(flags), 'at': int(now),
+                       'since': int(was['since']) if was and was['f'] == flags and was.get('since')
+                       else int(now)}
+                # When the password and the account expire (1.0.352): for the directory report.
+                for k, v in (('pwx', (entry or {}).get('pw_expires')),
+                             ('ax', (entry or {}).get('expires'))):
+                    if v:
+                        row[k] = int(v)
+                self.store.set_meta(DIR_STATE + name, json.dumps(row))
             except Exception:                           # noqa: BLE001
                 pass
         have = set(names)
@@ -46593,7 +46703,10 @@ def alert_problems_more(store, lang, add, names, health, beats, cluster, quiet, 
 
 def _alerts_to(key='alerts_to'):
     raw = str(CONFIG.get(key) or '')
-    if key == 'report_to' and not raw.strip():
+    # The directory report (1.0.352): its own, else the report's, else the alerts'.
+    if key == 'dirrep_to' and not raw.strip():
+        raw = str(CONFIG.get('report_to') or '')
+    if key in ('report_to', 'dirrep_to') and not raw.strip():
         raw = str(CONFIG.get('alerts_to') or '')
     return [a for a in re.split(r'[\s,;]+', raw) if a][:20]
 
@@ -47008,10 +47121,11 @@ def alert_event_rows(store, st):
 
 
 # -- the report ------------------------------------------------------------------------------
-def report_period(now=None):
-    """(since, until, id) of the last period that has ended, as report_every says."""
+def report_period(now=None, key='report'):
+    """(since, until, id) of the last period that has ended, as report_every says - or
+    dirrep_every, for the directory report (1.0.352)."""
     now = datetime.fromtimestamp(now or time.time())
-    every = CONFIG.get('report_every') or 'weekly'
+    every = CONFIG.get(key + '_every') or 'weekly'
     day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
     if every == 'daily':
         until = day0
@@ -47026,19 +47140,22 @@ def report_period(now=None):
         '%s:%s' % (every, since.strftime('%Y-%m-%d'))
 
 
-def report_due(now=None):
+def report_due(now=None, key='report'):
     n = datetime.fromtimestamp(now or time.time())
     try:
-        hh, mm = (int(x) for x in str(CONFIG.get('report_at') or '07:30').split(':', 1))
+        hh, mm = (int(x) for x in str(CONFIG.get(key + '_at') or '07:30').split(':', 1))
     except ValueError:
         hh, mm = 7, 30
-    every = CONFIG.get('report_every') or 'weekly'
+    every = CONFIG.get(key + '_every') or 'weekly'
     # Its day or any later one of the same week or month (1.0.234): with the sending node down
     # for the rest of that day, the period was never sent. Sent once a period all the same - the
     # period's own mark (report:sent) says whether it was.
     late = (n.hour, n.minute) >= (hh, mm)
     if every == 'weekly':
-        day = int(CONFIG.get('report_day') or 1)
+        try:
+            day = int(CONFIG.get(key + '_day') or 1)
+        except (TypeError, ValueError):
+            day = 1
         return n.isoweekday() > day or (n.isoweekday() == day and late)
     if every == 'monthly':
         return n.day > 1 or late
@@ -47285,6 +47402,268 @@ def report_build(store, since, until, lang='cs'):
     return subject, page, '\n'.join(text)
 
 
+# -- the directory report (1.0.352) ---------------------------------------------------------------
+# The token owners' accounts as the directory has them, from what the look in the background found
+# (dirstate:<name> in meta - one database, so the same on both nodes of a cluster). Never the
+# directory asked while it is made: a report of 5000 accounts would ask it 5000 times.
+DIRREP_ORDER = ('missing', 'disabled', 'locked', 'pw_expired', 'expired', 'pw_soon', 'acct_soon',
+                'idle', 'unchecked')
+DIRREP_MOST = 300               # rows a part shows; the rest counted
+
+
+def dirrep_wants(k):
+    """Whether a part is in the report, as its setting says."""
+    if k in ('pw_soon', 'acct_soon', 'idle'):
+        try:
+            return int(CONFIG.get('dirrep_' + k) or 0) > 0
+        except (TypeError, ValueError):
+            return False
+    return bool(CONFIG.get('dirrep_' + k))
+
+
+def dirrep_data(store, now=None):
+    """({part: [rows]}, counts) - every token, its owner's account as last seen."""
+    now = now or time.time()
+    db = store.db
+    states = {}
+    for r in db.rows('SELECT k, v FROM meta WHERE k LIKE ?', (DIR_STATE + '%',)):
+        st = dir_state_read(r['v'])
+        if st is not None:
+            states[r['k'][len(DIR_STATE):]] = st
+    dirs = {str(r.get('name') or '').lower() for r in db.rows('SELECT name FROM directories')}
+    every = dir_check_every()
+
+    def days(k):
+        try:
+            return max(0, int(CONFIG.get('dirrep_' + k) or 0))
+        except (TypeError, ValueError):
+            return 0
+    pw_soon, acct_soon, idle = days('pw_soon'), days('acct_soon'), days('idle')
+    out = {k: [] for k in DIRREP_ORDER}
+    c = {'tokens': 0, 'with_dir': 0, 'no_dir': 0, 'well': 0, 'wrong': 0, 'last': 0.0,
+         'first': 0.0, 'every': every}
+    for t in db.rows('SELECT name, display, state, created, last_used FROM tokens ORDER BY name '
+                     'LIMIT 50000'):
+        c['tokens'] += 1
+        name = str(t.get('name') or '')
+        realm = store.realm_for(name)
+        row = {'name': name, 'display': str(t.get('display') or ''),
+               'realm': str((realm or {}).get('name') or ''), 'state': str(t.get('state') or ''),
+               'last_used': fnum(t.get('last_used')), 'created': fnum(t.get('created'))}
+        if idle and (row['last_used'] or row['created'] or now) < now - idle * 86400:
+            out['idle'].append(row)
+        d = str((realm or {}).get('directory') or '').lower()
+        if not d or d not in dirs:
+            c['no_dir'] += 1
+            continue
+        c['with_dir'] += 1
+        st = states.get(name)
+        if st is None:
+            out['unchecked'].append(dict(row, at=0))
+            continue
+        c['last'] = max(c['last'], st['at'])
+        c['first'] = min(c['first'] or st['at'], st['at'])
+        if not every or now - st['at'] > 2 * every + 3600:
+            out['unchecked'].append(dict(row, at=st['at']))
+        row = dict(row, since=st['since'], at=st['at'], pwx=st.get('pwx') or 0,
+                   ax=st.get('ax') or 0)
+        for f in st['f']:
+            out[f].append(row)
+        c['wrong' if st['f'] else 'well'] += 1
+        if pw_soon and row['pwx'] and now < row['pwx'] <= now + pw_soon * 86400 and \
+                not {'missing', 'pw_expired'} & set(st['f']):
+            out['pw_soon'].append(row)
+        if acct_soon and row['ax'] and now < row['ax'] <= now + acct_soon * 86400 and \
+                not {'missing', 'expired'} & set(st['f']):
+            out['acct_soon'].append(row)
+    out['pw_soon'].sort(key=lambda r: r['pwx'])
+    out['acct_soon'].sort(key=lambda r: r['ax'])
+    return out, c
+
+
+def _dirrep_words(lang, k):
+    """(title, what it means and what to do, level) of a part."""
+    return {
+        'missing': (_al(lang, 'Zmizeli z adresáře – token pořád existuje',
+                        'Gone from the directory - the token is still here'),
+                    _al(lang, 'Účet v adresáři už není (smazaný nebo přejmenovaný), ale jeho token '
+                              'zůstal. Token odeberte, nebo opravte jméno.',
+                        'The account is no longer in the directory (deleted or renamed), but its '
+                        'token is still here. Take the token away, or put the name right.'), 'bad'),
+        'disabled': (_al(lang, 'Účet vypnutý', 'Account switched off'),
+                     _al(lang, 'Účet je v adresáři vypnutý. Pokud člověk odešel, odeberte i token.',
+                         'The account is switched off in the directory. Where the person has '
+                         'left, take the token away too.'), 'warn'),
+        'locked': (_al(lang, 'Zamčený v adresáři', 'Locked out in the directory'),
+                   _al(lang, 'Adresář účet zamkl po špatných heslech. Odemkne se sám, nebo ho '
+                             'odemkne správce adresáře.',
+                       'The directory locked the account out after wrong passwords. It unlocks by '
+                       'itself, or the directory\'s administrator unlocks it.'), 'warn'),
+        'pw_expired': (_al(lang, 'Heslo vypršelo', 'Password expired'),
+                       _al(lang, 'Přihlášení s heslem selže, dokud si ho člověk nezmění.',
+                           'A sign-in with the password fails until it is changed.'), 'warn'),
+        'expired': (_al(lang, 'Účet vypršel', 'Account expired'),
+                    _al(lang, 'Platnost účtu v adresáři skončila (accountExpires).',
+                        'The account itself has expired in the directory (accountExpires).'),
+                    'bad'),
+        'pw_soon': (_al(lang, 'Heslo brzy vyprší', 'Password expires soon'),
+                    _al(lang, 'Do %d dní. Ať si ho člověk změní včas.',
+                        'Within %d days. Worth changing in time.')
+                    % int(CONFIG.get('dirrep_pw_soon') or 0), 'info'),
+        'acct_soon': (_al(lang, 'Účet brzy vyprší', 'Account expires soon'),
+                      _al(lang, 'Do %d dní. Prodlužte ho, nebo token odeberte.',
+                          'Within %d days. Extend it, or take the token away.')
+                      % int(CONFIG.get('dirrep_acct_soon') or 0), 'info'),
+        'idle': (_al(lang, 'Nepoužité tokeny', 'Tokens not used'),
+                 _al(lang, 'Nepoužité k přihlášení %d dní nebo vůbec od vytvoření. Potřebuje je '
+                           'ještě někdo?',
+                     'Not used to sign in for %d days, or never since they were made. Does anybody '
+                     'still need them?') % int(CONFIG.get('dirrep_idle') or 0), 'info'),
+        'unchecked': (_al(lang, 'Neověřené účty', 'Accounts not looked at'),
+                      _al(lang, 'Realm má adresář, ale účet se nepodařilo ověřit, nebo dlouho ne '
+                                '(adresář neodpověděl, nebo je ověřování vypnuté).',
+                          'The realm has a directory, but the account could not be looked at, or '
+                          'not lately (the directory did not answer, or the look is switched '
+                          'off).'), 'warn'),
+    }[k]
+
+
+def _dirrep_tok(lang, state):
+    return {'active': _al(lang, 'zapnutý', 'on'), 'disabled': _al(lang, 'vypnutý', 'off'),
+            'pending': _al(lang, 'nezaregistrovaný', 'not enrolled')}.get(state, state or '–')
+
+
+def dirrep_build(store, lang='cs', now=None):
+    """The directory report as a mail: (subject, html, text, how many accounts it names)."""
+    now = now or time.time()
+    site = str(CONFIG.get('site_name') or socket.gethostname())
+    data, c = dirrep_data(store, now)
+    every = CONFIG.get('dirrep_every') or 'weekly'
+    span = {'daily': 86400, 'weekly': 7 * 86400}.get(every, 31 * 86400)
+    parts = [k for k in DIRREP_ORDER if dirrep_wants(k)]
+    named = set()
+    for k in parts:
+        named.update(r['name'] for r in data[k])
+    new = set(r['name'] for k in parts if k in DIR_FLAGS for r in data[k]
+              if r.get('since') and r['since'] >= now - span)
+    kind_w = {'daily': _al(lang, 'Denní', 'Daily'), 'weekly': _al(lang, 'Týdenní', 'Weekly'),
+              'monthly': _al(lang, 'Měsíční', 'Monthly')}.get(every, '')
+    title = _al(lang, 'Účty v adresáři', 'Accounts in the directory')
+    day = time.strftime('%d.%m.%Y', time.localtime(now))
+    body = ['<p style="margin:0 0 12px;font-size:14px;color:#374151">%s <b>%s</b> · %s</p>' % (
+        _h(_al(lang, 'Stav k', 'As of')), _h(_al_when(now)), _h(_al(
+            lang, 'vlastníci tokenů, jak je adresář má', 'the token owners, as the directory has them')))]
+    body.append(_rep_tiles([
+        (_al(lang, 'tokenů', 'tokens'), str(c['tokens']), 'info'),
+        (_al(lang, 's účtem v adresáři', 'with an account in a directory'), str(c['with_dir']), 'info'),
+        (_al(lang, 'v pořádku', 'all well'), str(c['well']), 'good'),
+        (_al(lang, 'v reportu', 'in the report'), str(len(named)), 'bad' if named else 'good'),
+        (_al(lang, 'nově', 'new'), str(len(new)), 'warn' if new else 'good')]))
+    if not c['every']:
+        body.append(_al_card('warn', _al(lang, 'Ověřování účtů je vypnuté', 'The look at the accounts is off'), [
+            _h(_al(lang, 'Nastavení → Tokeny: samočinné ověřování účtů vlastníků v adresáři je vypnuté – '
+                         'report vychází z posledního ověření (Ověřit teď v Tokenech).',
+                   'Settings → Tokens: looking at the owners\' accounts by itself is off - the report '
+                   'says what the last look found (Look now on the Tokens page).'))]))
+    if not parts:
+        body.append('<p style="margin:0 0 6px;font-size:13.5px;color:#374151">%s</p>' % _h(_al(
+            lang, 'V nastavení reportu není zapnutá žádná část.', 'No part of the report is switched on in its settings.')))
+    if parts and not named:
+        body.append(_al_card('good', _al(lang, 'Vše v pořádku', 'All is well'), [_h(_al(
+            lang, 'Žádný účet s tokenem nemá nic z toho, co report hlídá.',
+            'No account with a token has any of what the report looks for.'))]))
+    text = ['%s - %s' % (title, site), _al_when(now), '',
+            _al(lang, 'Tokenů %d, s účtem v adresáři %d, v pořádku %d, v reportu %d, nově %d.',
+                'Tokens %d, with a directory account %d, all well %d, in the report %d, new %d.')
+            % (c['tokens'], c['with_dir'], c['well'], len(named), len(new)), '']
+    hu, hn, hr = _al(lang, 'Uživatel', 'User'), _al(lang, 'Jméno', 'Name'), _al(lang, 'Realm', 'Realm')
+    for k in parts:
+        rows = data[k]
+        head, words, level = _dirrep_words(lang, k)
+        body.append(_al_h('%s · %d' % (head, len(rows))))
+        body.append('<p style="margin:0 0 6px;font-size:12.5px;color:#6b7280">%s</p>' % _h(words))
+        shown = rows[:DIRREP_MOST]
+
+        def who(r):
+            out = _h(r['name'])
+            if r['name'] in new and k in DIR_FLAGS:
+                out += (' <span style="font-size:10.5px;font-weight:700;color:%s;background:%s;'
+                        'border-radius:4px;padding:1px 5px">%s</span>'
+                        % (AL_COLORS['warn'][2], AL_COLORS['warn'][1], _h(_al(lang, 'NOVĚ', 'NEW'))))
+            return out
+        if k in DIR_FLAGS:
+            table = _rep_table([hu, hn, hr, _al(lang, 'Od', 'Since'), _al(lang, 'Token', 'Token'),
+                                _al(lang, 'Naposledy použit', 'Last used')],
+                               [[who(r), _h(r['display']), _h(r['realm']), _h(_al_when(r.get('since'))),
+                                 _h(_dirrep_tok(lang, r['state'])),
+                                 _h(_al_when(r['last_used']) if r['last_used'] else _al(lang, 'nikdy', 'never'))]
+                                for r in shown])
+        elif k in ('pw_soon', 'acct_soon'):
+            at = 'pwx' if k == 'pw_soon' else 'ax'
+            table = _rep_table([hu, hn, hr, _al(lang, 'Vyprší', 'Expires'), '#' + _al(lang, 'Dní', 'Days')],
+                               [[who(r), _h(r['display']), _h(r['realm']), _h(_al_when(r[at])),
+                                 str(max(0, int((r[at] - now) // 86400)))] for r in shown])
+        elif k == 'idle':
+            table = _rep_table([hu, hn, hr, _al(lang, 'Naposledy použit', 'Last used'),
+                                _al(lang, 'Vytvořen', 'Made'), _al(lang, 'Token', 'Token')],
+                               [[who(r), _h(r['display']), _h(r['realm']),
+                                 _h(_al_when(r['last_used']) if r['last_used'] else _al(lang, 'nikdy', 'never')),
+                                 _h(_al_when(r['created'])), _h(_dirrep_tok(lang, r['state']))] for r in shown])
+        else:
+            table = _rep_table([hu, hn, hr, _al(lang, 'Naposledy ověřen', 'Last looked at')],
+                               [[who(r), _h(r['display']), _h(r['realm']),
+                                 _h(_al_when(r['at']) if r.get('at') else _al(lang, 'nikdy', 'never'))]
+                                for r in shown])
+        body.append(table)
+        if len(rows) > len(shown):
+            body.append('<p style="margin:0 0 6px;font-size:12.5px;color:#6b7280">%s</p>' % _h(_al(
+                lang, '… a dalších %d - celý seznam v Tokenech (předvolené filtry).',
+                '... and %d more - the whole list in Tokens (the ready-made filters).') % (len(rows) - len(shown))))
+        text.append('%s (%d):' % (head, len(rows)))
+        text += ['- %s%s%s' % (r['name'], (' (%s)' % r['display']) if r['display'] else '',
+                               ' *' if r['name'] in new and k in DIR_FLAGS else '') for r in shown] or ['-']
+        text.append('')
+    seen = (_al(lang, 'Účty naposledy ověřeny %s (nejstarší %s); tokenů bez adresáře %d.',
+                'The accounts last looked at %s (the oldest %s); tokens with no directory %d.')
+            % (_al_when(c['last']), _al_when(c['first']), c['no_dir']))
+    body.append('<p style="margin:12px 0 0;font-size:12.5px;color:#6b7280">%s <a href="%s" '
+                'style="color:#1d4ed8;text-decoration:none">%s</a></p>' % (
+                    _h(seen), _h(alerts_link().rstrip('/') + '/#tokens'),
+                    _h(_al(lang, 'Otevřít tokeny →', 'Open the tokens →'))))
+    text.append(seen)
+    foot = _h(_al(lang, 'Poslal %s z %s, %s. Nastavení → Upozornění a reporty → Report adresáře.',
+                  'Sent by %s from %s, %s. Settings → Alerts and reports → A directory report.')
+              % (node_name(), site, _al_when(now)))
+    page = _al_page(lang, '%s · %s' % (kind_w, title) if kind_w else title, 'otp · ' + site,
+                    AL_COLORS['bad' if named else 'good'][2], ''.join(body), foot, width=0)
+    subject = _al(lang, '[otp] %s: %d v reportu, %d nově - %s - %s',
+                  '[otp] %s: %d in the report, %d new - %s - %s') % (title, len(named), len(new), day, site)
+    return subject, page, '\n'.join(text), len(named)
+
+
+def dirrep_send(store, to=None, by='', reader=None, scheduled=False):
+    """The directory report by mail. Scheduled, with nothing in it and "not sent when all is
+    well" on: not sent ({'skipped': True})."""
+    lang = report_lang()
+    to = to or _alerts_to('dirrep_to')
+    if not to:
+        raise ValueError('no address to send the directory report to - Send it to, or the '
+                         'report\'s or the alerts\' addresses')
+    subject, page, text, named = dirrep_build(reader or store, lang)
+    if scheduled and not named and CONFIG.get('dirrep_quiet'):
+        return {'ok': True, 'skipped': True, 'to': to}
+    try:
+        msg = _al_msg(subject, page, text, to)
+    except MailError as e:
+        raise ValueError(str(e))
+    entry = alert_send(store, msg, to, 'dirreport', [])
+    if by:
+        store.add_event('settings', '%s sent the directory report to %s%s' % (
+            by, ', '.join(to), '' if entry['ok'] else ' - it did not go: %s' % entry.get('said')),
+            'info', who=by)
+    return entry
+
+
 def report_send(store, since=None, until=None, to=None, by='', reader=None):
     """`reader`: the pages' own connection for the long counts (1.0.162) -
     never the one every sign-in shares."""
@@ -47367,6 +47746,26 @@ def alerts_tick(daemon):
                                 pass
                         log_sparing('report-fail', 'the report did not go: %s' % e, 'warn',
                                     every=3600)
+            # The directory report (1.0.352): as the report - once a period, claimed by one node,
+            # given back when it did not go, tried again in 30 min.
+            if CONFIG.get('dirrep') and report_due(key='dirrep') and \
+                    time.monotonic() - float(ALERT_WORK.get('dirrep_fail') or -1e9) > 1800:
+                _s, _u, pid = report_period(key='dirrep')
+                was_sent = store.get_meta('dirrep:sent')
+                if was_sent != pid and claim_once(store, 'dirrep:sent', pid):
+                    try:
+                        entry = dirrep_send(store, reader=daemon.reader(), scheduled=True)
+                        if not entry.get('ok') and entry.get('queued') != 'waiting':
+                            raise ValueError(entry.get('said') or 'not sent')
+                    except Exception as e:      # noqa: BLE001
+                        ALERT_WORK['dirrep_fail'] = time.monotonic()
+                        try:
+                            if store.get_meta('dirrep:sent') == pid:
+                                store.set_meta('dirrep:sent', was_sent or '')
+                        except Exception:       # noqa: BLE001
+                            pass
+                        log_sparing('dirrep-fail', 'the directory report did not go: %s' % e,
+                                    'warn', every=3600)
         except Exception as e:                          # noqa: BLE001
             log_sparing('alerts', 'the alerts: %s' % e, 'warn', every=900)
         finally:
@@ -47387,6 +47786,10 @@ def alerts_view(store):
             'log': st['log'][:30], 'checked': st.get('checked'),
             'health': {n: _meta_json(store, 'host:health:' + n) or {} for n in nodes},
             'to': _alerts_to(), 'report_to': _alerts_to('report_to'),
+            'dirrep_to': _alerts_to('dirrep_to'),
+            'dirrep': {'on': bool(CONFIG.get('dirrep')), 'every': CONFIG.get('dirrep_every') or 'weekly',
+                       'sent': store.get_meta('dirrep:sent') == report_period(key='dirrep')[2],
+                       'look_h': dir_check_every() // 3600},
             'mail': (CONFIG.get('mail_mode') or 'off') != 'off', 'lead': alerts_lead(store),
             'report': {'since': since, 'until': until, 'sent': store.get_meta('report:sent') == pid},
             'link': alerts_link(), 'lang': lang}
@@ -50826,10 +51229,7 @@ def _tokens_picks(h):
                                      (TOKEN_TRASH + '%',), 0) or 0)
     except Exception:                                   # noqa: BLE001
         trash = 0
-    try:
-        every = int(CONFIG.get('dir_check_hours', 4))
-    except (TypeError, ValueError):
-        every = 4
+    every = dir_check_every() // 3600                   # 0: switched off (1.0.352)
     return {'counts': token_pick_counts(h.store), 'all': h.store.token_counts(),
             'trash': trash, 'trash_days': token_trash_days(), 'dir_every': every,
             'dir_busy': h.d.DIR_STATE_LOCK.locked() if hasattr(h.d, 'DIR_STATE_LOCK') else False}
@@ -61444,6 +61844,16 @@ def _alerts_do(h):
                 raise ValueError('it did not go: %s' % entry.get('said'))
             return dict(alerts_view(h.store), message='the report went to %s' % ', '.join(entry['to'])
                         if entry['ok'] else 'it waits in the outgoing mail: %s' % entry.get('said'))
+        if act == 'dir_preview':                        # the directory report (1.0.352)
+            subject, page, _t, _n = dirrep_build(h.reader, report_lang())
+            return {'subject': subject, 'html': page}
+        if act == 'dir_report':
+            entry = dirrep_send(h.store, by=s['name'], reader=h.reader)
+            if not entry['ok'] and entry.get('queued') != 'waiting':
+                raise ValueError('it did not go: %s' % entry.get('said'))
+            return dict(alerts_view(h.store), message='the directory report went to %s'
+                        % ', '.join(entry['to']) if entry['ok']
+                        else 'it waits in the outgoing mail: %s' % entry.get('said'))
         if act == 'forget':
             # On the node that sends only (1.0.234): written from another node's older copy, the
             # whole row took back what the sending node had said - the same alerts again.
