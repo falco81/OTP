@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.354'
+__version__ = '1.0.355'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -9244,7 +9244,10 @@ class Storage(object):
         for other in self.realms():
             if old and other['id'] == old['id']:
                 continue
-            if other['name'].lower() == name.lower():
+            # One taken into this one gives its name up (1.0.355): the check above lets it, this
+            # one refused it all the same.
+            if other['name'].lower() == name.lower() and \
+                    other['name'].lower() not in [str(x).lower() for x in absorb or []]:
                 raise ValueError('there is a realm called %s already' % name)
             if str(other.get('suffix') or '').lower() == suffix:
                 raise ValueError('the realm %s takes %s already' % (
@@ -9310,7 +9313,12 @@ class Storage(object):
                'position': list_position(data.get('position')),
                'note': str(data.get('note') or '')[:400], 'token_name': token_name,
                'methods': ','.join(methods), 'aliases': ','.join(aliases)}
-        with self.lock:
+        with self.lock, self.db.transaction():
+            # Those taken in gone first, all of it at once (1.0.355): its name written while
+            # another still had it was the database's own refusal, and a fault between the
+            # writes left half of it done.
+            for other in taken:
+                self.db.run('DELETE FROM realms WHERE id = ?', (int(other['id']),))
             if old:
                 self.db.update('realms', old['id'], row)
                 ident = old['id']
@@ -9322,8 +9330,7 @@ class Storage(object):
                 ident = self.db.insert('realms', row)
             for other in taken:
                 self._client_realms_rename(other['name'], name)
-                self.db.run('DELETE FROM realms WHERE id = ?', (int(other['id']),))
-            self._realms = None
+        self._realms = None
         return ident
 
     def clients_only_realm(self, name):
@@ -16694,12 +16701,8 @@ class RadiusServer(object):
                 with self.seen_lock:
                     seen.pop(key, None)
             raise
-        if reply and not getattr(reply, 'sent', False):
-            try:
-                sock.sendto(reply, peer)
-            except OSError as e:
-                log_sparing('radius-send:%s' % ip, 'the answer to %s could not be sent: %s' % (ip, e),
-                            'warn', every=300)   # one line a place in 5 min (1.0.265), not one a reply
+        # Kept for a repeat before it is sent (1.0.355), not after: a repeat coming in between found
+        # the request "still being answered" and got nothing.
         if window:
             with self.seen_lock:
                 # A refusal still waiting out its delay is not handed to a
@@ -16712,6 +16715,12 @@ class RadiusServer(object):
                 elif key in seen:
                     seen[key] = (arrived, bytes(reply) if reply else None,
                                       getattr(reply, 'late_until', 0))
+        if reply and not getattr(reply, 'sent', False):
+            try:
+                sock.sendto(reply, peer)
+            except OSError as e:
+                log_sparing('radius-send:%s' % ip, 'the answer to %s could not be sent: %s' % (ip, e),
+                            'warn', every=300)   # one line a place in 5 min (1.0.265), not one a reply
         try:
             self.d.store.client_seen(client['id'])
         except Exception as e:                          # noqa: BLE001
@@ -17115,14 +17124,16 @@ class RadiusServer(object):
                 remember(bytes(reply), reply.late_until)
             self.later(min(delay, 10000) / 1000.0, sock, bytes(reply), peer)
         else:
+            # Kept before it is sent (1.0.355): kept after, a repeat quick enough came in between and
+            # got nothing.
+            if remember is not None:
+                remember(bytes(reply))
             try:
                 if sock is not None:
                     sock.sendto(bytes(reply), peer)
             except OSError as e:
                 log_sparing('radius-send:%s' % ip, 'the answer to %s could not be sent: %s' % (ip, e),
                             'warn', every=300)   # one line a place in 5 min (1.0.265), not one a reply
-            if remember is not None:
-                remember(bytes(reply))
         reply.sent = True
         try:
             self.write_down(pkt, client, ip, port, rid, arrived, d, code, reply, took, words, w)
