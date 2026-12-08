@@ -1200,8 +1200,18 @@ function signedOutNow() {
    practice copy and its answer back. What would change anything outside the copy is answered "not
    done", and said so here. */
 var PV_SEQ = 0, PV_WAIT = {};
+/* This page's own (1.0.354): loaded again (its language changed), the answers still on their way to
+   the page before reached this one's 1, 2, 3 - the tokens' list taken for who is signed in. */
+var PV_DOC = Math.random().toString(36).slice(2) + Date.now().toString(36);
 var PV_NOT_DONE = 'Not done in the practice copy - nothing was changed.';
-function pvSaid(words) { toast(words || PV_NOT_DONE, 'practice'); }
+var PV_SAID = {words: '', at: 0};
+function pvSaid(words) {
+  words = words || PV_NOT_DONE;
+  /* Once (1.0.354): a pane asking twice said it twice. */
+  if (PV_SAID.words === words && Date.now() - PV_SAID.at < 4000) return;
+  PV_SAID = {words: words, at: Date.now()};
+  toast(words, 'practice');
+}
 function pvGo(url) {
   if (window.OTP_PREVIEW) { pvSaid(); return; }
   window.location.href = url;
@@ -1231,7 +1241,7 @@ function pvApi(what, body, ctl) {
   var stoppedErr = function () { var e = new Error('superseded'); e.stopped = true; return e; };
   if (ctl && ctl.stopped) return Promise.reject(stoppedErr());
   return new Promise(function (ok, bad) {
-    var id = ++PV_SEQ;
+    var id = PV_DOC + ':' + (++PV_SEQ);
     var timer = setTimeout(function () {
       delete PV_WAIT[id];
       var e = new Error('the practice copy did not answer - close the window and open it again');
@@ -1247,7 +1257,8 @@ function pvApi(what, body, ctl) {
       var err = null;
       if (m.error) {
         err = new Error(m.error);
-      } else if (data.practice === 'not_done') {
+      } else if (data.practice === 'not_done' || data.practice === 'host') {
+        /* About the server itself (1.0.354): said as what it is, not as a fault in red. */
         err = new Error(data.error || PV_NOT_DONE);
         err.practice = true;
       } else if (m.code !== 200 || data.ok === false) {

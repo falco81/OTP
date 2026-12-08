@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.353'
+__version__ = '1.0.354'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -10838,6 +10838,8 @@ def dir_state_read(v):
         return None
     return {'f': [f for f in str(e.get('f') or '').split() if f in DIR_FLAGS],
             'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0),
+            # Since when each flag (1.0.354): the whole set's "since" moved with any flag of it.
+            'fs': {k: fnum(v) for k, v in odict(e.get('fs')).items() if k in DIR_FLAGS and fnum(v)},
             # When the password and the account expire (1.0.352): 0 never, or not known.
             'pwx': fnum(e.get('pwx')), 'ax': fnum(e.get('ax'))}
 
@@ -18919,6 +18921,11 @@ class Daemon(object):
                 row = {'f': ' '.join(flags), 'at': int(now),
                        'since': int(was['since']) if was and was['f'] == flags and was.get('since')
                        else int(now)}
+                # Each flag's own (1.0.354): kept while the flag stays, whatever else comes and goes;
+                # a state written before kept its "since" for the flags it had.
+                if flags:
+                    row['fs'] = {f: int((was or {}).get('fs', {}).get(f) or (was or {}).get('since') or now)
+                                 if was and f in was['f'] else int(now) for f in flags}
                 # When the password and the account expire (1.0.352): for the directory report.
                 for k, v in (('pwx', (entry or {}).get('pw_expires')),
                              ('ax', (entry or {}).get('expires'))):
@@ -47430,7 +47437,9 @@ def dirrep_data(store, now=None):
         st = dir_state_read(r['v'])
         if st is not None:
             states[r['k'][len(DIR_STATE):]] = st
-    dirs = {str(r.get('name') or '').lower() for r in db.rows('SELECT name FROM directories')}
+    # Only those in use (1.0.354), as the daemon looks: one switched off left its owners "never looked at".
+    dirs = {str(r.get('name') or '').lower() for r in db.rows('SELECT name, enabled FROM directories')
+            if r.get('enabled') is None or int(r.get('enabled') or 0)}
     every = dir_check_every()
 
     def days(k):
@@ -47463,12 +47472,14 @@ def dirrep_data(store, now=None):
             continue
         c['last'] = max(c['last'], st['at'])
         c['first'] = min(c['first'] or st['at'], st['at'])
-        if not every or now - st['at'] > 2 * every + 3600:
+        # Not looked at for long: only while it is looked at by itself (1.0.354) - with that off,
+        # every account was "not looked at", right after Look now too.
+        if every and now - st['at'] > 2 * every + 3600:
             out['unchecked'].append(dict(row, at=st['at']))
         row = dict(row, since=st['since'], at=st['at'], pwx=st.get('pwx') or 0,
                    ax=st.get('ax') or 0)
         for f in st['f']:
-            out[f].append(row)
+            out[f].append(dict(row, since=st['fs'].get(f) or st['since']))
         c['wrong' if st['f'] else 'well'] += 1
         if pw_soon and row['pwx'] and now < row['pwx'] <= now + pw_soon * 86400 and \
                 not {'missing', 'pw_expired'} & set(st['f']):
@@ -47708,7 +47719,11 @@ def alerts_tick(daemon):
                 return
             cur = None
             if CONFIG.get('alerts') or CONFIG.get('report'):
-                cur = alerts_evaluate(store)['now']
+                # A fault here (1.0.354) no longer ends the tick: the reports after it went never.
+                try:
+                    cur = alerts_evaluate(store)['now']
+                except Exception as e:                  # noqa: BLE001
+                    log_sparing('alerts', 'the alerts: %s' % e, 'warn', every=900)
             if CONFIG.get('snmp') and CONFIG.get('snmp_traps'):
                 # SNMPv3 traps (1.0.182): what the alerts see, apart from the mails.
                 try:
@@ -47716,36 +47731,40 @@ def alerts_tick(daemon):
                                     alert_problems(store, 'en'))
                 except Exception as e:              # noqa: BLE001
                     log_sparing('snmp-traps', 'SNMPv3 traps: %s' % e, 'warn', every=900)
-            if CONFIG.get('report') and report_due() and \
-                    time.monotonic() - float(ALERT_WORK.get('report_fail') or -1e9) > 1800:
-                since, until, pid = report_period()
-                was_sent = store.get_meta('report:sent')
-                if was_sent != pid and claim_once(store, 'report:sent', pid):
-                    try:
-                        entry = report_send(store, since, until, reader=daemon.reader())
-                        # Its mail did not go and is not waiting for another try (1.0.296): mail
-                        # off, or refused for good - the period given back and tried again in
-                        # 30 min; it was kept as sent and that report never went.
-                        if not entry.get('ok') and entry.get('queued') != 'waiting':
-                            ALERT_WORK['report_fail'] = time.monotonic()
-                            if store.get_meta('report:sent') == pid:
-                                store.set_meta('report:sent', was_sent or '')
-                            log_sparing('report-fail', 'the report did not go: %s'
-                                        % entry.get('said'), 'warn', every=3600)
-                    except Exception as e:      # noqa: BLE001
-                        # The period given back (1.0.207): claimed before it was
-                        # made, a report that failed to be made was never tried again.
-                        # In 30 min, not each minute (1.0.320): a report too big for the reader's
-                        # time, or no address, was made again every minute.
-                        ALERT_WORK['report_fail'] = time.monotonic()
-                        if not isinstance(e, MailError):
-                            try:
+            try:
+                if CONFIG.get('report') and report_due() and \
+                        time.monotonic() - float(ALERT_WORK.get('report_fail') or -1e9) > 1800:
+                    since, until, pid = report_period()
+                    was_sent = store.get_meta('report:sent')
+                    if was_sent != pid and claim_once(store, 'report:sent', pid):
+                        try:
+                            entry = report_send(store, since, until, reader=daemon.reader())
+                            # Its mail did not go and is not waiting for another try (1.0.296): mail
+                            # off, or refused for good - the period given back and tried again in
+                            # 30 min; it was kept as sent and that report never went.
+                            if not entry.get('ok') and entry.get('queued') != 'waiting':
+                                ALERT_WORK['report_fail'] = time.monotonic()
                                 if store.get_meta('report:sent') == pid:
                                     store.set_meta('report:sent', was_sent or '')
-                            except Exception:   # noqa: BLE001
-                                pass
-                        log_sparing('report-fail', 'the report did not go: %s' % e, 'warn',
-                                    every=3600)
+                                log_sparing('report-fail', 'the report did not go: %s'
+                                            % entry.get('said'), 'warn', every=3600)
+                        except Exception as e:      # noqa: BLE001
+                            # The period given back (1.0.207): claimed before it was
+                            # made, a report that failed to be made was never tried again.
+                            # In 30 min, not each minute (1.0.320): a report too big for the reader's
+                            # time, or no address, was made again every minute.
+                            ALERT_WORK['report_fail'] = time.monotonic()
+                            if not isinstance(e, MailError):
+                                try:
+                                    if store.get_meta('report:sent') == pid:
+                                        store.set_meta('report:sent', was_sent or '')
+                                except Exception:   # noqa: BLE001
+                                    pass
+                            log_sparing('report-fail', 'the report did not go: %s' % e, 'warn',
+                                        every=3600)
+            except Exception as e:                      # noqa: BLE001
+                # Its own (1.0.354): a fault of the report each minute kept the directory report back.
+                log_sparing('report-fail', 'the report: %s' % e, 'warn', every=3600)
             # The directory report (1.0.352): as the report - once a period, claimed by one node,
             # given back when it did not go, tried again in 30 min.
             if CONFIG.get('dirrep') and report_due(key='dirrep') and \
@@ -47755,6 +47774,10 @@ def alerts_tick(daemon):
                 if was_sent != pid and claim_once(store, 'dirrep:sent', pid):
                     try:
                         entry = dirrep_send(store, reader=daemon.reader(), scheduled=True)
+                        # Kept as done, said as not sent (1.0.354): "this one went" it said. One that went
+                        # after one skipped (the period given back) is no longer "skipped".
+                        if entry.get('skipped') or store.get_meta('dirrep:quiet') == pid:
+                            store.set_meta('dirrep:quiet', pid if entry.get('skipped') else '')
                         if not entry.get('ok') and entry.get('queued') != 'waiting':
                             raise ValueError(entry.get('said') or 'not sent')
                     except Exception as e:      # noqa: BLE001
@@ -47773,6 +47796,14 @@ def alerts_tick(daemon):
     threading.Thread(target=go, name='otp-alerts', daemon=True).start()
 
 
+def _dirrep_went(store):
+    """(went, skipped) of this period of the directory report (1.0.354)."""
+    pid = report_period(key='dirrep')[2]
+    done = store.get_meta('dirrep:sent') == pid
+    quiet = done and store.get_meta('dirrep:quiet') == pid
+    return done and not quiet, quiet
+
+
 def alerts_view(store):
     lang = CONFIG.get('ui_lang') or 'en'
     st = _alert_state(store)
@@ -47788,7 +47819,7 @@ def alerts_view(store):
             'to': _alerts_to(), 'report_to': _alerts_to('report_to'),
             'dirrep_to': _alerts_to('dirrep_to'),
             'dirrep': {'on': bool(CONFIG.get('dirrep')), 'every': CONFIG.get('dirrep_every') or 'weekly',
-                       'sent': store.get_meta('dirrep:sent') == report_period(key='dirrep')[2],
+                       'sent': _dirrep_went(store)[0], 'quiet': _dirrep_went(store)[1],
                        'look_h': dir_check_every() // 3600},
             'mail': (CONFIG.get('mail_mode') or 'off') != 'off', 'lead': alerts_lead(store),
             'report': {'since': since, 'until': until, 'sent': store.get_meta('report:sent') == pid},
@@ -67515,6 +67546,7 @@ PREVIEW_TTL_S = 3 * 3600            # a window opened is good for that long
 PREVIEW_IDLE_S = 900                # the copy ends itself after that long with nothing asked
 PREVIEW_WAIT_S = 20.0               # one answer of the copy at most
 PREVIEW_FIRM = 'corp.example'
+PREVIEW_OTHER = 'partner.example'
 # What the pages ask for (admin/index.php's reads), and where.
 PREVIEW_READS = {
     'status': '/api/status', 'dashboard': '/api/dashboard', 'radius': '/api/radius',
@@ -67761,6 +67793,7 @@ class _PreviewHandler(ApiHandler):
         self._pbody = body if isinstance(body, dict) else {}
         self.server = type('S', (), {'daemon': d})()
         self.client_address = ('192.0.2.10', 50000)
+        self._held, self._failed = None, False
 
     @property
     def store(self):
@@ -67789,6 +67822,16 @@ def _pv_call(st, d, token, method, path, args, body=None):
     if not fn:
         return 404, {'ok': False, 'error': 'no such endpoint'}
     h = _PreviewHandler(st, d, method, path, args, token, body)
+    try:
+        return _pv_call_in(h, fn)
+    finally:
+        try:
+            h._release()
+        except Exception:                               # noqa: BLE001
+            pass
+
+
+def _pv_call_in(h, fn):
     try:
         got = fn(h)
         if got is None:
@@ -67850,6 +67893,10 @@ def _pv_seed(st, d, tokens):
                    'radius', rnd.choice(('vpn-gw', 'citrix', 'wifi-ctrl', 'ssh-jump')),
                    now - ago - 86400 * rnd.randint(20, 400), now - ago - 86400 * rnd.randint(1, 19), n))
     st.db.run('UPDATE tokens SET locked_until = ?, failures = 5 WHERE name = ?', (now + 600, names[10]))
+    # Another firm's few (1.0.354): what a token administrator kept to domains does not look after.
+    for u, full in (('jdoe', 'John Doe'), ('asmith', 'Alice Smith'), ('mbrown', 'Mark Brown')):
+        d.tokens.enroll('%s@%s' % (u, PREVIEW_OTHER), 'admin.demo', display=full,
+                        note='Partner firm')
     try:
         d.tokens.enroll_sent('ext.audit@' + PREVIEW_FIRM, 'admin.demo', 'mail', 'audit@partner.example',
                              display='External auditor')
@@ -67900,7 +67947,10 @@ def _pv_rules_in(st, req, have):
     if have.get('rules') == key:
         return
     roles = {req['r']: req['m']}
-    st.set_meta(RBAC_META, json.dumps({'roles': roles, 'scope': {'tokenadmin': req.get('s') or []},
+    # Kept to domains (1.0.354): the firm's own stand for them, partner.example is outside them - the
+    # domains themselves (dpmo.cz) left every token of corp.example out, and nothing could be done.
+    scope = [PREVIEW_FIRM] if req.get('s') else []
+    st.set_meta(RBAC_META, json.dumps({'roles': roles, 'scope': {'tokenadmin': scope},
                                        'at': 0, 'by': ''}))
     RBAC_CACHE.update(db=None, at=0.0, got=None)
     have['rules'] = key
@@ -67961,6 +68011,7 @@ def preview_copy_main():
         sys.exit(2)
     out = sys.stdout.buffer
     load_config(saved=None)
+    CONFIG.update(mail_from='otp@' + PREVIEW_FIRM, mail_from_name='Corp OTP')    # (1.0.354) only here
     sealing_key(make=True)
     st = Storage(open_db())
     st.db.make_tables()
@@ -67998,6 +68049,9 @@ def preview_copy_main():
             got = {'code': 500, 'body': {'ok': False, 'error': 'the practice copy: %s' % type(e).__name__}}
         out.write((json.dumps(got, default=str) + '\n').encode('utf-8'))
         out.flush()
+    top = os.environ.get('OTP_STATE', '')
+    if top.startswith(os.path.join(tempfile.gettempdir(), 'otp-practice-')):
+        shutil.rmtree(top, True)
     sys.exit(0)
 # ---- the console: otp run by its menus, on the server's own screen (1.0.130) --------
 # `otp --console` - and, with `otp --console-at-login on`, what root sees first

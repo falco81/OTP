@@ -737,7 +737,8 @@ $art_here = $me ? '' : otp_art_for(is_array($art_info) ? ($art_info['admin_art']
 $host    = (string) ($_SERVER['HTTP_HOST'] ?? php_uname('n'));
 $site    = (string) ($initial['site'] ?? '');
 $title   = $site !== '' ? $site . ' · OTP' : 'otp';
-$lang    = $pv_boot ? otp_lang_pick(['prefs' => ['lang' => substr((string) ($_GET['lang'] ?? ''), 0, 12)]], 'en')
+$pv_lang = $pv_boot ? (string) (((array) (((array) ($pv_boot['me'] ?? []))['prefs'] ?? []))['lang'] ?? '') : '';   /* (1.0.354) */
+$lang    = $pv_boot ? otp_lang_pick(['prefs' => ['lang' => substr($pv_lang !== '' ? $pv_lang : (string) ($_GET['lang'] ?? ''), 0, 12)]], 'en')
          : otp_lang_pick($me, (string) ($health['lang'] ?? 'cs'));
 // Listed is enough (1.0.265): the whole pack was read and decoded on every page drawn.
 $load    = $lang !== 'en' && isset(otp_langs()[$lang]);

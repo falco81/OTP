@@ -4,6 +4,20 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.354 — 8 December 2026
+
+**Fixed (directory report, practice window)**: bugs found in 1.0.352 and 1.0.353 - the directory report with the automatic look switched off, its NEW and "since", directories switched off, a period skipped said as sent; Look now turning for ever; the practice window for a token administrator kept to domains, its Mail texts pane, its throttle.
+
+### Fixed
+- **The directory report, the automatic look switched off**: every account with a directory was listed under *Not looked at* - right after **Look now** too - so the report was never empty and *not sent when all is well* never held. With the look off, an account is "not looked at" only when it never was.
+- **NEW and since when**: the date of a flag was the date the whole set of flags last changed - an account switched off months ago and then locked out was reported as newly switched off, and again when the lockout ended. Each flag now keeps its own date (a state written before keeps its date for the flags it had).
+- **A directory switched off** still counted for the report: its owners were listed as never looked at, while the look itself (rightly) passed them by. Only directories in use count now, as for the look.
+- **A period skipped** because there was nothing in it (*not sent when all is well*) said **This one went.** on Alerts and reports; it now says it had nothing in it and was not sent.
+- **The alerts' or the report's fault** every minute (a check that fails, the database refusing the report's counts) kept the directory report from going at all - each now has its own; the fault is still written to the log.
+- **Look now** on the Tokens page kept turning, and the button stayed greyed out, when the pages could not be asked any more (signed out, the daemon away): after six tries in a row, or at once when signed out, the button is given back.
+- **The practice window, a token administrator kept to domains** (Settings → Roles → *Its domains*): every token of the made-up firm was outside them - the list empty, every action refused. In the window the firm's corp.example now stands for those domains, and a few tokens of partner.example are outside them; the window's header says so.
+- **The practice window, Settings → Mail texts** threw an error and showed the mail a sliver high: the mail's picture is a frame of no origin of its own there. It is shown as it is (not written in).
+- **The practice window**: what is about the server itself was said as a fault in red, often twice; it is said as the practice copy's note, once. Tests of a code were refused after ten (the copy never gave the throttle's places back). Answers on their way when the window's pages loaded themselves again (a language chosen in them) could reach the new page's questions; each page's questions are its own now. A language chosen in the window is kept when its pages load again. The copy's temporary folder goes with it when it ends by itself.
 ## 1.0.353 — 7 December 2026
 
 **Added (roles)**: Settings → Roles → **Open as this role** - the real administration pages, clicked through as an account of the role sees them, in a window over the page. A practice copy with a made-up firm: nothing done in it reaches the server.
