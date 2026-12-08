@@ -1545,12 +1545,8 @@ class RadiusServer(object):
                 with self.seen_lock:
                     seen.pop(key, None)
             raise
-        if reply and not getattr(reply, 'sent', False):
-            try:
-                sock.sendto(reply, peer)
-            except OSError as e:
-                log_sparing('radius-send:%s' % ip, 'the answer to %s could not be sent: %s' % (ip, e),
-                            'warn', every=300)   # one line a place in 5 min (1.0.265), not one a reply
+        # Kept for a repeat before it is sent (1.0.355), not after: a repeat coming in between found
+        # the request "still being answered" and got nothing.
         if window:
             with self.seen_lock:
                 # A refusal still waiting out its delay is not handed to a
@@ -1563,6 +1559,12 @@ class RadiusServer(object):
                 elif key in seen:
                     seen[key] = (arrived, bytes(reply) if reply else None,
                                       getattr(reply, 'late_until', 0))
+        if reply and not getattr(reply, 'sent', False):
+            try:
+                sock.sendto(reply, peer)
+            except OSError as e:
+                log_sparing('radius-send:%s' % ip, 'the answer to %s could not be sent: %s' % (ip, e),
+                            'warn', every=300)   # one line a place in 5 min (1.0.265), not one a reply
         try:
             self.d.store.client_seen(client['id'])
         except Exception as e:                          # noqa: BLE001
@@ -1966,14 +1968,16 @@ class RadiusServer(object):
                 remember(bytes(reply), reply.late_until)
             self.later(min(delay, 10000) / 1000.0, sock, bytes(reply), peer)
         else:
+            # Kept before it is sent (1.0.355): kept after, a repeat quick enough came in between and
+            # got nothing.
+            if remember is not None:
+                remember(bytes(reply))
             try:
                 if sock is not None:
                     sock.sendto(bytes(reply), peer)
             except OSError as e:
                 log_sparing('radius-send:%s' % ip, 'the answer to %s could not be sent: %s' % (ip, e),
                             'warn', every=300)   # one line a place in 5 min (1.0.265), not one a reply
-            if remember is not None:
-                remember(bytes(reply))
         reply.sent = True
         try:
             self.write_down(pkt, client, ip, port, rid, arrived, d, code, reply, took, words, w)

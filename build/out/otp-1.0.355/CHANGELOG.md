@@ -4,6 +4,14 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.355 — 8 December 2026
+
+**Fixed (realms, RADIUS repeats)**: a realm saved under the name of a realm it takes into itself was refused; a NAS's repeat coming the moment the answer went got nothing.
+
+### Fixed
+- **A realm taken into another under its own name** (for example *corp* saved as *Corp*, taking the old *corp* in): meant to be allowed since 1.0.350, refused all the same with *there is a realm called corp already*. It is let through now, and the whole change - the realm taken in removed, this one written, the clients moved over - is done at once: a fault half way leaves everything as it was.
+- **RADIUS: a repeat right after the answer**: the answer to a sign-in was kept for the NAS's repeats only after it was sent. A repeat arriving in between found the request "still being answered" and was dropped, so the NAS heard nothing and could take the server for dead. It is now kept before it is sent - for refusals, accepts, challenges, accounting and Status-Server.
+
 ## 1.0.354 — 8 December 2026
 
 **Fixed (directory report, practice window)**: bugs found in 1.0.352 and 1.0.353 - the directory report with the automatic look switched off, its NEW and "since", directories switched off, a period skipped said as sent; Look now turning for ever; the practice window for a token administrator kept to domains, its Mail texts pane, its throttle.

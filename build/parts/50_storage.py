@@ -1706,7 +1706,10 @@ class Storage(object):
         for other in self.realms():
             if old and other['id'] == old['id']:
                 continue
-            if other['name'].lower() == name.lower():
+            # One taken into this one gives its name up (1.0.355): the check above lets it, this
+            # one refused it all the same.
+            if other['name'].lower() == name.lower() and \
+                    other['name'].lower() not in [str(x).lower() for x in absorb or []]:
                 raise ValueError('there is a realm called %s already' % name)
             if str(other.get('suffix') or '').lower() == suffix:
                 raise ValueError('the realm %s takes %s already' % (
@@ -1772,7 +1775,12 @@ class Storage(object):
                'position': list_position(data.get('position')),
                'note': str(data.get('note') or '')[:400], 'token_name': token_name,
                'methods': ','.join(methods), 'aliases': ','.join(aliases)}
-        with self.lock:
+        with self.lock, self.db.transaction():
+            # Those taken in gone first, all of it at once (1.0.355): its name written while
+            # another still had it was the database's own refusal, and a fault between the
+            # writes left half of it done.
+            for other in taken:
+                self.db.run('DELETE FROM realms WHERE id = ?', (int(other['id']),))
             if old:
                 self.db.update('realms', old['id'], row)
                 ident = old['id']
@@ -1784,8 +1792,7 @@ class Storage(object):
                 ident = self.db.insert('realms', row)
             for other in taken:
                 self._client_realms_rename(other['name'], name)
-                self.db.run('DELETE FROM realms WHERE id = ?', (int(other['id']),))
-            self._realms = None
+        self._realms = None
         return ident
 
     def clients_only_realm(self, name):
