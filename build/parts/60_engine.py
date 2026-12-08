@@ -83,6 +83,8 @@ def dir_state_read(v):
         return None
     return {'f': [f for f in str(e.get('f') or '').split() if f in DIR_FLAGS],
             'at': float(e.get('at') or 0), 'since': float(e.get('since') or e.get('at') or 0),
+            # Since when each flag (1.0.354): the whole set's "since" moved with any flag of it.
+            'fs': {k: fnum(v) for k, v in odict(e.get('fs')).items() if k in DIR_FLAGS and fnum(v)},
             # When the password and the account expire (1.0.352): 0 never, or not known.
             'pwx': fnum(e.get('pwx')), 'ax': fnum(e.get('ax'))}
 

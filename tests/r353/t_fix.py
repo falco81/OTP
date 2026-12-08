@@ -169,8 +169,12 @@ ok('3 ...nor its firewall', a['body'].get('practice') == 'host')
 # a token administrator for other domains
 c_, x = route('POST', '/api/preview', body={'action': 'open', 'role': 'tokenadmin', 'may': {}, 'scope': ['other.example']})
 a = post('token', {'action': 'unlock', 'name': 'dhorak@corp.example'}, x['pv'])
-ok('3 the domains of a token administrator: another\'s token refused, as it would be', a['code'] == 403 and
-   'other.example' in a['body'].get('error', ''), a)
+# Since 1.0.354 the made-up firm's corp.example stands for the domains set (every token was outside them),
+# and partner.example is outside them.
+ok('3 the domains of a token administrator: the firm\'s own stand for them', a['code'] == 200, a)
+a = post('token', {'action': 'unlock', 'name': 'jdoe@partner.example'}, x['pv'])
+ok('3 ...another firm\'s token refused, as it would be', a['code'] == 403 and
+   'corp.example' in a['body'].get('error', ''), a)
 c_, x = route('POST', '/api/preview', body={'action': 'open', 'role': 'readonly', 'may': {}})
 RO = x['pv']
 a = get('whoami', RO)

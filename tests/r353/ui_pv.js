@@ -54,7 +54,7 @@ async function settle(p, test) {
   if (SHOTS) await p.screenshot({ path: SHOTS + '/pv-tokens.png' });
   const got = await fr.evaluate(() => fetch('/admin/?api=status').then(() => 'reached', () => 'blocked'));
   ok('4 the frame cannot reach the server itself', got === 'blocked', got);
-  const own = reqs.filter(r => !r.main && r.url.indexOf('?api=') >= 0);
+  const own = reqs.filter(r => !r.main && r.url.indexOf('?api=') >= 0 && r.url.indexOf('?api=lang&') < 0);   // the language pack: a file of words, as the pages load it
   ok('4 ...and asked it for nothing (its questions went through the page around it)', own.length === 0, own.slice(0, 5));
   const said = await fr.evaluate(() => api('token', {action: 'disable', name: 'jnovak@corp.example'}).then(r => 'ok', e => 'ERR ' + e.message));
   const st = await fr.evaluate(() => api('token&name=' + encodeURIComponent('jnovak@corp.example')).then(d => d.token.state));

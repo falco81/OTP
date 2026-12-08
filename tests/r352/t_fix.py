@@ -138,6 +138,8 @@ st.set_meta(m.DIR_STATE + 'edvorak@corpnet.loc', json.dumps(s))
 # gone: switched off a month ago (not new); pkolar new
 s = json.loads(st.get_meta(m.DIR_STATE + 'gone@corpnet.cz'))
 s['since'] = int(NOW - 30 * 86400)
+# each flag's own date too (1.0.354: the report reads that one, when the state has it)
+s['fs'] = {f: s['since'] for f in (s.get('fs') or {})}
 st.set_meta(m.DIR_STATE + 'gone@corpnet.cz', json.dumps(s))
 
 # ---- 3. what the report holds ---------------------------------------------------------------

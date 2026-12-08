@@ -14047,7 +14047,17 @@ function drawTexts() {
     ms.forEach(function (m) {
       var b = el('button', 'tx-item' + (m.id === TX.id ? ' on' : ''));
       b.type = 'button';
-      b.appendChild(el('span', 'tx-item-t', m.short || m.title));
+      /* The same short name more than once in a group (1.0.354): its whole name under it - three
+         "The sign-in code by mail" could not be told apart (the VPN's, SSH's, the enrolment pages'). */
+      var twin = m.short && ms.filter(function (o) { return (o.short || o.title) === m.short; }).length > 1;
+      if (twin && m.title && m.title !== m.short) {
+        var tw = el('span', 'tx-item-w');
+        tw.appendChild(el('span', 'tx-item-t', m.short));
+        tw.appendChild(el('span', 'tx-item-d', m.title));
+        b.appendChild(tw);
+      } else {
+        b.appendChild(el('span', 'tx-item-t', m.short || m.title));
+      }
       var st = el('span', 'tx-item-s');
       var ch = TX.data.langs.filter(function (l) { return (m.saved[l].changed || []).length; });
       ch.forEach(function (l) { st.appendChild(noI18n(el('span', 'tag warn', l.toUpperCase()))); });
@@ -14175,6 +14185,9 @@ function txDrawMail(host, m) {
     frame.onload = function () {
       loading.remove();
       var doc = frame.contentDocument;
+      /* A frame with no origin of its own to reach (1.0.354): in the practice window the mail is
+         shown as it is, not written in - it threw, and stayed a sliver high. */
+      if (!doc) { frame.style.height = '720px'; return; }
       Array.prototype.forEach.call(doc.querySelectorAll('[data-slot]'), function (slot) {
         var f = txField(slot.getAttribute('data-slot'));
         if (!f) return;
@@ -18524,6 +18537,7 @@ function drawAlerts() {
     if (dr.on) {
       dn.appendChild(el('span', '', {daily: 'It goes every day.', weekly: 'It goes every week.', monthly: 'It goes every month.'}[dr.every] || ''));
       if (dr.sent) { dn.appendChild(document.createTextNode(' ')); dn.appendChild(el('span', '', 'This one went.')); }
+      if (dr.quiet) { dn.appendChild(document.createTextNode(' ')); dn.appendChild(el('span', '', 'This one had nothing in it and was not sent.')); }
       dn.appendChild(document.createTextNode(' '));
       if (dto.length) {
         dn.appendChild(el('span', '', 'It goes to'));
@@ -23569,6 +23583,7 @@ function tkDrawPicks(now) {
     wrap.appendChild(said);
     if (TOKADMIN) {
       var look = el('button', 'tk-pg-btn');
+      look.id = 'tk-dirlook';
       look.type = 'button';
       look.innerHTML = iconMarkup('refresh', 13);
       look.appendChild(el('span', '', 'Look now'));
@@ -23613,15 +23628,26 @@ function tkDirWatch(fresh) {
       /* Not yet begun right after the click: a few seconds given before "not busy" means done. */
       if (!d.dir_busy && (w.seen || Date.now() - w.from > 12000)) {
         TK_DIRW = null;
+        tkDirLookBack();
         if (fresh) toast('The owners\' accounts were looked at', 'good');
         tkDrawPicks(true);
         if (/^#tokens/.test(location.hash || '')) loadTokens();
         return;
       }
       w.t = setTimeout(tick, 2500);
-    }).catch(function () { w.t = setTimeout(tick, 5000); });
+    }).catch(function (e) {
+      if (TK_DIRW !== w) return;
+      /* Not for ever (1.0.354): signed out, or six times in a row not answered - the button given back. */
+      w.bad = (w.bad || 0) + 1;
+      if (w.bad >= 6 || (e && (e.status === 401 || e.status === 403))) { TK_DIRW = null; tkDirLookBack(); return; }
+      w.t = setTimeout(tick, 5000);
+    });
   };
   w.t = setTimeout(tick, 1500);
+}
+function tkDirLookBack() {
+  var b = $('tk-dirlook');
+  if (b) { b.classList.remove('spin'); b.disabled = false; }
 }
 
 /* ---- the filters folded away (1.0.347) ----------------------------------- */
@@ -25050,6 +25076,13 @@ function pvwLoad(role) {
     PVW.sub.appendChild(el('span', '', 'Signed in as'));
     PVW.sub.appendChild(noI18n(el('b', 'mono', ' ' + r.account)));
     PVW.sub.appendChild(el('span', '', ' · ' + RBAC_ROLE[role][0]));
+    /* Kept to domains (1.0.354): the made-up firm's stand for them. */
+    if (role === 'tokenadmin' && (RBAC.scope || []).length) {
+      PVW.sub.appendChild(el('span', '', ' · '));
+      var sc = el('span', 'pvw-scope', 'its domains are corp.example here, partner.example is outside them');
+      sc.title = sc.textContent;
+      PVW.sub.appendChild(sc);
+    }
     var f = document.createElement('iframe');
     f.className = 'pvw-frame';
     f.title = 'The pages as this role sees them';

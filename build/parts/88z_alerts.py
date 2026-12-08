@@ -1571,7 +1571,9 @@ def dirrep_data(store, now=None):
         st = dir_state_read(r['v'])
         if st is not None:
             states[r['k'][len(DIR_STATE):]] = st
-    dirs = {str(r.get('name') or '').lower() for r in db.rows('SELECT name FROM directories')}
+    # Only those in use (1.0.354), as the daemon looks: one switched off left its owners "never looked at".
+    dirs = {str(r.get('name') or '').lower() for r in db.rows('SELECT name, enabled FROM directories')
+            if r.get('enabled') is None or int(r.get('enabled') or 0)}
     every = dir_check_every()
 
     def days(k):
@@ -1604,12 +1606,14 @@ def dirrep_data(store, now=None):
             continue
         c['last'] = max(c['last'], st['at'])
         c['first'] = min(c['first'] or st['at'], st['at'])
-        if not every or now - st['at'] > 2 * every + 3600:
+        # Not looked at for long: only while it is looked at by itself (1.0.354) - with that off,
+        # every account was "not looked at", right after Look now too.
+        if every and now - st['at'] > 2 * every + 3600:
             out['unchecked'].append(dict(row, at=st['at']))
         row = dict(row, since=st['since'], at=st['at'], pwx=st.get('pwx') or 0,
                    ax=st.get('ax') or 0)
         for f in st['f']:
-            out[f].append(row)
+            out[f].append(dict(row, since=st['fs'].get(f) or st['since']))
         c['wrong' if st['f'] else 'well'] += 1
         if pw_soon and row['pwx'] and now < row['pwx'] <= now + pw_soon * 86400 and \
                 not {'missing', 'pw_expired'} & set(st['f']):
@@ -1849,7 +1853,11 @@ def alerts_tick(daemon):
                 return
             cur = None
             if CONFIG.get('alerts') or CONFIG.get('report'):
-                cur = alerts_evaluate(store)['now']
+                # A fault here (1.0.354) no longer ends the tick: the reports after it went never.
+                try:
+                    cur = alerts_evaluate(store)['now']
+                except Exception as e:                  # noqa: BLE001
+                    log_sparing('alerts', 'the alerts: %s' % e, 'warn', every=900)
             if CONFIG.get('snmp') and CONFIG.get('snmp_traps'):
                 # SNMPv3 traps (1.0.182): what the alerts see, apart from the mails.
                 try:
@@ -1857,36 +1865,40 @@ def alerts_tick(daemon):
                                     alert_problems(store, 'en'))
                 except Exception as e:              # noqa: BLE001
                     log_sparing('snmp-traps', 'SNMPv3 traps: %s' % e, 'warn', every=900)
-            if CONFIG.get('report') and report_due() and \
-                    time.monotonic() - float(ALERT_WORK.get('report_fail') or -1e9) > 1800:
-                since, until, pid = report_period()
-                was_sent = store.get_meta('report:sent')
-                if was_sent != pid and claim_once(store, 'report:sent', pid):
-                    try:
-                        entry = report_send(store, since, until, reader=daemon.reader())
-                        # Its mail did not go and is not waiting for another try (1.0.296): mail
-                        # off, or refused for good - the period given back and tried again in
-                        # 30 min; it was kept as sent and that report never went.
-                        if not entry.get('ok') and entry.get('queued') != 'waiting':
-                            ALERT_WORK['report_fail'] = time.monotonic()
-                            if store.get_meta('report:sent') == pid:
-                                store.set_meta('report:sent', was_sent or '')
-                            log_sparing('report-fail', 'the report did not go: %s'
-                                        % entry.get('said'), 'warn', every=3600)
-                    except Exception as e:      # noqa: BLE001
-                        # The period given back (1.0.207): claimed before it was
-                        # made, a report that failed to be made was never tried again.
-                        # In 30 min, not each minute (1.0.320): a report too big for the reader's
-                        # time, or no address, was made again every minute.
-                        ALERT_WORK['report_fail'] = time.monotonic()
-                        if not isinstance(e, MailError):
-                            try:
+            try:
+                if CONFIG.get('report') and report_due() and \
+                        time.monotonic() - float(ALERT_WORK.get('report_fail') or -1e9) > 1800:
+                    since, until, pid = report_period()
+                    was_sent = store.get_meta('report:sent')
+                    if was_sent != pid and claim_once(store, 'report:sent', pid):
+                        try:
+                            entry = report_send(store, since, until, reader=daemon.reader())
+                            # Its mail did not go and is not waiting for another try (1.0.296): mail
+                            # off, or refused for good - the period given back and tried again in
+                            # 30 min; it was kept as sent and that report never went.
+                            if not entry.get('ok') and entry.get('queued') != 'waiting':
+                                ALERT_WORK['report_fail'] = time.monotonic()
                                 if store.get_meta('report:sent') == pid:
                                     store.set_meta('report:sent', was_sent or '')
-                            except Exception:   # noqa: BLE001
-                                pass
-                        log_sparing('report-fail', 'the report did not go: %s' % e, 'warn',
-                                    every=3600)
+                                log_sparing('report-fail', 'the report did not go: %s'
+                                            % entry.get('said'), 'warn', every=3600)
+                        except Exception as e:      # noqa: BLE001
+                            # The period given back (1.0.207): claimed before it was
+                            # made, a report that failed to be made was never tried again.
+                            # In 30 min, not each minute (1.0.320): a report too big for the reader's
+                            # time, or no address, was made again every minute.
+                            ALERT_WORK['report_fail'] = time.monotonic()
+                            if not isinstance(e, MailError):
+                                try:
+                                    if store.get_meta('report:sent') == pid:
+                                        store.set_meta('report:sent', was_sent or '')
+                                except Exception:   # noqa: BLE001
+                                    pass
+                            log_sparing('report-fail', 'the report did not go: %s' % e, 'warn',
+                                        every=3600)
+            except Exception as e:                      # noqa: BLE001
+                # Its own (1.0.354): a fault of the report each minute kept the directory report back.
+                log_sparing('report-fail', 'the report: %s' % e, 'warn', every=3600)
             # The directory report (1.0.352): as the report - once a period, claimed by one node,
             # given back when it did not go, tried again in 30 min.
             if CONFIG.get('dirrep') and report_due(key='dirrep') and \
@@ -1896,6 +1908,10 @@ def alerts_tick(daemon):
                 if was_sent != pid and claim_once(store, 'dirrep:sent', pid):
                     try:
                         entry = dirrep_send(store, reader=daemon.reader(), scheduled=True)
+                        # Kept as done, said as not sent (1.0.354): "this one went" it said. One that went
+                        # after one skipped (the period given back) is no longer "skipped".
+                        if entry.get('skipped') or store.get_meta('dirrep:quiet') == pid:
+                            store.set_meta('dirrep:quiet', pid if entry.get('skipped') else '')
                         if not entry.get('ok') and entry.get('queued') != 'waiting':
                             raise ValueError(entry.get('said') or 'not sent')
                     except Exception as e:      # noqa: BLE001
@@ -1914,6 +1930,14 @@ def alerts_tick(daemon):
     threading.Thread(target=go, name='otp-alerts', daemon=True).start()
 
 
+def _dirrep_went(store):
+    """(went, skipped) of this period of the directory report (1.0.354)."""
+    pid = report_period(key='dirrep')[2]
+    done = store.get_meta('dirrep:sent') == pid
+    quiet = done and store.get_meta('dirrep:quiet') == pid
+    return done and not quiet, quiet
+
+
 def alerts_view(store):
     lang = CONFIG.get('ui_lang') or 'en'
     st = _alert_state(store)
@@ -1929,7 +1953,7 @@ def alerts_view(store):
             'to': _alerts_to(), 'report_to': _alerts_to('report_to'),
             'dirrep_to': _alerts_to('dirrep_to'),
             'dirrep': {'on': bool(CONFIG.get('dirrep')), 'every': CONFIG.get('dirrep_every') or 'weekly',
-                       'sent': store.get_meta('dirrep:sent') == report_period(key='dirrep')[2],
+                       'sent': _dirrep_went(store)[0], 'quiet': _dirrep_went(store)[1],
                        'look_h': dir_check_every() // 3600},
             'mail': (CONFIG.get('mail_mode') or 'off') != 'off', 'lead': alerts_lead(store),
             'report': {'since': since, 'until': until, 'sent': store.get_meta('report:sent') == pid},

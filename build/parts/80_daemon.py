@@ -1453,6 +1453,11 @@ class Daemon(object):
                 row = {'f': ' '.join(flags), 'at': int(now),
                        'since': int(was['since']) if was and was['f'] == flags and was.get('since')
                        else int(now)}
+                # Each flag's own (1.0.354): kept while the flag stays, whatever else comes and goes;
+                # a state written before kept its "since" for the flags it had.
+                if flags:
+                    row['fs'] = {f: int((was or {}).get('fs', {}).get(f) or (was or {}).get('since') or now)
+                                 if was and f in was['f'] else int(now) for f in flags}
                 # When the password and the account expire (1.0.352): for the directory report.
                 for k, v in (('pwx', (entry or {}).get('pw_expires')),
                              ('ax', (entry or {}).get('expires'))):

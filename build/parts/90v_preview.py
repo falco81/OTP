@@ -14,6 +14,7 @@ PREVIEW_TTL_S = 3 * 3600            # a window opened is good for that long
 PREVIEW_IDLE_S = 900                # the copy ends itself after that long with nothing asked
 PREVIEW_WAIT_S = 20.0               # one answer of the copy at most
 PREVIEW_FIRM = 'corp.example'
+PREVIEW_OTHER = 'partner.example'
 # What the pages ask for (admin/index.php's reads), and where.
 PREVIEW_READS = {
     'status': '/api/status', 'dashboard': '/api/dashboard', 'radius': '/api/radius',
@@ -260,6 +261,7 @@ class _PreviewHandler(ApiHandler):
         self._pbody = body if isinstance(body, dict) else {}
         self.server = type('S', (), {'daemon': d})()
         self.client_address = ('192.0.2.10', 50000)
+        self._held, self._failed = None, False
 
     @property
     def store(self):
@@ -288,6 +290,16 @@ def _pv_call(st, d, token, method, path, args, body=None):
     if not fn:
         return 404, {'ok': False, 'error': 'no such endpoint'}
     h = _PreviewHandler(st, d, method, path, args, token, body)
+    try:
+        return _pv_call_in(h, fn)
+    finally:
+        try:
+            h._release()
+        except Exception:                               # noqa: BLE001
+            pass
+
+
+def _pv_call_in(h, fn):
     try:
         got = fn(h)
         if got is None:
@@ -349,6 +361,10 @@ def _pv_seed(st, d, tokens):
                    'radius', rnd.choice(('vpn-gw', 'citrix', 'wifi-ctrl', 'ssh-jump')),
                    now - ago - 86400 * rnd.randint(20, 400), now - ago - 86400 * rnd.randint(1, 19), n))
     st.db.run('UPDATE tokens SET locked_until = ?, failures = 5 WHERE name = ?', (now + 600, names[10]))
+    # Another firm's few (1.0.354): what a token administrator kept to domains does not look after.
+    for u, full in (('jdoe', 'John Doe'), ('asmith', 'Alice Smith'), ('mbrown', 'Mark Brown')):
+        d.tokens.enroll('%s@%s' % (u, PREVIEW_OTHER), 'admin.demo', display=full,
+                        note='Partner firm')
     try:
         d.tokens.enroll_sent('ext.audit@' + PREVIEW_FIRM, 'admin.demo', 'mail', 'audit@partner.example',
                              display='External auditor')
@@ -399,7 +415,10 @@ def _pv_rules_in(st, req, have):
     if have.get('rules') == key:
         return
     roles = {req['r']: req['m']}
-    st.set_meta(RBAC_META, json.dumps({'roles': roles, 'scope': {'tokenadmin': req.get('s') or []},
+    # Kept to domains (1.0.354): the firm's own stand for them, partner.example is outside them - the
+    # domains themselves (dpmo.cz) left every token of corp.example out, and nothing could be done.
+    scope = [PREVIEW_FIRM] if req.get('s') else []
+    st.set_meta(RBAC_META, json.dumps({'roles': roles, 'scope': {'tokenadmin': scope},
                                        'at': 0, 'by': ''}))
     RBAC_CACHE.update(db=None, at=0.0, got=None)
     have['rules'] = key
@@ -460,6 +479,7 @@ def preview_copy_main():
         sys.exit(2)
     out = sys.stdout.buffer
     load_config(saved=None)
+    CONFIG.update(mail_from='otp@' + PREVIEW_FIRM, mail_from_name='Corp OTP')    # (1.0.354) only here
     sealing_key(make=True)
     st = Storage(open_db())
     st.db.make_tables()
@@ -497,4 +517,7 @@ def preview_copy_main():
             got = {'code': 500, 'body': {'ok': False, 'error': 'the practice copy: %s' % type(e).__name__}}
         out.write((json.dumps(got, default=str) + '\n').encode('utf-8'))
         out.flush()
+    top = os.environ.get('OTP_STATE', '')
+    if top.startswith(os.path.join(tempfile.gettempdir(), 'otp-practice-')):
+        shutil.rmtree(top, True)
     sys.exit(0)
