@@ -2328,6 +2328,13 @@ function showMade(made, mailed) {
          a click on it shows them. */
       stepsUnder(m, mailed.steps);
     }
+    if (made.hidden) {
+      /* Not shown to this role (1.0.356): the mail has it. */
+      var hn = el('p', 'note', 'Its QR code, key and recovery codes are not shown here - your role sends a new token to its owner by mail only.');
+      hn.id = 'tk-made-hidden';
+      body.appendChild(hn);
+      return;
+    }
     var grid = el('div', 'enrol');
     var qr = el('div', 'qrbox');
     var img = el('img'); img.src = made.qr; img.alt = 'QR code';
@@ -2351,7 +2358,7 @@ function showMade(made, mailed) {
       made.scratch.forEach(function (x) { c.appendChild(noI18n(el('span', '', x))); });
       body.appendChild(c);
     }
-  }, [{words: 'Print', icon: 'download', go: printModal}, {words: 'Close', close: true}], 'medium');
+  }, (made.hidden ? [] : [{words: 'Print', icon: 'download', go: printModal}]).concat([{words: 'Close', close: true}]), 'medium');
 }
 
 /** Make a token - or replace one: for whom (found in the directory as one
@@ -2417,6 +2424,17 @@ function makeToken(name) {
     sec2.appendChild(warn);
     body.appendChild(sec2);
     if (off) send._input.disabled = true;
+    /* A role that does not see a new token (1.0.356): it goes to its owner by mail, or is not made. */
+    var seeNew = rbacKey('tok.made');
+    if (!seeNew) {
+      send._input.checked = true;
+      send._input.disabled = true;
+      var mo = el('p', 'note ' + (off ? 'bad' : 'warn') + ' small', off
+        ? 'Your role does not see a new token\'s QR code, and sending mail is switched off - a full administrator makes it.'
+        : 'Your role does not see a new token\'s QR code or key: it goes to its owner by mail, and is shown nowhere here.');
+      mo.id = 'tk-made-mail';
+      sec2.insertBefore(mo, g2);
+    }
     var mobile = '', dirMail = '', looked = false, destByHand = false;
     dest.addEventListener('input', function () { destByHand = !!dest.value.trim(); destSay(); });
     var destSay = function () {
@@ -2484,7 +2502,7 @@ function makeToken(name) {
       looked = true;
       destFill();
       if (mail && (!byHand || !addr.value)) { addr.value = mail; byHand = false; }
-      if (mail && !off && !send._get()) { send._input.checked = true; autoSend = true; paint(); }
+      if (mail && !off && !send._get()) { send._input.checked = true; autoSend = seeNew; paint(); }
     };
     var asked = '', lookup = null;
     var ask = function () {
@@ -2534,6 +2552,7 @@ function makeToken(name) {
           .then(function () { busy(button, false); });
         return;
       }
+      if (!seeNew && off) { said.className = 'said bad'; said.textContent = 'sending mail is switched off - your role makes a token only to go by mail'; return; }
       if (send._get() && !addr.value.trim()) { said.className = 'said bad'; said.textContent = 'a mail address to send it to'; return; }
       busy(button, true);
       api('token', {action: 'enroll', name: who.value, pending: pend._get(), note: note.value,
@@ -2560,6 +2579,7 @@ function showSentToken(made, words) {
     body.appendChild(el('p', 'note good', words || ''));
     body.appendChild(el('p', 'note', 'After the directory password the VPN asks for a code in a second window; it is sent '
       + (made.kind === 'mail' ? 'by e-mail' : 'by SMS') + ' to ' + made.dest + '.'));
+    if (made.hidden) body.appendChild(el('p', 'note', 'Its recovery codes are not shown to your role: somebody who may see them makes new ones when they are needed.'));
     if ((made.scratch || []).length) {
       body.appendChild(el('h3', 'peek-h', 'Recovery codes'));
       body.appendChild(el('p', 'note', 'Each works once in place of a sent code. Hand them to the person: they are not shown again unless showing keys is switched on.'));
@@ -24493,6 +24513,7 @@ var RBAC_INFO = {
   'view.note': ['The note', 'What a token\'s note says.', 'edit'],
   'view.dir': ['The owner\'s account', 'What the directory last said: switched off, locked, gone.', 'person'],
   'view.mailed': ['Where the QR code went', 'The address the token was last mailed to, and when.', 'mail'],
+  'tok.made': ['See a new token when making it', 'Its QR code, key and recovery codes on the screen, once - on, as before. Off: the token goes to its owner by mail only.', 'token'],
   'tok.qr': ['See the QR code and key', 'What the phone scans - a new key waiting too. Every look is an event.', 'key'],
   'tok.code': ['See the code now', 'The code the phone shows this half minute - it signs that person in.', 'clock'],
   'tok.codes': ['See the recovery codes', 'The ones left, to read out to their owner. Every look is an event.', 'list'],
@@ -24670,7 +24691,7 @@ function rbacDraw() {
   [['see', 'What they see', 'The tabs and the lists. A tab switched off is not shown, and the server does not answer what is on it.', 'eye'],
    ['view', 'What they see of a token', 'Switched off, that piece is not sent to the page at all - the list and the token\'s window show it empty.', 'token'],
    ['do', 'What they do with tokens', 'Switched off, the button is greyed out and says why; the server refuses it too.', 'edit'],
-   ['key', 'The keys of tokens', 'Each of these hands a way to sign somebody in over. Off, as before: a full administrator\'s alone. Every use is written down as an event.', 'key']].forEach(function (grp) {
+   ['key', 'The keys of tokens', 'Each of these hands a way to sign somebody in over. Off, as before: a full administrator\'s alone - but the first, a token one makes, shown as it always was. Every use is written down as an event.', 'key']].forEach(function (grp) {
     var keys = rbacKeys(role).filter(function (k) { return k.kind === grp[0]; });
     if (!keys.length) return;
     var card = el('div', 'card rbac-card rbac-grp rbac-g-' + grp[0]);
@@ -24703,7 +24724,7 @@ function rbacDraw() {
     if (grp[0] === 'key' && !d.show_key) {
       var nk = el('p', 'note warn small rbac-keynote');
       nk.innerHTML = iconMarkup('lock', 14);
-      nk.appendChild(el('span', '', 'Showing keys is switched off on Settings - The tokens: these do nothing now - a full administrator does not see them either.'));
+      nk.appendChild(el('span', '', 'Showing keys is switched off on Settings - The tokens: these do nothing now - a full administrator does not see them either. A token one makes is shown all the same, where the first allows it.'));
       card.appendChild(nk);
     }
     var list = el('div', 'rbac-list');
