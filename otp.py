@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.356'
+__version__ = '1.0.357'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -5428,6 +5428,7 @@ def _dump_tables_child(out):
         except (OSError, ValueError):
             pass
         env = dict(os.environ)
+        env['OTP_DUMP_CHILD'] = '1'         # asked by otp itself: no event of its own (1.0.357)
         r = subprocess.run([sys.executable, '-I', os.path.abspath(__file__), '--dump-copy'],
                            stdout=f.fileno(), stderr=subprocess.PIPE, env=env,
                            timeout=6 * 3600)
@@ -17827,6 +17828,23 @@ CLI_EVENTS_FILE = RUN_DIR / 'cli-events.jsonl'
 CLI_EVENTS_MOST = 256 * 1024
 
 
+def setting_was(k, new, olds):
+    """' (was OLD)' of a setting changed (1.0.357) - '' when it was not known or is the same; a secret
+    is *** on both sides (or "" when there was none). Never raises."""
+    try:
+        if k not in olds:
+            return ''
+        old = olds[k]
+        if k in SECRET_KEYS:
+            return ' (was %s)' % ('***' if old not in (None, '') else '""')
+        o = json.dumps(old, ensure_ascii=False, default=str, sort_keys=True)
+        if o == json.dumps(new, ensure_ascii=False, default=str, sort_keys=True):
+            return ''
+        return ' (was %s)' % (o if len(o) <= 120 else o[:117] + '...')
+    except Exception:                                   # noqa: BLE001
+        return ''
+
+
 def cli_event_spool(kind, words, level='info', who=''):
     """An event written on the command line (the console too) put by for the daemon to send to
     the SIEM and isemon (1.0.331): only the daemon sends, and it was told of its own events
@@ -17841,6 +17859,12 @@ def cli_event_spool(kind, words, level='info', who=''):
         return
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        if os.geteuid() == 0 and os.fstat(fd).st_uid == 0:
+            # Made by root (the HA commands, 1.0.357): the otp account's, or the daemon could
+            # never take it, nor the next command add to it.
+            ids = service_ids()
+            if ids:
+                os.fchown(fd, ids[0], ids[1])
         if os.fstat(fd).st_size + len(line) <= CLI_EVENTS_MOST:
             os.write(fd, line)
     except OSError:
@@ -18459,7 +18483,7 @@ def backup_room_check(store, folder=None):
                                                          need >> 20))
 
 
-def make_backup(store, why='by hand'):
+def make_backup(store, why='by hand', by=''):
     """A copy of everything into the backups folder - and the key that opens
     the tokens beside it, because one without the other is nothing."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -18521,7 +18545,8 @@ def make_backup(store, why='by hand'):
                 f.unlink()
             except OSError:
                 pass
-    store.add_event('backups', 'a copy of the database was made (%s): %s' % (why, out.name))
+    store.add_event('backups', 'a copy of the database was made (%s): %s' % (why, out.name),
+                    who=by)                             # who (1.0.357)
     return out
 
 
@@ -19271,6 +19296,19 @@ class Daemon(object):
                             'not from %s' % (', '.join(sorted(file_side)), node, node_name()))
         db_side = {k: v for k, v in checked.items() if k not in FILE_ONLY_KEYS}
         saved_now = self.store.settings_saved()
+        # Each value as it was, read before anything is written (1.0.357): the event says old and new.
+        olds = {}
+        for k in checked:
+            try:
+                dflt = FILE_CONFIG.get(k, DEFAULTS.get(k))
+                if k in NODE_KEYS and many and cluster_wide:
+                    olds[k] = saved_now.get(k, dflt)
+                elif k in NODE_KEYS and many and node != node_name():
+                    olds[k] = saved_now.get(k + '@' + node, saved_now.get(k, dflt))
+                else:
+                    olds[k] = CONFIG.get(k, dflt)
+            except Exception:                           # noqa: BLE001
+                pass
         # The proxy's uses kept as rows of their own, off too (1.0.206): a 0 equal
         # to the default was dropped, and the setting of before 1.0.202 that
         # keeps a proxy on for the updates switched them on again at once. The
@@ -19334,9 +19372,10 @@ class Daemon(object):
                 log('the directory sign-ins could not be ended: %s' % e, 'warn')
         if checked:
             self.store.add_event('settings', 'changed: %s' % ', '.join(
-                '%s%s=%s' % (k, ('@' + node) if (k in NODE_KEYS and many and not cluster_wide)
-                             else '',
-                         '***' if k in SECRET_KEYS else json.dumps(v, ensure_ascii=False))
+                '%s%s=%s%s' % (k, ('@' + node) if (k in NODE_KEYS and many and not cluster_wide)
+                               else '',
+                               '***' if k in SECRET_KEYS else json.dumps(v, ensure_ascii=False),
+                               setting_was(k, v, olds))
                 for k, v in sorted(checked.items())), who=by)
         self.changed('settings')
         self.reload_all()
@@ -20564,7 +20603,7 @@ def db_move(store, c, by):
         progress(0, 0, 'making a copy of what is here')
         began = time.time()
         before = store.counts()
-        copy = make_backup(store, 'before moving, by %s' % by)
+        copy = make_backup(store, 'before moving, by %s' % by, by=by)
         whole = sum(before.values())
         far = db_open(c)
         tally = {}
@@ -21581,7 +21620,7 @@ def kept_dumps(engine):
     return out
 
 
-def make_dump(store, label='daily', folder=None):
+def make_dump(store, label='daily', folder=None, by=''):
     """A dump of the database in use by its own engine's program - or, where
     that program is not on this machine, a portable copy in its place."""
     engine = store.db.engine
@@ -21649,9 +21688,10 @@ def make_dump(store, label='daily', folder=None):
     _write_key_beside(target)
     if folder == DUMP_DIR:
         _prune(DUMP_DIR, 'o[tp][tp]-*', int(CONFIG.get('backup_keep') or 14))
-    store.add_event('backups', 'made %s (%s): %s' % (
+    store.add_event('backups', 'made %s (%s%s): %s' % (
         DUMP_WORDS[kind], {'daily': 'every night', 'by-hand': 'by hand',
-                           'download': 'to be downloaded'}.get(label, label), target.name))
+                           'download': 'to be downloaded'}.get(label, label),
+        (', by %s' % by) if by else '', target.name), who=by)     # who (1.0.357)
     return target
 
 
@@ -22057,7 +22097,7 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
                              'both nodes use: in a cluster it cannot be put back - every token '
                              'would be refused on both nodes. Put it back with its .key file '
                              '(the key must be the cluster\'s), or a copy made in this cluster')
-    safety = make_backup(store, 'before putting %s back, by %s' % (from_name or 'a file', by))
+    safety = make_backup(store, 'before putting %s back, by %s' % (from_name or 'a file', by), by=by)
     # The link between the databases describes the machines, not the data
     # (1.0.104): the authority and each node's steps as they are now stay;
     # a copy without them leaves them, one from before keeps no older ones.
@@ -22369,7 +22409,7 @@ def db_erase_job(store, groups, tidy, by):
 
     def work(progress):
         progress(0, len(tables) + 2, 'making a copy first')
-        copy = make_backup(store, 'before erasing, by %s' % by)
+        copy = make_backup(store, 'before erasing, by %s' % by, by=by)
         gone = {}
         for i, (t, n) in enumerate(tables):
             progress(i + 1, len(tables) + 2, 'emptying %s' % n)
@@ -23993,9 +24033,18 @@ def mailq_view(rec):
 MAILQ_RETRY_WHY = {}
 
 
+def mailq_which(items, most=10):
+    """'ID (to), ...' of mails of the outgoing mail for the events (1.0.357): the first ten, and how
+    many more."""
+    said = ['%s (%s)' % (q, ', '.join(str(x) for x in (to if isinstance(to, (list, tuple)) else [to] if to else
+                                                      []))[:160] or '?') for q, to in items[:most]]
+    return ', '.join(said) + (' and %d more' % (len(items) - most) if len(items) > most else '')
+
+
 def mailq_retry(store, qids, by=''):
     """Tried again now, on this node - whichever node it waited on."""
     done, skipped = [], []
+    which = []
     MAILQ_RETRY_WHY.clear()
     for qid in qids:
         rec, raw = mailq_read(store, qid)
@@ -24016,11 +24065,12 @@ def mailq_retry(store, qids, by=''):
         rec.update(state='waiting', next_at=0, node=node_name())
         if mailq_cas(store, qid, raw, rec):
             done.append(qid)
+            which.append((qid, rec.get('to') or []))
         else:
             skipped.append(qid)
     if done:
         store.add_event('mail', '%s asked for %d mail(s) of the outgoing mail to be sent again '
-                        'now' % (by or 'somebody', len(done)), who=by or None)
+                        'now: %s' % (by or 'somebody', len(done), mailq_which(which)), who=by or None)
         threading.Thread(target=lambda: [mailq_attempt(store, q) for q in done],
                          name='mail-again', daemon=True).start()
     return done, skipped
@@ -24028,12 +24078,20 @@ def mailq_retry(store, qids, by=''):
 
 def mailq_drop(store, qids, by=''):
     n = 0
+    which = []
     for qid in qids:
-        n += int(store.drop_meta(MAILQ_PREFIX + qid) or 0)
+        try:
+            rec = mailq_read(store, qid)[0] or {}       # which mail, for the event (1.0.357)
+        except Exception:                               # noqa: BLE001
+            rec = {}
+        got = int(store.drop_meta(MAILQ_PREFIX + qid) or 0)
+        n += got
         store.drop_meta(MAILB_PREFIX + qid)
+        if got:
+            which.append((qid, odict(rec).get('to') or []))
     if n:
-        store.add_event('mail', '%s took %d mail(s) out of the outgoing mail' % (
-            by or 'somebody', n), 'warn', who=by or None)
+        store.add_event('mail', '%s took %d mail(s) out of the outgoing mail: %s' % (
+            by or 'somebody', n, mailq_which(which)), 'warn', who=by or None)
     return n
 
 
@@ -29141,7 +29199,7 @@ def ha_resync_job(store, by):
             steps.append(t)
             progress(len(steps), 8, t)
         progress(0, 8, 'making a copy of what is here first')
-        copy = make_backup(store, 'before rebuilding from the other node, by %s' % by)
+        copy = make_backup(store, 'before rebuilding from the other node, by %s' % by, by=by)
         remote = ha_peer_db()
         try:
             got = ha_rebuild(store.db, remote, ha_slot_set(),
@@ -38461,7 +38519,7 @@ def net_trial_start(store, job, by):
                     'warn', who=by)
 
 
-def net_go_back(daemon, job, why):
+def net_go_back(daemon, job, why, by=''):
     """The old network asked for, on this node - the same job the other way."""
     store = daemon.store
     me = node_name()
@@ -38484,7 +38542,7 @@ def net_go_back(daemon, job, why):
         state='going back')
     # In the events too (1.0.242): mailed, as the firewall's and the SSH server's are.
     store.add_event('settings', '%s went back to the network it had before (%s): %s'
-                    % (me, odict(back.get('ipv4')).get('addr') or '?', why), 'warn')
+                    % (me, odict(back.get('ipv4')).get('addr') or '?', why), 'warn', who=by)   # who (1.0.357)
 
     try:
         net_ask(store, me, back, 'otp (%s)' % why, rollback=True, maint=bool(job.get('maint')),
@@ -38520,7 +38578,7 @@ def net_trial_tick(daemon, job):
                 'at': time.time()}))
         return
     if back.get('id') == job.get('id'):
-        net_go_back(daemon, job, 'put back by %s' % back.get('by'))
+        net_go_back(daemon, job, 'put back by %s' % back.get('by'), by=str(back.get('by') or ''))
         return
     if time.time() > fnum(job.get('trial_until')):
         wait = net_trial_back_wait(store, job)
@@ -38650,11 +38708,11 @@ def fw_trial_answer(store, act, by):
         store.add_event('settings', '%s kept the change of the firewall and access' % by,
                         who=by)
         return 'kept'
-    fw_put_back(store, trial, 'put back by %s' % by)
+    fw_put_back(store, trial, 'put back by %s' % by, by=by)
     return 'what was there before comes back - each node puts it in within a few seconds'
 
 
-def fw_put_back(store, trial, why):
+def fw_put_back(store, trial, why, by=''):
     was = trial.get('was') or {}
     # Put back as something said (1.0.146): a firewall never set before went
     # back as "not set", which root reads as "leave it as it is" - and the
@@ -38671,7 +38729,7 @@ def fw_put_back(store, trial, why):
     store.set_meta('fw:trial', json.dumps(trial))
     store.add_event('settings', 'the firewall and access went back to what they were before '
                     '%s: %s' % (time.strftime('%H:%M', time.localtime(trial.get('at') or 0)),
-                                why), 'warn')
+                                why), 'warn', who=by)               # who (1.0.357)
     log('the firewall went back: %s' % why, 'warn')
 
 
@@ -39465,6 +39523,7 @@ def osup_clear(store, by):
         cl[n] = {k: {'mark': _osup_mark(p), 'last': (p.get('lines') or [''])[-1]}
                  for k, p in parts.items() if p.get('lines')}
     store.set_meta('host:osup:cleared', json.dumps(cl))
+    store.add_event('settings', '%s cleared the window of the updates of the system' % by, who=by)   # 1.0.357
 
 
 def osup_check_ask(store, nodes, by):
@@ -39474,6 +39533,9 @@ def osup_check_ask(store, nodes, by):
     for n in nodes:
         store.set_meta(node_key('host:osup:checkwant', n),
                        json.dumps({'id': secrets.token_hex(6), 'by': by, 'at': time.time()}))
+    # The pages, the command line and the schedule alike (1.0.357).
+    store.add_event('settings', '%s asked %s to look for updates of the system' % (by, ', '.join(nodes)),
+                    who=by)
     return nodes
 
 
@@ -40933,7 +40995,39 @@ def _node_ask_run(daemon, kind, want):
             got = {'ok': False, 'error': str(e)[:300]}
         got = dict(got or {}, id=want['id'], at=time.time(), node=node_name())
         store.set_meta('ask:got:%s:%s' % (kind, node_name()), json.dumps(got, default=str))
+        node_ask_told(store, kind, want, got)
     threading.Thread(target=go, name='otp-ask-' + kind, daemon=True).start()
+
+
+# The tests whose route writes nothing itself (1.0.357): each node's answer in the events, under who
+# asked it - Proxy, the database's encryption, SNMP, the arbiter, the clocks were tried unseen.
+NODE_ASK_TOLD = {'proxy': 'the proxy', 'dbtls_probe': 'encryption to the database server',
+                 'split_arbiter': 'the arbiter of the split', 'clock_try': 'the reference clocks',
+                 'snmp': 'SNMPv3'}
+
+
+def node_ask_told(store, kind, want, got):
+    """"X tested ... on NODE: it worked / it did not work: why" (1.0.357) - never raises."""
+    what = NODE_ASK_TOLD.get(kind)
+    if not what:
+        return
+    try:
+        args = odict(want.get('args'))
+        by = str(want.get('by') or args.get('by') or '')
+        if kind == 'snmp':
+            what = 'a test trap of SNMPv3' if args.get('what') == 'trap' else 'its own SNMPv3 agent'
+        elif kind == 'proxy':
+            what = 'the proxy with %s' % (got.get('url') or args.get('url') or 'its own address')
+        elif kind == 'dbtls_probe' and args.get('mode'):
+            what = 'encryption to the database server (%s)' % args.get('mode')
+        why = got.get('error') or got.get('said') or next(
+            (x.get('said') for x in got.get('steps') or [] if isinstance(x, dict) and x.get('ok') is False), '')
+        said = 'it worked' if got.get('ok') else 'it did not work' + (
+            ': %s' % scrub_secret(str(why))[:200] if why else '')
+        store.add_event('settings', '%s tested %s on %s: %s' % (by or 'somebody', what, node_name(), said),
+                        'info' if got.get('ok') else 'warn', who=by)
+    except Exception as e:                              # noqa: BLE001
+        log('the test of %s could not be written down: %s' % (kind, e), 'warn')
 
 
 def node_ask(daemon, kind, args, by):
@@ -48981,6 +49075,10 @@ def rename_from_opt(say=print):
         # Written as given: the old names stay explicit, the new are the
         # defaults and drop out.
         write_file_settings(changes)
+        # In the events (1.0.357): the names only - never the password.
+        cli_note('settings', '%s moved the database from the names of opt to those of otp: %s' % (
+            cli_who(), ', '.join('%s=%s' % (k, changes[k]) for k in sorted(changes)
+                                 if k not in SECRET_KEYS)), 'warn')
     return 0
 
 
@@ -49472,6 +49570,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             if got is not None:
                 self.send_json(got if 'ok' in got else dict(ok=True, **got))
         except ApiError as e:
+            # A refusal written down (1.0.357): a role, a switch, high security, too many tries.
+            if e.status in (403, 429) or 'high security is on' in str(e):
+                refusal_note(self, method, path, e.status, str(e))
             # What went wrong in detail - a domain controller's name, a bind
             # DN - only to somebody signed in (1.0.33); the rest is in the log.
             detail = e.detail if self._signed_in() else None
@@ -49483,6 +49584,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_json(said, e.status)
         except (ValueError, BadSetting, RadiusError) as e:
             said = str(e)
+            if 'high security is on' in said:
+                refusal_note(self, method, path, 400, said)     # (1.0.357)
             if said.startswith(('invalid literal for int()', 'could not convert string to float',
                                 'cannot convert float')):
                 # Python's words for a field that is not a number (1.0.103).
@@ -49837,6 +49940,154 @@ def route(method, path):
         ROUTES[(method, path)] = fn
         return fn
     return wrap
+
+
+# ---- every action in the events, for a SIEM (1.0.357) --------------------------------------------
+# What anybody did, set or looked at is an event, with who did it. What can come many times a minute
+# - a refusal, a column dragged, a name typed letter by letter into a box that asks the directory -
+# is written at most once a minute per person and thing, and the next one says how many were left
+# out. Kept in this process's memory: each node of a cluster spares its own.
+EVENT_SPARING = {}
+EVENT_SPARING_LOCK = threading.Lock()
+EVENT_SPARING_S = 60
+
+
+def event_sparing(store, kind, key, words, level='info', who='', every=EVENT_SPARING_S):
+    """The event - unless one of the same `key` was written in the last `every` s: then only
+    counted, and said with the next one. True when it was written."""
+    t = time.time()
+    with EVENT_SPARING_LOCK:
+        at, left = EVENT_SPARING.get(key, (0.0, 0))
+        if t - at < every:
+            EVENT_SPARING[key] = (at, left + 1)
+            return False
+        EVENT_SPARING[key] = (t, 0)
+        if len(EVENT_SPARING) > 5000:
+            for k in [k for k, v in EVENT_SPARING.items() if t - v[0] >= every and not v[1]]:
+                EVENT_SPARING.pop(k, None)
+            if len(EVENT_SPARING) > 10000:
+                EVENT_SPARING.clear()
+    if left:
+        many = '%d more time%s' % (left, '' if left == 1 else 's')
+        words += (' (and %s in the last minute)' % many if t - at < 2 * every else
+                  ' (and %s in the minute after %s)' % (many, time.strftime('%H:%M', time.localtime(at))))
+    store.add_event(kind, words, level, who=who)
+    return True
+
+
+def who_said(name):
+    """A name as somebody typed it, fit for an event's who (1.0.357): no line breaks or other
+    control characters, 190 characters at most."""
+    return re.sub(r'[\x00-\x1f\x7f]+', ' ', str(name or '')).strip()[:190]
+
+
+def words_short(v, most=120):
+    """A value said in an event (1.0.357): on one line, cut to `most` characters."""
+    if isinstance(v, (list, tuple)):
+        v = ', '.join(str(x) for x in v)
+    v = re.sub(r'\s+', ' ', str('' if v is None else v)).strip()
+    return v if len(v) <= most else v[:most - 1] + '…'
+
+
+def names_said(names, most=20):
+    """The first `most` names, and how many more (1.0.357)."""
+    names = [str(n) for n in names]
+    return ', '.join(names[:most]) + (' and %d more' % (len(names) - most) if len(names) > most else '')
+
+
+ROW_SAME = ('id', 'created', 'last_seen', 'position', 'secret_set', 'secret_lost', 'bind_pw_set',
+            'bind_pw_lost', 'ca_says', 'ca_list', 'ip_hosts', 'alias_tokens')
+
+
+def row_changes(old, new, secret=None):
+    """What a save changed in a row (1.0.357): "field old -> new" for each plain field; for a
+    secret (`secret`: field -> the words saying it changed) only that - never its value."""
+    secret = secret or {}
+    old, new = old or {}, new or {}
+    out = []
+    for k in sorted(set(old) | set(new)):
+        if k in ROW_SAME or k.startswith('_'):
+            continue
+        a, b = old.get(k), new.get(k)
+        if a == b or (a in (None, '', []) and b in (None, '', [])):
+            continue
+        if k in secret:
+            out.append(secret[k])
+        else:
+            out.append('%s %s -> %s' % (k, words_short(a, 60) or '(empty)', words_short(b, 60) or '(empty)'))
+    return out
+
+
+# Asked for by a person, not by the page on its own (1.0.357): a refused GET of one of these is
+# written down; the lists, counts and states the pages ask every few seconds are not - a role that
+# may not see them would write an event a minute for as long as the page stays open.
+REFUSAL_VIEWS = frozenset(('/api/token', '/api/export', '/api/log', '/api/radius/row',
+                           '/api/mailq/one', '/api/db/download', '/api/rbackup/download'))
+
+
+def refusal_note(h, method, path, status, why):
+    """A refused request in the events (1.0.357): who, what, from where and why - a 'warn', at most
+    once a minute per person and thing (event_sparing). Never in the way of the answer."""
+    try:
+        if method == 'GET' and path not in REFUSAL_VIEWS:
+            return
+        b = getattr(h, '_body', None)
+        if b is None and method == 'POST':
+            try:
+                b = h.body()        # refused before it was read: read now, to say what was asked
+            except Exception:                           # noqa: BLE001
+                b = {}
+        b = b if isinstance(b, dict) else {}
+        args = getattr(h, 'args', None) or {}
+        portal = path.startswith('/api/portal')
+        who, signed = '', False
+        token = str(h.headers.get('X-Otp-Session') or '')
+        if token:
+            idle = (int(CONFIG.get('portal_session_min') or 15) if portal else
+                    int(CONFIG.get('session_idle_min') or 120)) * 60
+            s = h.store.session_get(token, 'portal' if portal else 'admin', idle, touch=False)
+            if s:
+                who, signed = who_said(s.get('name')), True
+        if not who:
+            who = who_said(b.get('name') or b.get('user') or '')       # the name a sign-in tried
+        what = '%s %s' % (method, path)
+        act = words_short(b.get('action') or args.get('action') or '', 40)
+        if act:
+            what += ' ' + act
+        of = words_short(b.get('name') or args.get('name') or '', 120) if signed and not portal else ''
+        if of:
+            what += ' of ' + of
+        kind = 'enrolment' if portal else ('sign-ins' if path.startswith('/api/auth/') else 'security')
+        event_sparing(h.store, kind, ('refused', who or h.client_ip(), what, status),
+                      '%s was refused %s from %s: %s' % (who or 'somebody not signed in', what,
+                                                          h.client_ip(), words_short(why, 300)),
+                      'warn', who=who)
+    except Exception as e:                              # noqa: BLE001
+        log('a refusal could not be written down: %s' % e, 'warn')
+
+
+# Each node's answer to a test asked of every node, written down once - when the page first fetches
+# it (1.0.357). In this process's memory: a page behind a balancer may fetch it from both nodes.
+ASK_SAID = set()
+ASK_SAID_LOCK = threading.Lock()
+
+
+def ask_results_said(h, s, what, ident, nodes, kind='settings'):
+    for n, got in sorted((nodes or {}).items()):
+        if not isinstance(got, dict) or not ident:
+            continue
+        with ASK_SAID_LOCK:
+            if (what, ident, n) in ASK_SAID:
+                continue
+            if len(ASK_SAID) > 5000:
+                ASK_SAID.clear()
+            ASK_SAID.add((what, ident, n))
+        ok = bool(got.get('ok'))
+        h.store.add_event(kind, '%s tested %s on %s: %s' % (
+            s['name'], what, n, 'it works' if ok else 'it failed - %s' % words_short(
+                got.get('error') or got.get('said') or 'nothing answered', 200)),
+            'info' if ok else 'warn', who=s['name'])
+    return nodes
 
 
 # ---- health and signing in -------------------------------------------------------
@@ -50504,20 +50755,22 @@ def admin_from_directory(h, name, password, proven=False):
         # What the directory said goes into the log only: the answer must not
         # tell the caller whether the name exists there.
         h.store.add_event('sign-ins', 'the directory did not sign %s in from %s: %s'
-                          % (name, h.client_ip(), said.get('said') or '?'), 'warn')
+                          % (name, h.client_ip(), said.get('said') or '?'), 'warn',
+                          who=who_said(name))                   # the name tried (1.0.357)
         raise ApiError(401, 'the name or the password is not right')
     if not said['role']:
         # Said as a wrong password is (1.0.101): a 403 told anybody trying
         # names and passwords that this one was right.
         h.store.add_event('sign-ins', 'the directory knows %s, and none of the groups given a '
-                          'role here holds them (from %s)' % (said['name'], h.client_ip()), 'warn')
+                          'role here holds them (from %s)' % (said['name'], h.client_ip()), 'warn',
+                          who=who_said(said['name']))           # (1.0.357)
         raise ApiError(401, 'the name or the password is not right')
     name, role, entry = said['name'], said['role'], said['entry']
     bad = name_letters_problem(name)
     if bad:
         # Said as a wrong password is, and written down (1.0.154).
         h.store.add_event('sign-ins', 'the directory signed %s in, refused here: %s'
-                          % (name, bad), 'warn')
+                          % (name, bad), 'warn', who=who_said(name))      # (1.0.357)
         raise ApiError(401, 'the name or the password is not right')
     # One person, one account, whatever way the name was typed (1.0.101):
     # novak, novak@corp.cz and CORP\novak are the same entry in the
@@ -50541,7 +50794,8 @@ def admin_from_directory(h, name, password, proven=False):
             # to another OU, or the name given to somebody else - said, so that
             # it is seen.
             h.store.add_event('accounts', 'the directory account of %s is another one now: '
-                              '%s (was %s)' % (name, entry['dn'], acc['dn']), 'warn')
+                              '%s (was %s)' % (name, entry['dn'], acc['dn']), 'warn',
+                              who=who_said(name))               # signing in (1.0.357)
         if not dbguard_account_ok(h.store.db, acc):
             # Not as otp wrote it (1.0.287): refused as a sign-in, never signed again with what is in it.
             h.store.add_event('sign-ins', 'the account %s is not as otp wrote it in the database - not let in'
@@ -50633,19 +50887,19 @@ def _login(h):
             if e.status < 500:          # the directory not reached is no wrong password (1.0.287)
                 h.failed(key)
             h.store.add_event('sign-ins', '%s could not sign in from %s: %s'
-                              % (name, h.client_ip(), e), 'warn')
+                              % (name, h.client_ip(), e), 'warn', who=who_said(name))   # (1.0.357)
             raise
     if not ok:
         h.failed(key)
         h.store.add_event('sign-ins', 'a wrong password for %s from %s'
-                          % (name or '(nobody)', h.client_ip()), 'warn')
+                          % (name or '(nobody)', h.client_ip()), 'warn', who=who_said(name))   # (1.0.357)
         raise ApiError(401, 'the name or the password is not right')
     if ok.get('disabled'):
         # Said as a wrong password is, and counted as one (1.0.57): the
         # difference told that the password was right.
         h.failed(key)
         h.store.add_event('sign-ins', '%s, switched off, tried to sign in from %s'
-                          % (ok['name'], h.client_ip()), 'warn')
+                          % (ok['name'], h.client_ip()), 'warn', who=who_said(ok['name']))     # (1.0.357)
         raise ApiError(401, 'the name or the password is not right')
     return admin_signed_in(h, ok)
 
@@ -50723,9 +50977,32 @@ SETTINGS_FILE_KIND = 'otp-user-settings'
 @route('POST', '/api/auth/logout')
 def _logout(h):
     token = h.headers.get('X-Otp-Session')
+    # Who signed out, written down (1.0.357) - read before the sign-in is gone.
+    row = h.store.db.row('SELECT name FROM sessions WHERE token_hash = ? AND kind = ?', (
+        hashlib.sha256(str(token).encode()).hexdigest(), 'admin')) if token else None
     h.store.session_end(token)
     set_cols_editing(token, False)
+    if row:
+        h.store.add_event('sign-ins', '%s signed out from %s' % (row['name'], h.client_ip()),
+                          who=row['name'])
     return {}
+
+
+# What a layout of the columns holds, in words (1.0.357).
+COLS_PARTS = (('w', 'widths'), ('o', 'order'), ('h', 'hidden'), ('v', 'shown'), ('s', 'empty columns'))
+
+
+def cols_said(store, who, was, now):
+    """The tables whose columns somebody changed, each at most once a minute (1.0.357): the page
+    saves on every column let go of."""
+    for table in sorted(set(was or {}) | set(now or {}))[:20]:
+        a, b = odict((was or {}).get(table)), odict((now or {}).get(table))
+        what = [words for k, words in COLS_PARTS if a.get(k) != b.get(k)]
+        if not what:
+            continue
+        event_sparing(store, 'accounts', ('cols', who, table), '%s changed the columns of the table '
+                      '%s: %s' % (who, words_short(table, 80), ', '.join(what) if b else
+                                  'put back as it comes'), who=who)
 
 
 @route('POST', '/api/auth/columns')
@@ -50736,7 +51013,11 @@ def _columns(h):
     b = h.body()
     token = h.headers.get('X-Otp-Session') or ''
     if 'edit' in b:
+        was_on = cols_editing(token)
         set_cols_editing(token, bool(b.get('edit')))
+        if was_on != cols_editing(token):
+            h.store.add_event('accounts', '%s switched editing the columns %s' % (
+                s['name'], 'on' if cols_editing(token) else 'off'), who=s['name'])     # (1.0.357)
         if 'cols' not in b:
             return {'edit': cols_editing(token)}
     reset = bool(b.get('reset'))
@@ -50746,10 +51027,13 @@ def _columns(h):
     if not reset and not cols_editing(token):
         raise ApiError(409, 'switch on "Edit the columns" under your name first: the columns '
                        'are not being edited from this sign-in')
+    was = h.store.user_cols(s['name'])
     try:
         kept = h.store.put_user_cols(s['name'], {} if reset else odict(b.get('cols')))
     except ValueError as e:
         raise ApiError(400, str(e))
+    if not reset:
+        cols_said(h.store, s['name'], was, kept)        # (1.0.357)
     if reset:
         h.store.add_event('accounts', '%s put the columns of every table back as they come'
                           % s['name'], who=s['name'])
@@ -50856,6 +51140,10 @@ def _password(h):
     key = h.throttle('password', int(CONFIG.get('login_tries') or 5), 5, name=acc['name'])
     if not password_ok(str(b.get('old') or ''), acc.get('pw')):
         h.failed(key)
+        # Written down (1.0.357), at most once a minute.
+        event_sparing(h.store, 'accounts', ('password-wrong', acc['name']), '%s typed a wrong '
+                      'current password changing their own password, from %s'
+                      % (acc['name'], h.client_ip()), 'warn', who=acc['name'])
         raise ApiError(400, 'the password you have now is not right')
     h.store.set_account(acc['name'], password=str(b.get('new') or ''), must_change=0)
     # Every other sign-in with the old password ends (1.0.33).
@@ -50880,6 +51168,7 @@ def _prefs(h):
     s = h.me()
     acc = s['account']
     prefs = json_obj(acc.get('prefs')) or {}
+    was = dict(prefs)
     b = h.body()
     if 'lang' in b:
         if str(b['lang']) not in ('cs', 'en'):
@@ -50893,6 +51182,16 @@ def _prefs(h):
         except ValueError as e:
             raise ApiError(400, str(e))
     h.store.set_account(acc['name'], prefs=json.dumps(prefs))
+    # What changed, each choice at most once a minute (1.0.357).
+    for k in sorted(set(was) | set(prefs)):
+        if was.get(k) != prefs.get(k):
+            event_sparing(h.store, 'accounts', ('prefs', acc['name'], k), '%s changed their own %s: '
+                          '%s -> %s' % (acc['name'], {'lang': 'language of the pages',
+                                                      'hload': 'look of the performance meter',
+                                                      'hpanel': 'panel of the performance meter'}
+                                        .get(k, k), words_short(was.get(k), 40) or '(as it comes)',
+                                        words_short(prefs.get(k), 40) or '(as it comes)'),
+                          who=acc['name'])
     return {'prefs': prefs}
 
 
@@ -51514,7 +51813,8 @@ def _token(h):
     name = norm_name(h.arg('name'))
     tok = h.store.token(name)
     if tok:
-        token_look_note(h.store, s['name'], name, '%(who)s opened the token of %(name)s')
+        # Each time (1.0.357; once in ten minutes before): the page opens it only when asked.
+        h.store.add_event('tokens', '%s opened the token of %s' % (s['name'], name), who=s['name'])
     checks, _ = h.store.otp_rows(hours=24 * 365, name=name, limit=30)
     reqs, _ = h.store.radius_rows(hours=24 * 365, user=name, limit=30)
     if not reqs and '@' not in name:
@@ -51903,22 +52203,11 @@ def _token_act(h, s, b, act, name, who):
         algo = tok.get('algorithm') or 'SHA1'
         now = clock_now('codes')
         step = totp_step(now, period)
-        # Written down whatever the page says (1.0.44): once per person and
-        # token in five minutes, so the page asking for the next code every
-        # half minute does not fill the events.
-        seen_key = (who, name)
-        with CODE_NOW_LOCK:
-            last = CODE_NOW_SEEN.get(seen_key, 0)
-            if b.get('first') or now - last > 300:
-                CODE_NOW_SEEN[seen_key] = now
-                fresh = True
-            else:
-                fresh = False
-            if len(CODE_NOW_SEEN) > 2000:
-                CODE_NOW_SEEN.clear()
-        if fresh:
-            h.store.add_event('tokens', '%s looked at the code the token of %s shows now'
-                              % (who, name), 'warn', who=who)
+        # Every look written down (1.0.357; once in five minutes before) - the next code the open
+        # window asks for each half minute too: each is a code that signs that person in.
+        h.store.add_event('tokens', '%s looked at the code the token of %s shows now%s'
+                          % (who, name, '' if b.get('first') else ' (the next one, its window still open)'),
+                          'warn', who=who)
         return {'code': hotp(key, step, digits, algo), 'next': hotp(key, step + 1, digits, algo),
                 'period': period, 'digits': digits, 'now': now,
                 'ends': (step + 1) * period, 'state': tok.get('state')}
@@ -52128,7 +52417,8 @@ def _token_act(h, s, b, act, name, who):
                                 'new name, so make new ones')}
     if act == 'note':
         h.store.token_write(name, {'note': str(b.get('note') or '')[:400]})
-        h.store.add_event('tokens', '%s changed the note of %s' % (who, name), who=who)
+        h.store.add_event('tokens', '%s changed the note of %s: %s' % (
+            who, name, words_short(b.get('note'), 120) or '(emptied)'), who=who)      # its words (1.0.357)
         return {'message': 'the note is saved'}
     if act == 'window':
         w = int(b.get('window', -1))
@@ -52146,8 +52436,9 @@ def _token_act(h, s, b, act, name, who):
                                    src=h.client_ip(), dry=not b.get('use'))
         if not ok:
             h.failed('code-test')
-        token_look_note(h.store, who, name, '%(who)s tried a code of the token of %(name)s: '
-                        + ('right' if ok else 'wrong'), every=60)
+        # Every one (1.0.357; once a minute before) - never the code.
+        h.store.add_event('tokens', '%s tried a code of the token of %s: %s' % (
+            who, name, 'right' if ok else 'wrong'), who=who)
         return {'good': ok, 'said': said, 'facts': facts}
     if act == 'confirm':
         ok, said = tk.confirm(name, str(b.get('code') or ''), how='admin', src=h.client_ip())
@@ -52378,8 +52669,9 @@ def _token_import(h):
                 except (ValueError, TypeError, OverflowError) as e:
                     said = 'not restored: %s' % e
                 out.append({'name': n, 'said': said})
-        h.store.add_event('tokens', '%s restored %d token(s) from a backup' % (
-            s['name'], len([o for o in out if str(o['said']).startswith('restored')])),
+        back = [o['name'] for o in out if str(o['said']).startswith('restored')]
+        h.store.add_event('tokens', '%s restored %d token(s) from a backup%s' % (
+            s['name'], len(back), (': ' + names_said(back)) if back else ''),      # which (1.0.357)
             'warn', who=s['name'])
         return {'done': out}
     for one in b.get('files') or []:
@@ -52422,8 +52714,10 @@ def _token_import(h):
         out.append({'name': label, 'said': 'no owner written inside (an otp export before 1.0.256, '
                                            'or a folder zipped): the owner is read from the file '
                                            'name only'})
-    h.store.add_event('tokens', '%s imported %d token file(s)' % (s['name'], len(out)),
-                      who=s['name'])
+    took = [o['name'] for o in out if str(o['said']).startswith('imported')]
+    h.store.add_event('tokens', '%s imported %d token file(s)%s' % (
+        s['name'], len(out), ('; imported: ' + names_said(took)) if took else ''),      # which (1.0.357)
+        who=s['name'])
     # Their owners' names from the directory, as an enrolment on the pages
     # would have given them - in the background, the list is not kept waiting.
     h.d.fill_names_later([o['name'] for o in out if str(o['said']).startswith('imported')],
@@ -52453,9 +52747,16 @@ def _clients_do(h):
     act = b.get('action')
     if act == 'save':
         c = b.get('client') or {}
+        old = next((x for x in h.store.clients(with_secret=True) if c.get('id') and
+                    str(x['id']) == str(c.get('id'))), None)
         ident = h.store.client_save(c, s['name'])
-        h.store.add_event('clients', '%s saved the RADIUS client %s (%s)' % (
-            s['name'], c.get('name'), c.get('address')), who=s['name'])
+        # What changed (1.0.357) - of the secret, only that it did.
+        new = next((x for x in h.store.clients(with_secret=True) if str(x['id']) == str(ident)), None)
+        what = row_changes(old, new, {'secret': 'the shared secret was changed'}) if old else []
+        h.store.add_event('clients', '%s %s the RADIUS client %s (%s)%s' % (
+            s['name'], 'saved' if old else 'made', c.get('name'), c.get('address'),
+            (': ' + '; '.join(what)) if what else ('' if not old else ': nothing changed')),
+            who=s['name'])
         h.d.changed('clients')
         return {'id': ident, 'message': 'the client %s is saved' % c.get('name')}
     if act == 'delete':
@@ -52519,11 +52820,18 @@ def _realms_do(h):
         r = b.get('realm') or {}
         absorb = [str(x) for x in (b.get('absorb') or []) if str(x).strip()][:10]
         before = {x['name'] for x in h.store.realms()}
+        old = next((x for x in h.store.realms() if r.get('id') and str(x['id']) == str(r.get('id'))),
+                   None)
         ident = h.store.realm_save(r, s['name'], absorb=absorb)
         gone = sorted(before - {x['name'] for x in h.store.realms()} - {r.get('name')})
-        h.store.add_event('realms', '%s saved the realm %s%s' % (
-            s['name'], r.get('name'), ('; taken into it: %s - their suffixes are its own now, '
-                                       'their groups follow its own' % ', '.join(gone))
+        # What changed (1.0.357).
+        what = row_changes(old, next((x for x in h.store.realms() if str(x['id']) == str(ident)), None)) \
+            if old else []
+        h.store.add_event('realms', '%s %s the realm %s%s%s' % (
+            s['name'], 'saved' if old else 'made', r.get('name'),
+            (': ' + '; '.join(what)) if what else ('' if not old else ': nothing changed'),
+            ('; taken into it: %s - their suffixes are its own now, '
+             'their groups follow its own' % ', '.join(gone))
             if gone else ''), 'warn' if gone else 'info', who=s['name'])
         h.d.changed('realms')
         return {'id': ident, 'message': 'the realm %s is saved' % r.get('name')}
@@ -52592,9 +52900,17 @@ def _dirs_do(h):
         s = h.me('fulladmin')
         if act == 'save':
             one = b.get('directory') or {}
+            old = next((x for x in h.store.directories(with_secret=True) if one.get('id') and
+                        str(x['id']) == str(one.get('id'))), None)
             ident = h.store.directory_save(one, s['name'])
-            h.store.add_event('directories', '%s saved the directory %s' % (
-                s['name'], one.get('name')), who=s['name'])
+            # What changed (1.0.357) - of the bind password and the authorities, only that they did.
+            new = next((x for x in h.store.directories(with_secret=True) if str(x['id']) == str(ident)), None)
+            what = row_changes(old, new, {'bind_pw': 'the bind password was changed',
+                                          'ca': 'the certificate authorities were changed'}) if old else []
+            h.store.add_event('directories', '%s %s the directory %s%s' % (
+                s['name'], 'saved' if old else 'made', one.get('name'),
+                (': ' + '; '.join(what)) if what else ('' if not old else ': nothing changed')),
+                who=s['name'])
             h.d.changed('directories')
             return {'id': ident, 'message': 'the directory %s is saved' % one.get('name')}
         one = next((x for x in h.store.directories() if x['id'] == _int_id(b.get('id'))), None)
@@ -52653,6 +52969,10 @@ def _dirs_do(h):
             listed.append({'name': cn, 'dn': dn, 'gives': gives})
         acc = h.store.account(who) if b.get('kind') == 'account' else None
         tok = h.store.token(who) if b.get('kind') != 'account' else None
+        # Personal data looked at (1.0.357).
+        me_ = h.me('tokenadmin')['name']
+        h.store.add_event('directories', '%s looked at %s in the directory %s%s' % (
+            me_, words_short(who, 120), ad.name, '' if entry else ' (nobody by that name)'), who=me_)
         return {'entry': entry, 'groups': sorted({cn for _, cn in groups}, key=str.lower),
                 'group_list': listed, 'realm': (realm or {}).get('name') or '',
                 'role': (acc or {}).get('role') or '', 'token': bool(tok),
@@ -52661,8 +52981,14 @@ def _dirs_do(h):
     if act == 'people':
         # People in the directory of a realm whose names hold what is typed -
         # what the boxes offer while somebody types a name (1.0.19).
-        h.me('tokenadmin')
+        me_ = h.me('tokenadmin')['name']
         like = str(b.get('like') or '').strip()
+        # Written down at most once a minute per person and box (1.0.357): asked at every letter.
+        event_sparing(h.store, 'directories', ('people', me_, str(b.get('directory') or b.get('realm') or '')),
+                      '%s looked up people in the directory%s: "%s"' % (
+                          me_, (' ' + words_short(b.get('directory'), 60)) if b.get('directory') else
+                          (' of the realm ' + words_short(b.get('realm'), 60)) if b.get('realm') else '',
+                          words_short(like, 60)), who=me_)
         rname = str(b.get('realm') or '').strip().lower()
         realm = next((r for r in h.store.realms() if r['name'].lower() == rname
                       or str(r.get('suffix') or '').lower() == rname.lstrip('@')), None)
@@ -52763,7 +53089,7 @@ def _dirs_do(h):
         h.store.add_event('accounts', '%s tried the directory sign-in of %s: %s' % (
             who, user[:120], 'it would sign in' if said.get('ok') else 'refused'), who=who)
         return {'tried': said}
-    h.me('tokenadmin')
+    me_ = h.me('tokenadmin')['name']
     # The connection to a directory tried from every node (1.0.169): each node
     # reaches the domain controllers on its own.
     if act == 'sample':
@@ -52785,7 +53111,10 @@ def _dirs_do(h):
         if not ad:
             raise ApiError(404, 'there is no directory called %s (switched on)' % b.get('name'))
         try:
-            return {'policy': dir_policy_read(h.store, ad)}
+            got = {'policy': dir_policy_read(h.store, ad)}
+            h.store.add_event('directories', '%s read the password policy of the directory %s' % (
+                s['name'], ad.name), who=s['name'])     # (1.0.357)
+            return got
         except LdapUnreachable as e:
             raise ApiError(503, 'the directory cannot be reached: %s' % e)
         except LdapError as e:
@@ -52793,18 +53122,34 @@ def _dirs_do(h):
     if act == 'check_all':
         if str(b.get('name') or '').lower() not in h.d.dirs:
             raise ApiError(404, 'there is no directory called %s (switched on)' % b.get('name'))
-        return node_ask(h.d, 'dircheck', {'name': str(b.get('name') or '')}, h.me()['name'])
+        got = node_ask(h.d, 'dircheck', {'name': str(b.get('name') or '')}, h.me()['name'])
+        h.store.add_event('directories', '%s tested the directory %s from every node' % (
+            me_, words_short(b.get('name'), 80)), who=me_)        # (1.0.357)
+        return got
     if act == 'result':
-        return {'nodes': node_ask_results(h.store, 'dircheck', str(b.get('id') or ''))}
+        # Each node's answer written down once (1.0.357).
+        return {'nodes': ask_results_said(h, {'name': me_}, 'the directory', str(b.get('id') or ''),
+                                          node_ask_results(h.store, 'dircheck', str(b.get('id') or '')),
+                                          'directories')}
     if act not in ('check', 'groups', 'lookup'):
         raise ApiError(400, 'no such thing to do with a directory')     # 1.0.103
     ad = h.d.dirs.get(str(b.get('name') or '').lower())
     if not ad:
         raise ApiError(404, 'there is no directory called %s (switched on)' % b.get('name'))
     if act == 'check':
-        return {'check': ad.check()}
+        got = ad.check()
+        # Written down (1.0.357).
+        h.store.add_event('directories', '%s tested the directory %s from %s: %s' % (
+            me_, ad.name, node_name(), '%d of %d server(s) answer as they should' % (
+                len([x for x in got.get('servers') or [] if x.get('ok')]), len(got.get('servers') or []))),
+            'info' if got.get('ok') else 'warn', who=me_)
+        return {'check': got}
     if act == 'groups':
         groups = ad.find_groups(str(b.get('like') or ''), limit=5000)
+        # At most once a minute per person and directory (1.0.357): asked as a name is typed.
+        event_sparing(h.store, 'directories', ('groups', me_, ad.name), '%s looked up groups in the '
+                      'directory %s: "%s" (%d found)' % (me_, ad.name, words_short(b.get('like'), 60),
+                                                        len(groups)), who=me_)
         return {'groups': groups, 'capped': len(groups) >= 5000}
     if act == 'lookup':
         who = str(b.get('user') or '').strip()
@@ -52812,6 +53157,9 @@ def _dirs_do(h):
         t = time.time()
         entry = ad.find_user(who, how)
         groups = ad.groups_of(entry, True) if entry else []
+        # Personal data looked at (1.0.357).
+        h.store.add_event('directories', '%s looked up %s in the directory %s%s' % (
+            me_, words_short(who, 120), ad.name, '' if entry else ' (nobody by that name)'), who=me_)
         return {'entry': entry, 'groups': [cn for _, cn in groups],
                 'took_ms': int((time.time() - t) * 1000)}
     raise ApiError(400, 'no such thing to do with a directory')
@@ -52958,7 +53306,12 @@ def _radtest(h):
         # Counted here too (1.0.94): it tries a directory password as well.
         rkey = h.throttle('radtest', 20, 15, name='%s>%s' % (s['name'], str(b.get('user') or '')[:120]),
                       ip_tries=100, name_tries=RADTEST_NAME_TRIES)
-        got = radtest_elsewhere(h.store, node, s['name'], h.client_ip(), b)
+        try:
+            got = radtest_elsewhere(h.store, node, s['name'], h.client_ip(), b)
+        except Exception as e:
+            radtest_said(h, s, b, node, err=e)          # (1.0.357)
+            raise
+        radtest_said(h, s, b, node, got)
         if not (isinstance(got, dict) and got.get('result') in ('accept', 'challenge')):
             h.failed(rkey)
         return got
@@ -52969,13 +53322,39 @@ def _radtest(h):
     # directory password, and nothing else limited how many.
     rkey = h.throttle('radtest', 20, 15, name='%s>%s' % (s['name'], str(b.get('user') or '')[:120]),
                       ip_tries=100, name_tries=RADTEST_NAME_TRIES)
-    got = radtest_do(h.store, h.d, s['name'], h.client_ip(), b)
+    try:
+        got = radtest_do(h.store, h.d, s['name'], h.client_ip(), b)
+    except Exception as e:
+        radtest_said(h, s, b, node_name(), err=e)       # (1.0.357)
+        raise
+    radtest_said(h, s, b, node_name(), got)
     # The first step of a mail or SMS token is a challenge, not a wrong
     # password (1.0.103): counted as one here (not on the other node), it
     # locked every administrator of the address out after a few tests.
     if not (isinstance(got, dict) and got.get('result') in ('accept', 'challenge')):
         h.failed(rkey)
     return got
+
+
+def radtest_said(h, s, b, node, got=None, err=None):
+    """A RADIUS test in the events (1.0.357): who tried which name, on which node, how, and what came
+    of it - never the password or the code."""
+    if str(b.get('how') or 'udp') == 'direct':
+        way = 'straight to the checks'
+    else:
+        way = 'over RADIUS to %s' % words_short(b.get('server') or '127.0.0.1', 80)
+        if b.get('port'):
+            way += ':%s' % words_short(b.get('port'), 6)
+    if err is not None:
+        said, level = 'it could not be made - %s' % words_short(err, 200), 'warn'
+    else:
+        got = got if isinstance(got, dict) else {}
+        why = got.get('reason') or got.get('message') or ''
+        said = '%s%s' % (got.get('result') or '?', (' - ' + words_short(why, 160)) if why else '')
+        level = 'info'
+    h.store.add_event('radius', '%s tested a sign-in of %s on %s, %s%s: %s' % (
+        s['name'], words_short(b.get('user'), 120) or '(no name)', node, way,
+        ' (the answer to a challenge)' if b.get('state') else '', said), level, who=s['name'])
 
 
 def radtest_do(store, daemon, by, src, b):
@@ -53310,7 +53689,9 @@ def _isemon_do(h):
     b = h.body()
     act = str(b.get('action') or '')
     if act == 'result':
-        return {'nodes': node_ask_results(h.store, 'isemon', str(b.get('id') or ''))}
+        # Each node's answer written down once (1.0.357).
+        return {'nodes': ask_results_said(h, s, 'a line to isemon', str(b.get('id') or ''),
+                                          node_ask_results(h.store, 'isemon', str(b.get('id') or '')))}
     if act.startswith('tls_'):
         try:
             return _isemon_tls_do(h, s, b, act)
@@ -53322,8 +53703,12 @@ def _isemon_do(h):
     who = str(b.get('as_user') or '').strip()
     if who and not re.match(r'^[A-Za-z0-9._@-]{1,64}\Z', who):
         raise ApiError(400, 'the name is letters, digits and . _ @ - only')
-    return node_ask(h.d, 'isemon', {'by': s['name'], 'only': str(b.get('node') or ''),
-                                    'as_user': who, 'ok': bool(b.get('ok', True))}, s['name'])
+    got = node_ask(h.d, 'isemon', {'by': s['name'], 'only': str(b.get('node') or ''),
+                                   'as_user': who, 'ok': bool(b.get('ok', True))}, s['name'])
+    h.store.add_event('settings', '%s sent a test line to isemon from %s%s' % (
+        s['name'], str(b.get('node') or '') or 'every node', (' as a %s sign-in of %s' % (
+            'right' if b.get('ok', True) else 'wrong', who)) if who else ''), who=s['name'])     # (1.0.357)
+    return got
 
 
 def _isemon_tls_target(b):
@@ -53344,7 +53729,9 @@ def _isemon_tls_do(h, s, b, act):
     bundle for isemon, switch over, switch off."""
     store = h.store
     if act == 'tls_result':
-        return {'nodes': node_ask_results(store, 'isemon_tls', str(b.get('id') or '')),
+        # Each node's answer written down once (1.0.357).
+        return {'nodes': ask_results_said(h, s, 'TLS to isemon', str(b.get('id') or ''),
+                                          node_ask_results(store, 'isemon_tls', str(b.get('id') or ''))),
                 'tls': isemon_tls_view(store)}
     src = str(b.get('ca_source') or 'otp')
     if src not in ('otp', 'given', 'system'):
@@ -53354,10 +53741,13 @@ def _isemon_tls_do(h, s, b, act):
         raise ValueError('isemon\'s authority is a PEM certificate (-----BEGIN CERTIFICATE-----)')
     if act == 'tls_probe':
         host, port = _isemon_tls_target(b)
-        return node_ask(h.d, 'isemon_tls', {'host': host, 'port': port, 'ca_source': src,
-                                            'ca_pem': pem if src == 'given' else '',
-                                            'verify': bool(b.get('verify', True)),
-                                            'mtls': bool(b.get('mtls'))}, s['name'])
+        got = node_ask(h.d, 'isemon_tls', {'host': host, 'port': port, 'ca_source': src,
+                                           'ca_pem': pem if src == 'given' else '',
+                                           'verify': bool(b.get('verify', True)),
+                                           'mtls': bool(b.get('mtls'))}, s['name'])
+        store.add_event('settings', '%s tried TLS to isemon at %s:%d from every node' % (
+            s['name'], host, port), who=s['name'])     # (1.0.357)
+        return got
     if act == 'tls_bundle':
         _host, port = _isemon_tls_target(b)
         names = [x for x in re.split(r'[\s,;]+', str(b.get('names') or '')) if x]
@@ -53468,8 +53858,9 @@ def _users_do(h):
         return {'message': 'the account %s is gone' % name}
     if act == 'role':
         h.store.set_account(name, role=b.get('role'))
-        h.store.add_event('accounts', '%s made %s %s' % (who, name,
-                                                         ROLE_WORDS.get(b.get('role'))), who=who)
+        h.store.add_event('accounts', '%s made %s %s (was %s)' % (
+            who, name, ROLE_WORDS.get(b.get('role')), ROLE_WORDS.get(acc.get('role'), acc.get('role'))),
+            'warn' if 'fulladmin' in (b.get('role'), acc.get('role')) else 'info', who=who)   # (1.0.357)
         return {'message': 'saved'}
     if act == 'mfa_reset':
         had = mfa_reset(h.store, acc['name'], who)
@@ -53693,7 +54084,11 @@ def _mail_do(h):
             pem = tel_peer_chain()
         except SmsError as e:
             raise ApiError(502, str(e))
-        return {'pem': pem, 'certs': describe_certificates(pem)}
+        certs = describe_certificates(pem)
+        me_ = h.me('fulladmin')['name']
+        h.store.add_event('settings', '%s fetched the certificates the SMS gateway shows (%d)' % (
+            me_, len(certs or [])), who=me_)           # (1.0.357)
+        return {'pem': pem, 'certs': certs}
     if act == 'ca':
         s = h.me('fulladmin')
         mode = str(b.get('mode') or 'add')
@@ -53708,12 +54103,17 @@ def _mail_do(h):
     if act == 'mail_of':
         # A person's mail address out of the directory of their realm, for
         # the box beside "Make a token" (1.0.20).
-        h.me('tokenadmin')
+        me_ = h.me('tokenadmin')['name']
         who = str(b.get('user') or '').strip()
         realm = h.store.realm_for(who)
         ad = h.d.dirs.get(str((realm or {}).get('directory') or '').lower())
         if not ad:
             return {'mail': '', 'display': ''}
+        # Personal data looked at (1.0.357): once a minute per person asked about - the box asks
+        # again as it is left.
+        event_sparing(h.store, 'directories', ('mail_of', me_, who.lower()), '%s looked up the mail '
+                      'address and mobile number of %s in the directory %s' % (
+                          me_, words_short(who, 120), ad.name), who=me_)
         how = realm.get('lookup') if realm.get('lookup') in ('upn', 'sam') else (
             'upn' if '@' in who else 'sam')
         try:
@@ -53727,8 +54127,12 @@ def _mail_do(h):
 
 @route('GET', '/api/log')
 def _log(h):
-    h.me('fulladmin')
-    return {'lines': log_tail(h.num('lines', 400, 10, 5000)), 'file': str(LOG_DIR / 'otp.log')}
+    s = h.me('fulladmin')
+    n = h.num('lines', 400, 10, 5000)
+    # Each read (1.0.357): the page asks only when Read is pressed.
+    h.store.add_event('settings', '%s read the last %d lines of the log of the service' % (s['name'], n),
+                      who=s['name'])
+    return {'lines': log_tail(n), 'file': str(LOG_DIR / 'otp.log')}
 
 
 def _db_files(h):
@@ -53941,18 +54345,25 @@ def _db_do(h):
     s = h.me('fulladmin')
     act = h.body().get('action')
     if act == 'backup':
-        out = make_backup(h.store, 'by %s' % s['name'])
+        out = make_backup(h.store, 'by %s' % s['name'], by=s['name'])      # who= (1.0.357)
         return {'message': 'a copy was made: %s' % out.name}
     if act == 'tidy':
-        return {'message': 'tidied: %s' % h.store.tidy()}
+        got = h.store.tidy()
+        # What was deleted - events among it (1.0.357).
+        h.store.add_event('settings', '%s tidied the database: %s' % (s['name'], ', '.join(
+            '%d row(s) of %s' % (n, t) for t, n in sorted(got.items())) or 'nothing kept long enough to go'),
+            'warn' if got.get('events') else 'info', who=s['name'])
+        return {'message': 'tidied: %s' % got}
     b = h.body()
     if act == 'job':
         return {'job': job_read()}
     if act == 'dump':
         try:
-            out = make_dump(h.store, 'by-hand')
+            out = make_dump(h.store, 'by-hand', by=s['name'])                # who= (1.0.357)
         except ValueError as e:
             raise ApiError(400, str(e))
+        h.store.add_event('backups', '%s made a dump of the database: %s (%d bytes)' % (
+            s['name'], out.name, out.stat().st_size), who=s['name'])      # (1.0.357)
         return {'name': out.name, 'bytes': out.stat().st_size,
                 'message': 'made: %s' % out.name}
     if act == 'download_ticket':
@@ -54073,6 +54484,12 @@ def _db_do(h):
             words = ENGINE_WORDS.get(c['db_engine'])
             if act == 'try':
                 got = db_try(c)
+                # Written down (1.0.357) - where, never the password.
+                h.store.add_event('settings', '%s tried %s at %s: %s' % (
+                    s['name'], words, db_where(c), 'it answers%s' % ('' if got.get('writable') else
+                                                                    ' - ' + words_short(got.get('trouble'), 200))
+                    if got.get('reached') else 'not reached - %s' % words_short(got.get('trouble'), 200)),
+                    'info' if got.get('reached') and got.get('writable') else 'warn', who=s['name'])
                 got['in_use'] = db_same_place(h.store, c)
                 if db_agent_on():
                     # The server of this node's database agent (1.0.291): made there by the
@@ -54313,6 +54730,8 @@ def _export(h):
                           '(locked with a passphrase)', 'warn', who=s['name'])
         return {'bundle': bundle_lock({'config': out}, phrase, kind=CONFIG_BUNDLE_KIND),
                 'passphrase': phrase}
+    h.store.add_event('settings', '%s exported the configuration (without the secrets)' % s['name'],
+                      who=s['name'])                    # (1.0.357)
     return {'config': out}
 
 
@@ -55857,9 +56276,12 @@ def _tokens_bulk(h):
              'note': 'changed the note of', 'window': 'set the clock drift of',
              'lang': 'set the language of', 'mail_fmt': 'set the mail format of'}[act]
     if done:
-        h.store.add_event('tokens', '%s %s %d token(s) at once%s%s' % (
+        h.store.add_event('tokens', '%s %s %d token(s) at once%s%s%s' % (
             who, words, len(done), (' - %d left as they were' % len(skipped)) if skipped else '',
-            (', %d refused' % len(failed)) if failed else ''),
+            (', %d refused' % len(failed)) if failed else '',
+            # The note's words (1.0.357).
+            (' (%s: %s)' % ('set to' if how == 'set' else 'added', words_short(text, 120) or '(nothing)'))
+            if act == 'note' else ''),
             'warn' if act in ('delete', 'disable') else 'info', who=who)
     return {'done': done, 'skipped': skipped, 'failed': failed,
             'message': '%d done%s%s' % (len(done), (', %d left as they were' % len(skipped))
@@ -55968,7 +56390,14 @@ def token_switch_state(store, name, on):
 
 @route('POST', '/api/portal/logout')
 def _portal_logout(h):
-    h.store.session_end(h.headers.get('X-Otp-Session'))
+    token = h.headers.get('X-Otp-Session')
+    # Who signed out, written down (1.0.357) - read before the sign-in is gone.
+    row = h.store.db.row('SELECT name FROM sessions WHERE token_hash = ? AND kind = ?', (
+        hashlib.sha256(str(token).encode()).hexdigest(), 'portal')) if token else None
+    h.store.session_end(token)
+    if row:
+        h.store.add_event('enrolment', '%s signed out of the enrolment pages from %s' % (
+            row['name'], h.client_ip()), who=row['name'])
     return {}
 
 
@@ -56333,6 +56762,9 @@ def _portal_sendold(h):
     portal_data_set(h, s, old={'code': code_hash(s['name'], code), 'mark': portal_token_mark(tok),
                                    'mark2': portal_token_mark2(tok),
                                'exp': time.time() + int(CONFIG.get('code_ttl_s') or 300)})
+    # Sent, written down (1.0.357) - where, as the page says it; never the code.
+    h.store.add_event('enrolment', '%s had a code sent by %s to %s, to replace their token' % (
+        s['name'], 'mail' if kind == 'mail' else 'SMS', dest_masked(kind, tok.get('dest'))), who=s['name'])
     return {'sent_to': dest_masked(kind, tok.get('dest'))}
 
 
@@ -56389,6 +56821,10 @@ def _portal_confirm(h):
         h.store.add_event('enrolment', '%s confirmed their token' % s['name'], who=s['name'])
     else:
         h.failed(key)
+        # Refused, written down (1.0.357) - at most once a minute.
+        event_sparing(h.store, 'enrolment', ('refused', s['name'], 'portal-confirm'), '%s could not '
+                      'confirm their token from %s: %s' % (s['name'], h.client_ip(), words_short(said, 200)),
+                      'warn', who=s['name'])
     return {'good': ok, 'said': said, 'me': portal_state(h, s)}
 
 
@@ -56710,6 +57146,8 @@ def _upgrade_do(h):
                 raise ValueError('the upgrade is going on')
             if plan:
                 h.store.set_meta('upgrade:seen', str(plan.get('id') or plan.get('at')))
+                h.store.add_event('settings', '%s hid the result of the last upgrade' % s['name'],
+                                  who=s['name'])        # (1.0.357)
             return _upgrade_view(h)
         if act == 'cancel':
             upgrade_cancel(h.store, s['name'])
@@ -56728,6 +57166,8 @@ def _upgrade_do(h):
                 raise ValueError('an upgrade is going on with it')
             h.store.db.run("DELETE FROM meta WHERE k LIKE 'upgrade:piece:%'")
             h.store.db.run("DELETE FROM meta WHERE k = 'upgrade:pkg'")
+            h.store.add_event('settings', '%s threw away the package fetched for an upgrade' % s['name'],
+                              who=s['name'])            # (1.0.357)
             return dict(_upgrade_view(h), message='the package is forgotten')
     except ValueError as e:
         raise ApiError(400, str(e))
@@ -57283,9 +57723,12 @@ def _web_do(h):
                            'upload what it sends back - the key waits here', 'csr': csr,
                 'tls': tls_view(prof)}
     if act == 'tls_csr_drop':
+        had = bool(prof.get('csr') or prof.get('pending_key'))
         prof.pop('pending_key', None)
         prof.pop('csr', None)
         tls_save(store, target, prof, who)
+        store.add_event('settings', '%s threw away the certificate request%s of %s and its waiting key' % (
+            who, '' if had else ' (there was none)', words), who=who)        # (1.0.357)
         return {'message': 'the request and its waiting key are gone', 'tls': tls_view(prof)}
     if act == 'tls_policy':
         prof.update(tls_policy_checked(b))
@@ -57400,6 +57843,8 @@ def _web_do(h):
         if node not in {n['name'] for n in ha_nodes(store)} | {node_name()}:
             raise ApiError(400, 'there is no node called %s' % node)
         store.set_meta('web:retry:' + node, str(time.time()))
+        store.add_event('settings', '%s asked %s to put in the settings of its web server again' % (
+            who, node), who=who)                        # (1.0.357)
         return {'message': '%s tries again within a few seconds' % node}
     raise ApiError(400, 'no such thing to do')
 
@@ -57607,8 +58052,13 @@ def _firewall_do(h):
         return {'message': 'kept', 'id': r['id']}
     if act == 'rule_drop':
         rules = [x for x in c.get('rules') or [] if x.get('id') != b.get('id')]
+        r = next((x for x in c.get('rules') or [] if x.get('id') == b.get('id')), None)
         fw_set(store, who, rules=rules)
-        store.add_event('settings', '%s took a firewall rule away' % who, 'warn', who=who)
+        # Which one (1.0.357), as an added one is said.
+        store.add_event('settings', '%s took a firewall rule away%s' % (who, (': %s %s%s%s (%s)' % (
+            r.get('action'), r.get('proto'), ' ' + r['port'] if r.get('port') else '',
+            ' from ' + r['source'] if r.get('source') else '', r.get('scope'))) if r else ' (none had that id)'),
+            'warn', who=who)
         return {'message': 'gone'}
     if act == 'rule_move':
         rules = list(c.get('rules') or [])
@@ -58105,26 +58555,26 @@ def _auth_kerberos(h):
     if not once_take(h.store, 'krb', principal, hashlib.sha256(token).hexdigest()):
         h.failed(key)
         h.store.add_event('sign-ins', 'a Kerberos ticket of %s from %s was used already' % (
-            principal, h.client_ip()), 'warn')
+            principal, h.client_ip()), 'warn', who=principal)      # who (1.0.357)
         raise ApiError(401, 'this ticket was used already (a replay?)', extra={'code': 'kerberos'})
     acc = h.store.account(user, checked=True)
     if acc and acc.get('source') != 'directory':
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s was refused: %s is an account of '
                           'this server - it signs in with its password' % (principal, h.client_ip(), user),
-                          'warn')
+                          'warn', who=principal)
         raise ApiError(401, '%s is an account of this server with a password of its own - Kerberos '
                        'signs in only accounts of the directory' % user, extra={'code': 'kerberos'})
     if not said.get('ok'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s was refused: %s' % (
-            principal, h.client_ip(), said.get('said') or '?'), 'warn')
+            principal, h.client_ip(), said.get('said') or '?'), 'warn', who=principal)
         raise ApiError(401, 'the directory does not let %s in: %s' % (user, said.get('said') or '?'),
                        extra={'code': 'kerberos'})
     if not said.get('role'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s: none of the groups given a role here '
-                          'holds them' % (principal, h.client_ip()), 'warn')
+                          'holds them' % (principal, h.client_ip()), 'warn', who=principal)
         raise ApiError(401, '%s is known, and none of the groups given a role here holds it' % principal,
                        extra={'code': 'kerberos'})
     try:
@@ -58136,7 +58586,7 @@ def _auth_kerberos(h):
     if not ok or ok.get('disabled'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s was refused: the account is switched off'
-                          % (principal, h.client_ip()), 'warn')
+                          % (principal, h.client_ip()), 'warn', who=principal)
         raise ApiError(401, 'the account %s is switched off here' % user, extra={'code': 'kerberos'})
     return admin_signed_in(h, ok, how='Kerberos')
 
@@ -58156,7 +58606,7 @@ def _kerberos_do(h):
         # The guide's values from the directory itself (1.0.282): the domain's NetBIOS name, its DNS
         # name (the realm), and the account holding each SPN - a guess of them was wrong where the
         # NetBIOS name is not the first part of the DNS one (MERIT_NT for merit.cz).
-        h.me('fulladmin')
+        s = h.me('fulladmin')
         ad = h.d.dirs.get(str(CONFIG.get('admin_directory') or '').lower())
         if not ad:
             return {'ok': False, 'said': 'no directory is set for administrators'}
@@ -58165,24 +58615,41 @@ def _kerberos_do(h):
             dn = ad.domain_names()
             holders = ad.spn_holders(['HTTP/' + n for n in names])
         except LdapError as e:
+            h.store.add_event('directories', '%s asked %s for the names of the domain and the holders of '
+                              'the SPNs: %s' % (s['name'], ad.name, str(e)[:200]), 'warn', who=s['name'])
             return {'ok': False, 'directory': ad.name, 'said': 'the directory did not say: %s' % str(e)[:200]}
+        # Read from the directory, in the events (1.0.357).
+        h.store.add_event('directories', '%s asked %s for the names of the domain and the holders of '
+                          'the SPNs (%s)' % (s['name'], ad.name, ', '.join('HTTP/' + n for n in names[:5]) or
+                                             'none'), who=s['name'])
         return {'ok': True, 'directory': ad.name, 'netbios': dn.get('netbios') or '', 'dns': dn.get('dns') or '',
                 'realm': (dn.get('dns') or '').upper(), 'spn': holders}
     if act == 'check':
         # "Try my browser's ticket": who it would sign in, and as what - nothing opened.
-        h.me()
+        s = h.me()
+        # Tried, and what it said, in the events (1.0.357).
+
+        def told(words, ok=False):
+            h.store.add_event('sign-ins', '%s tested a Kerberos ticket: %s' % (s['name'], words),
+                              'info' if ok else 'warn', who=s['name'])
         try:
             principal, user, said = krb_who(h, _krb_token_of(h.body()))
         except KrbError as e:
+            told('not taken - %s' % e)
             return {'ok': False, 'said': str(e)}
         if said is None:
+            told('no directory is set for administrators')
             return {'ok': False, 'said': 'no directory is set for administrators'}
         acc = h.store.account(user, checked=True)
         if acc and acc.get('source') != 'directory':
+            told('%s - %s is an account of this server' % (principal, user))
             return {'ok': False, 'principal': principal,
                     'said': '%s is an account of this server - it signs in with its password' % user}
         if not said.get('ok'):
+            told('%s, refused by the directory - %s' % (principal, said.get('said') or '?'))
             return {'ok': False, 'principal': principal, 'said': said.get('said') or '?'}
+        told('%s would sign in as %s' % (principal, said.get('role')) if said.get('role') else
+             '%s: none of the groups given a role here holds it' % principal, bool(said.get('role')))
         return {'ok': bool(said.get('role')), 'principal': principal, 'name': user,
                 'role': said.get('role') or '', 'groups': said.get('groups') or [],
                 'said': '' if said.get('role') else 'none of the groups given a role here holds it',
@@ -58360,13 +58827,13 @@ def _auth_cert(h):
     if not said.get('ok'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (a certificate) from %s was refused: %s%s' % (
-            upn, h.client_ip(), said.get('said') or '?', tail), 'warn')
+            upn, h.client_ip(), said.get('said') or '?', tail), 'warn', who=upn)     # who (1.0.357)
         raise ApiError(401, 'the directory does not let %s in: %s' % (upn, said.get('said') or '?'),
                        extra={'code': 'certificate'})
     if not said.get('role'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (a certificate) from %s: none of the groups given a role '
-                          'here holds them%s' % (upn, h.client_ip(), tail), 'warn')
+                          'here holds them%s' % (upn, h.client_ip(), tail), 'warn', who=upn)    # 1.0.357
         raise ApiError(401, '%s is known, and none of the groups given a role here holds it' % upn,
                        extra={'code': 'certificate'})
     # The account by its sAMAccountName (as with a password or Kerberos): one person, one account,
@@ -58675,14 +59142,24 @@ def _certlogin_do(h):
     act = str(b.get('action') or '')
     if act == 'check':
         # "Try my certificate": who it would sign in, and as what - nothing opened.
-        h.me()
+        s = h.me()
+        # Tried, and what it said, in the events (1.0.357).
+
+        def told(words, ok=False):
+            h.store.add_event('sign-ins', '%s tested a certificate: %s' % (s['name'], words),
+                              'info' if ok else 'warn', who=s['name'])
         try:
             f, said = cert_who(h, str(b.get('cert') or ''))
         except CertError as e:
+            told('not taken - %s' % e)
             return {'ok': False, 'said': str(e)}
         upn = f['upn'][0]
         if not said.get('ok'):
+            told('%s, refused by the directory - %s' % (upn, said.get('said') or '?'))
             return {'ok': False, 'upn': upn, 'said': said.get('said') or '?'}
+        told('%s (serial %s) would sign in as %s' % (upn, f['serial'], said.get('role'))
+             if said.get('role') else '%s (serial %s): none of the groups given a role here holds it'
+             % (upn, f['serial']), bool(said.get('role')))
         return {'ok': bool(said.get('role')), 'upn': upn, 'name': said.get('name'),
                 'role': said.get('role') or '', 'subject': f['subject'], 'issuer': f['issuer'],
                 'serial': f['serial'], 'not_after': f['not_after'], 'sid': f['sid'],
@@ -58715,7 +59192,12 @@ def _certlogin_do(h):
     if act == 'request':
         # What a certificate request of an account needs (1.0.282): its subject, the UPN and the SID
         # of the SAN - as AD CS writes them, and certreq's and openssl's words for them.
-        return cert_request_values(h, str(b.get('name') or ''))
+        got = cert_request_values(h, str(b.get('name') or ''))
+        # The account's UPN and SID read from the directory, looked at (1.0.357).
+        h.store.add_event('directories', '%s looked up the values of a certificate request for %s in %s '
+                          '(UPN %s, SID %s)' % (s['name'], got['name'], got['directory'], got['upn'] or '-',
+                                                got['sid'] or '-'), who=s['name'])
+        return got
     if act == 'ca_add':
         try:
             raw = base64.b64decode(str(b.get('data') or ''), validate=True)
@@ -58912,7 +59394,7 @@ def _mfa_code_ok(saved, code):
                                str(saved.get('hash') or ''))
 
 
-def _mfa_wrong(h, s, key, words):
+def _mfa_wrong(h, s, key, words, told=False):
     """A wrong second-step code (1.0.252): counted on the address and the name as before, and on
     this sign-in - at the fifth its password is asked again. Only the throttle held in memory
     counted: a sign-in with the password could go on guessing, on each node."""
@@ -58930,6 +59412,10 @@ def _mfa_wrong(h, s, key, words):
                           'ended, the password is asked again' % (s['name'], MFA_WRONG_MOST),
                           'warn', who=s['name'])
         raise ApiError(401, 'too many wrong codes - sign in again')
+    if not told:
+        # Each wrong one in the events (1.0.357), not only the fifth; a refused passkey is told there.
+        h.store.add_event('sign-ins', '%s: a wrong code of the second step from %s (%d of %d) - %s' % (
+            s['name'], h.client_ip(), n, MFA_WRONG_MOST, words), 'warn', who=s['name'])
     raise ApiError(400, words)
 
 
@@ -59031,6 +59517,10 @@ def _mfa_send(h, s, kind, dest, field):
     h.store.session_merge(s['id'], {field: new})
     log('the second step of %s: a code sent by %s to %s (%s)' % (
         s['name'], kind, dest_masked(kind, dest), said))
+    # In the events too (1.0.357): where a code went, never the code.
+    h.store.add_event('sign-ins', '%s: a code of the second step was sent by %s to %s%s' % (
+        s['name'], 'mail' if kind == 'mail' else 'SMS', dest_masked(kind, dest),
+        ' (setting it up)' if field == 'mfa_new' else ''), who=s['name'])
     # Where they stand now (1.0.259): this one counted, its time the gap's start.
     h._mfa_send_st = mfa_send_state(dict(data, mfa_sent_at=t, mfa_sent=n + 1, **{field: saved}),
                                     field, t)
@@ -59237,11 +59727,11 @@ def _mfa_do(h):
                 except PermissionError as e:
                     h.store.add_event('sign-ins', '%s: the passkey was refused - %s' % (name, e),
                                       'bad', who=name)
-                    _mfa_wrong(h, s, key, str(e))
+                    _mfa_wrong(h, s, key, str(e), told=True)
                 except (ValueError, TypeError, KeyError) as e:
                     h.store.add_event('sign-ins', '%s: the passkey was refused - %s' % (name, e),
                                       'warn', who=name)
-                    _mfa_wrong(h, s, key, str(e))
+                    _mfa_wrong(h, s, key, str(e), told=True)
                 def counted(r):
                     # Only while it is the same passkey (1.0.333): one taken away, or the second
                     # step reset, on the other node meanwhile was put back.
@@ -59874,6 +60364,9 @@ def _rbackup_do(h):
             out = {}
             if t['kind'] in ('sftp', 'scp') and not t.get('hostkey'):
                 lines, fps = ssh_keyscan(t['host'], t['port'])
+                h.store.add_event('settings', '%s tried the backup destination %s: its host key is not '
+                                  'trusted yet (%s)' % (by, t['name'], ', '.join(fps[:3]) if isinstance(fps, list)
+                                                        else fps), who=by)            # 1.0.357
                 return {'hostkey_needed': True, 'hostkey': lines, 'fingerprints': fps,
                         'message': 'the server\'s host key is not trusted yet'}
             out = rb_try(t)
@@ -59888,6 +60381,8 @@ def _rbackup_do(h):
         if act == 'hostkey_scan':
             t = _rb_target_for(h, b)
             lines, fps = ssh_keyscan(t['host'], t['port'])
+            h.store.add_event('settings', '%s looked at the host keys of %s:%s (%s)' % (
+                by, t['host'], t['port'], ', '.join(fps[:3]) if isinstance(fps, list) else fps), who=by)   # 1.0.357
             return {'hostkey': lines, 'fingerprints': fps}
         if act == 'hostkey_trust':
             t = _rb_target_for(h, b)
@@ -60013,7 +60508,11 @@ def _rbackup_do(h):
                               'stay where they are' % (by, n, 'y' if n == 1 else 'ies'), who=by)
             return {'message': 'taken off the list', 'verified': rb_verified(h.store)[:20]}
         if act == 'list':
-            return {'files': rb_remote_list(h.store, b.get('id'))}
+            files = rb_remote_list(h.store, b.get('id'))
+            h.store.add_event('backups', '%s listed the backups at %s (%d)' % (
+                by, (rb_target(h.store, str(b.get('id') or '')) or {}).get('name') or b.get('id'),
+                len(files or [])), who=by)                      # 1.0.357
+            return {'files': files}
         if act == 'delete_file':
             t = rb_target(h.store, b.get('id'))
             name = str(b.get('name') or '')
@@ -60240,6 +60739,8 @@ def _net_do(h):
             return net_view(h.store)
         if act == 'plan':
             got = net_check(h.store, node, b.get('want') or {})
+            h.store.add_event('settings', '%s checked a change of the network of %s - nothing changed yet'
+                              % (s['name'], node), who=s['name'])      # 1.0.357
             return {'plan': got['plan'], 'want': got}
         if act == 'hide':
             job = _meta_json(h.store, 'net:job:' + node) or {}
@@ -60248,6 +60749,8 @@ def _net_do(h):
             if job.get('state') not in ('done', 'failed'):
                 raise ApiError(409, 'the change on %s is not over yet' % node)
             h.store.set_meta('net:seen:' + node, str(job.get('id')))
+            h.store.add_event('settings', '%s hid the result of the last change of the network of %s'
+                              % (s['name'], node), who=s['name'])      # 1.0.357
             return net_view(h.store)
         if act == 'apply':
             ask = net_ask(h.store, node, b.get('want') or {}, s['name'])
@@ -60271,6 +60774,8 @@ def _power_do(h):
         plan = power_plan(h.store)
         if plan.get('id'):
             h.store.set_meta('power:seen', str(plan['id']))
+            h.store.add_event('settings', '%s hid the result of the last restart or power-off'
+                              % s['name'], who=s['name'])              # 1.0.357
         return power_view(h.store)
     try:
         plan = power_ask(h.store, str(b.get('how') or ''), b.get('targets') or [],
@@ -60510,6 +61015,8 @@ def _osup_do(h):
                 raise ValueError('it is still going on')
             if plan.get('id'):
                 h.store.set_meta('host:osup:seen', str(plan['id']))
+                h.store.add_event('settings', '%s hid the result of the last update of the system'
+                                  % s['name'], who=s['name'])          # 1.0.357
             return osup_view(h.store)
         if act == 'reboot':
             nodes = [n for n in host_nodes(h.store) if n in node_list(b.get('nodes'))]
@@ -61068,6 +61575,10 @@ def _osroots_do(h):
     try:
         if act == 'check':
             got = osr_check(h.store, b.get('text'))
+            h.store.add_event('settings', '%s checked %d certificate(s) to put among the system\'s trusted '
+                              'roots: %s' % (s['name'], len(got), ', '.join(str(f.get('cn') or f.get('fp'))[:60]
+                                                                            for f in got[:5]) or 'none'),
+                              who=s['name'])                    # 1.0.357
             return {'certs': [{k: f[k] for k in ('fp', 'cn', 'subject', 'issuer', 'not_before', 'not_after',
                                                    'key', 'kind', 'sig', 'warn', 'refused', 'already')}
                               for f in got]}
@@ -61824,6 +62335,10 @@ def keep_tick(daemon):
         return
     KEEP_WORK['busy'] = True
 
+    # Who asked for it (1.0.357): root on the command line, or otp itself after a restore or a join.
+    by = str(odict(json_obj(pending)).get('by') or '') if pending else ''
+    by = 'otp (%s)' % by if by in ('restore', 'join') else by
+
     def go():
         try:
             if pending:
@@ -61842,12 +62357,13 @@ def keep_tick(daemon):
                             raise
                         store.add_event('settings', 'what the backup kept of %s\'s machine could not '
                                         'be put back (%d tries): %s - otp --machine-kept putback '
-                                        'tries again' % (me, PUTBACK_TRIES, str(e)[:300]), 'bad')
+                                        'tries again' % (me, PUTBACK_TRIES, str(e)[:300]), 'bad', who=by)
                         got = None
                     if got is not None:
                         store.add_event('settings', 'put back on %s what the backup kept of the machine: %s'
                                         % (me, got.get('said') or 'nothing missing'),
-                                        'bad' if 'not put back:' in str(got.get('said') or '') else 'warn')
+                                        'bad' if 'not put back:' in str(got.get('said') or '') else 'warn',
+                                        who=by)
                         log('the machine\'s own put back: %s' % (got.get('said') or 'nothing missing'))
                     if got is None or 'not put back:' in str(got.get('said') or ''):
                         keep_hold_set(time.time() + 7 * 86400)
@@ -61921,6 +62437,11 @@ def _alerts_do(h):
         if act == 'preview':
             since, until = _report_span(str(b.get('period') or 'last'))
             subject, page, _ = report_build(h.reader, since, until, report_lang())
+            # What the report shows, looked at (1.0.357).
+            h.store.add_event('settings', '%s looked at the report (%s, %s - %s)' % (
+                s['name'], 'so far' if str(b.get('period') or 'last') == 'now' else 'the last period',
+                time.strftime('%Y-%m-%d %H:%M', time.localtime(since)),
+                time.strftime('%Y-%m-%d %H:%M', time.localtime(until))), who=s['name'])
             return {'subject': subject, 'html': page}
         if act == 'report':
             since, until = _report_span(str(b.get('period') or 'last'))
@@ -61931,6 +62452,8 @@ def _alerts_do(h):
                         if entry['ok'] else 'it waits in the outgoing mail: %s' % entry.get('said'))
         if act == 'dir_preview':                        # the directory report (1.0.352)
             subject, page, _t, _n = dirrep_build(h.reader, report_lang())
+            h.store.add_event('settings', '%s looked at the directory report' % s['name'],
+                              who=s['name'])           # 1.0.357
             return {'subject': subject, 'html': page}
         if act == 'dir_report':
             entry = dirrep_send(h.store, by=s['name'], reader=h.reader)
@@ -61946,8 +62469,12 @@ def _alerts_do(h):
                 raise ValueError('only the node that sends the alerts keeps what was sent - '
                                  'forget it on that node\'s pages')
             st = _alert_state(h.store)
+            n = len(st.get('log') or [])
             st['log'] = []
             h.store.set_meta('alerts:state', json.dumps(st))
+            # What was sent forgotten, in the events (1.0.357).
+            h.store.add_event('settings', '%s cleared the list of alerts sent (%d line(s))' % (s['name'], n),
+                              'warn', who=s['name'])
             return alerts_view(h.store)
     except (ValueError, MailError) as e:
         raise ApiError(400, str(e))
@@ -62136,7 +62663,11 @@ def _acme_do(h):
                 len(which), how, ', '.join(n for _t, n in which),
                 ('; no name for ' + ', '.join(left)) if left else ''))
         if act == 'dns_check':
-            return acme_dns_check(h.store)
+            got = acme_dns_check(h.store)
+            rows = [r for r in odict(got).get('rows') or [] if isinstance(r, dict) and r.get('check')]
+            h.store.add_event('settings', '%s tested the DNS records of ACME: %d of %d there' % (
+                s['name'], sum(1 for r in rows if r.get('ok')), len(rows)), who=s['name'])   # 1.0.357
+            return got
         if act == 'put_back':
             target = str(b.get('target') or '')
             if target not in tls_targets(h.store):
@@ -62151,7 +62682,14 @@ def _acme_do(h):
             acme_care_set(h.store, target, bool(b.get('on')), s['name'])
             return acme_view(h.store)
         if act == 'probe':
-            return acme_probe(h.store, str(b.get('target') or ''))
+            got = acme_probe(h.store, str(b.get('target') or ''))
+            h.store.add_event('settings', '%s tested whether the CA reaches %s: %s' % (
+                s['name'], odict(got).get('url') or odict(got).get('name') or '?',
+                'it does' if odict(got).get('ok') else 'it does not%s' % (
+                    (': %s' % str(odict(got).get('said') or odict(got).get('error'))[:200])
+                    if odict(got).get('said') or odict(got).get('error') else '')),
+                'info' if odict(got).get('ok') else 'warn', who=s['name'])     # 1.0.357
+            return got
         if act == 'name':
             # Every certificate's name from one page (1.0.170): the other
             # node's and the VIP address's too, not only this node's.
@@ -62497,6 +63035,8 @@ def _metrics_do(h):
                           'longer opens /metrics' % s['name'], 'warn', who=s['name'])
         return {'token': tok}
     if act == 'preview':
+        h.store.add_event('settings', '%s looked at what Prometheus reads (/metrics)' % s['name'],
+                          who=s['name'])                        # 1.0.357
         return {'text': metrics_text(h.d)}
     raise ApiError(400, 'no such thing to do')
 
@@ -67279,6 +67819,7 @@ def _db_agent_post(h):
                              daemon=True).start()
             return dict(got, view=db_agent_view(h.store))
         if act == 'look':
+            h.store.add_event('settings', '%s looked at the database server now' % by, who=by)   # 1.0.357
             if not db_agent_on() and db_local_on():
                 # this machine's database server, looked at now (1.0.292, db_local_card)
                 return {'row': db_local_look(h.store), 'view': db_agent_view(h.store)}
@@ -67802,13 +68343,23 @@ def _preview(h):
     act = str(b.get('action') or '')
     if act == 'open':
         rules = preview_rules(str(b.get('role') or ''), b.get('may'), b.get('scope'))
-        return {'pv': preview_sign(rules), 'account': PREVIEW_ACCOUNTS[rules['r']],
+        signed = preview_sign(rules)
+        # Who opened it, as which role (1.0.357): the switches off and the domains with it.
+        off = sorted(k for k, v in rules['m'].items() if not v)
+        h.store.add_event('settings', '%s opened the practice copy of the pages as %s (%s)%s%s' % (
+            s['name'], {'tokenadmin': 'a token administrator', 'readonly': 'a read-only account'}.get(
+                rules['r'], rules['r']), PREVIEW_ACCOUNTS[rules['r']],
+            ' - off: %s' % ', '.join(off[:20]) + (' and %d more' % (len(off) - 20) if len(off) > 20 else '')
+            if off else '', ' - domains: %s' % ', '.join(rules['s'][:10]) if rules['s'] else ''), who=s['name'])
+        return {'pv': signed, 'account': PREVIEW_ACCOUNTS[rules['r']],
                 'ttl': PREVIEW_TTL_S}
     rules = preview_open(b.get('pv'))
     if rules is None:
         raise ApiError(400, 'the window has run out - open it again')
     if act == 'again':
         PreviewCopy.restart()
+        h.store.add_event('settings', '%s started the practice copy of the pages again from the beginning'
+                          % s['name'], who=s['name'])          # 1.0.357
         return {'message': 'the practice copy starts again from the beginning'}
     what = str(b.get('what') or '')[:4000]
     if act == 'get':
@@ -68990,6 +69541,8 @@ class Console(object):
 
     def journal(self):
         """journalctl -u otp -f, in the live view."""
+        cli_note('settings', '%s looked at the log of the service live (journalctl -u otp) in the console'
+                 % cli_who())                           # 1.0.357
         try:
             pr = subprocess.Popen(['journalctl', '-u', 'otp', '-f', '-n', '400', '--no-pager'],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -71567,6 +72120,10 @@ def console_at_login_set(on, users=None):
     finally:
         os.close(fd)
     os.rename(tmp, str(CONSOLE_FLAG))
+    # The command line's and this console's own, as the pages' (1.0.357).
+    cli_note('settings', ('%s switched on the otp console at login on %s' if on else
+                          '%s switched off the otp console at login on %s') % (cli_who(), node_name()) +
+             (' - for normal users: %s (through sudo)' % console_users_words(users) if users else ''), 'warn')
     said = ('the otp console opens when root signs in at the console or over SSH (q leaves '
             'it for the shell)' if on else 'root signs in to the ordinary shell; '
             '`otp --console` opens the console')
@@ -72906,12 +73463,14 @@ HELP_EXAMPLES = [
 
 
 
-def backup_as_service(db, why):
+def backup_as_service(db, why, by=''):
     """make_backup by the otp account, never by root (1.0.249): the folder of the copies is the
     otp account's, which can make it a link - root then left a file of its own wherever it led."""
     st = os.stat(str(STATE_DIR))
     if os.geteuid() != 0 or (st.st_uid == 0 and not st.st_mode & 0o022):
-        return make_backup(Storage(db), why)        # nobody but root can change the folder
+        st0 = Storage(db)
+        st0.on_event = cli_event_spool              # to the SIEM too (1.0.357)
+        return make_backup(st0, why, by=by)         # nobody but root can change the folder
 
     def go():
         # The folder's owner (the otp account; another in a test of its own)
@@ -72923,7 +73482,9 @@ def backup_as_service(db, why):
             os.setgroups([st.st_gid])
         os.setgid(st.st_gid)
         os.setuid(st.st_uid)
-        return {'path': str(make_backup(Storage(open_db()), why))}
+        st1 = Storage(open_db())
+        st1.on_event = cli_event_spool              # to the SIEM too (1.0.357)
+        return {'path': str(make_backup(st1, why, by=by))}
     got = console_in_child(go, 1800)
     if got.get('error'):
         raise OSError(got['error'])
@@ -73030,6 +73591,8 @@ def nginx_trusted_proxies(cidrs, pal):
     subprocess.run(['systemctl', 'reload', 'nginx'], capture_output=True)
     print(pal.ok_line('nginx takes the client\'s address from X-Forwarded-For when it comes '
                       'from %s' % ', '.join(cidrs) if cidrs else 'nginx trusts no proxy'))
+    cli_note('settings', '%s set the load balancers nginx of %s trusts on the command line: %s' % (
+        cli_who(), node_name(), ', '.join(cidrs) or 'none'), 'warn')           # 1.0.357
     return True
 
 
@@ -73072,11 +73635,14 @@ def cli_ha(args, pal):
         except Exception:                               # noqa: BLE001
             pass
         try:
-            got = ha_join(data, name, even_if_data=args.discard_local)
+            got = ha_join(data, name, even_if_data=args.discard_local, by=cli_who())
         except ValueError as e:
             raise SystemExit('otp: %s' % e)
         chown_to_service(sealing_key_path(), 0o600)
         chown_to_service(CONFIG_FILE, 0o640)
+        # In the cluster's database, where this node now is (1.0.357).
+        cli_note('settings', '%s joined the cluster of %s on the command line as %s; it starts again on %s'
+                 % (cli_who(), peer.get('name') or '?', name or node_name(), got['where']), 'warn')
         print(pal.ok_line('the database: %s (%s record(s) in it)' % (got['where'], got['rows'])))
         print(pal.ok_line('the key that opens the tokens is the cluster\'s'))
         if args.trusted_proxy:
@@ -73095,6 +73661,7 @@ def cli_ha(args, pal):
         return cli_ha_standalone(args, pal)
     # --ha-setup and --ha-bundle: the first node.
     store = Storage(open_db())
+    store.on_event = cli_event_spool        # its events to the SIEM too, as cli_store's (1.0.357)
     load_config(saved=dbguard_settings(store.settings_saved(), store))
     HA_STORE['store'] = store
     host0 = str(CONFIG.get('db_host') or '')
@@ -73535,6 +74102,9 @@ def cli_ha_join_replicated(args, pal, data, ask):
     cli_guard_counts_again('joined from the command line: the rows are the other node\'s')
     keep_mark_putback('join')
     say('every row of %s is here: %d' % (peer.get('name') or 'the other node', got['rows']))
+    cli_note('settings', '%s joined %s on the command line as %s, each with its PostgreSQL, replicating '
+             'both ways (%d row(s) came over)' % (cli_who(), peer.get('name') or 'the other node', node,
+                                                  got['rows']), 'warn')        # 1.0.357
     say('both directions replicate: this node -> %s and %s -> this node'
         % (peer.get('name'), peer.get('name')))
     if DBAGENT_STATE.get('target'):
@@ -73858,7 +74428,7 @@ def cli_ha_resync(args, pal):
         # replaces all of it.
         try:
             kept = backup_as_service(local, 'before this node was rebuilt from the other, '
-                                     'on the command line')
+                                     'on the command line', by=cli_who())
             print(pal.ok_line('a copy of what was here: %s' % kept))
         except Exception as e:                          # noqa: BLE001
             raise SystemExit('otp: no copy of what is here could be made, so nothing was '
@@ -73880,6 +74450,8 @@ def cli_ha_resync(args, pal):
             subprocess.run(['systemctl', 'start', 'otp'], capture_output=True)
             print(pal.dim('  otp is started again on this node'))
     print(pal.ok_line('rebuilt from %s: %d row(s)' % (CONFIG.get('ha_peer'), got['rows'])))
+    cli_note('ha', '%s rebuilt %s from the other node (%s) on the command line: %d row(s)' % (
+        cli_who(), node_name(), CONFIG.get('ha_peer'), got['rows']), 'warn')     # 1.0.357
     return 0
 
 
@@ -73902,6 +74474,7 @@ def cli_ha_standalone(args, pal):
         store = Storage(open_db())
     except DbError as e:
         raise SystemExit('otp: %s' % e)
+    store.on_event = cli_event_spool        # to the SIEM too (1.0.357)
     load_config(saved=dbguard_settings(store.settings_saved(), store))
     HA_STORE['store'] = store
     mode = CONFIG.get('ha_mode') or ''
@@ -74643,6 +75216,8 @@ def cli_main(argv=None):
                 print('nothing is kept of %s yet' % node_name())
                 return 1
             store.set_meta('host:putback:' + node_name(), json.dumps({'at': time.time(), 'by': cli_who()}))
+            store.add_event('settings', '%s asked %s to put back what the backup kept of the machine'
+                            % (cli_who(), node_name()), 'warn', who=cli_who())      # 1.0.357
             print('asked - the service puts it back within a minute (Events say what)')
             return 0
         for n in host_nodes(store):
@@ -75385,11 +75960,15 @@ def cli_main(argv=None):
 
     if args.confirm:
         ok, said = tk.confirm(args.confirm[0], args.confirm[1], 'cli')
+        store.add_event('tokens', '%s confirmed the new token of %s with a code: %s' % (
+            who, norm_name(args.confirm[0]), said), 'info' if ok else 'warn', who=who)   # 1.0.357
         print((pal.ok_line if ok else pal.bad_line)(said))
         return 0 if ok else 1
 
     if args.verify:
         ok, said, facts = tk.check(args.verify[0], args.verify[1], how='cli', dry=True)
+        store.add_event('tokens', '%s tested a code of the token of %s (not used up): %s' % (
+            who, norm_name(args.verify[0]), said), 'info' if ok else 'warn', who=who)   # 1.0.357
         if args.json:
             out({'ok': ok, 'said': said, 'facts': facts})
         else:
@@ -75595,9 +76174,15 @@ def cli_main(argv=None):
             secret = local['_secret']
         print(pal.dim('Sent Access-Request to %s:%d, User-Name = "%s", User-Password = "******"'
                       % (server, port, user)))
+
+        def told(said, ok=False):
+            # The test and its answer in the events (1.0.357) - never the code nor the secret.
+            store.add_event('radius', '%s tested RADIUS at %s:%d as %s: %s' % (who, server, port, user, said),
+                            'info' if ok else 'warn', who=who)
         try:
             got, words, took = radius_ask(server, port, secret, user, code)
         except RadiusError as e:
+            told(str(e))
             print(pal.bad_line(str(e)))
             return 2
         print(((pal.good if got == ACCESS_ACCEPT else pal.bad)('Received %s' % CODE_WORDS.get(
@@ -75618,6 +76203,7 @@ def cli_main(argv=None):
             except EOFError:
                 answer = ''
             if not answer:
+                told('%s, then no code typed - stopped' % CODE_WORDS.get(got, got))
                 print(pal.dim('  no code typed - stopped'))
                 return 1
             print(pal.dim('Sent Access-Request with the State, User-Password = "******"'))
@@ -75625,6 +76211,7 @@ def cli_main(argv=None):
                 got, words, took = radius_ask(server, port, secret, user, answer,
                                               extra=[('State', state)])
             except RadiusError as e:
+                told('the second window: %s' % e)
                 print(pal.bad_line(str(e)))
                 return 2
             print(((pal.good if got == ACCESS_ACCEPT else pal.bad)('Received %s' % CODE_WORDS.get(
@@ -75632,6 +76219,8 @@ def cli_main(argv=None):
             for k, v in words:
                 if k != 'Message-Authenticator':
                     print('    %s = %s' % (k, v))
+        told('%s%s' % (CODE_WORDS.get(got, got), (' after %d window(s) of a code' % rounds) if rounds else ''),
+             got == ACCESS_ACCEPT)
         row = store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
         if row and server in ('127.0.0.1', 'localhost', '::1'):
             print(pal.dim('  every step of it: otp --request %d' % row['id']))
@@ -75921,6 +76510,10 @@ def cli_main(argv=None):
         if args.with_secrets:
             store.add_event('settings', 'the configuration was exported with the secrets in it, '
                             'locked, on the command line', 'warn', who=who)
+        else:
+            store.add_event('settings', 'the configuration was exported without the secrets, on the '
+                            'command line (%s)' % ('to the screen' if args.export_config == '-' else
+                                                   args.export_config), who=who)    # 1.0.357
         return 0
 
     if args.import_config:
@@ -76246,7 +76839,7 @@ def cli_main(argv=None):
         return 0
 
     if args.backup:
-        got = make_backup(store, 'on the command line')
+        got = make_backup(store, 'on the command line', by=who)
         if args.json:                   # --json kept (1.0.207)
             out({'file': str(got)})
             return 0
@@ -76438,7 +77031,9 @@ def cli_main(argv=None):
         return 0
 
     if args.tidy:
-        print(pal.ok_line('tidied: %s' % store.tidy()))
+        said = store.tidy()
+        store.add_event('settings', '%s tidied the database: %s' % (who, said), who=who)   # 1.0.357
+        print(pal.ok_line('tidied: %s' % said))
         return 0
 
     # ---- what the pages do, here too (1.0.187) -------------------------------------------
@@ -77114,6 +77709,11 @@ def cli_dump_copy():
     """The daemon's copy of every table, written to stdout (1.0.150): made in
     this process, its work no longer took the daemon's own time from RADIUS
     - a copy of a big database is minutes of Python."""
+    if os.environ.get('OTP_DUMP_CHILD') != '1':
+        # Typed by somebody, not asked by otp for a copy of its own (1.0.357): every table, the
+        # sealed secrets too - in the events before it is written.
+        cli_note('backups', '%s wrote a copy of every table of the database to the standard output '
+                 '(otp --dump-copy)' % cli_who(), 'warn')
     load_config(saved=None)
     try:
         db = open_db()
@@ -77159,6 +77759,8 @@ def cli_selinux(args, pal):
         sys.stderr.write(got.stderr)
         if got.returncode != 0:
             return got.returncode
+        cli_note('settings', '%s took the SELinux report of %s on the command line: %s'
+                 % (cli_who(), node_name(), out))      # a view of the audit log (1.0.357)
         print(pal.ok_line('the report is in %s (%d kB)' % (out, os.path.getsize(out) >> 10)))
         print('  look through avc*.txt in it before sending it on: the audit log holds the command '
               'lines of the programs SELinux refused something to')
@@ -77193,6 +77795,11 @@ def cli_selinux(args, pal):
                 print('nothing done')
                 return 1
         got = _selinux_helper(['--selinux-do', step] + (['--json'] if args.json else []), want)
+        cli_note('settings', '%s on the command line: SELinux on %s - %s: %s' % (
+            cli_who(), node_name(), {'prepare': 'made ready, permissive', 'apply': 'otp\'s module put in',
+                                     'enforce': 'enforcing', 'permissive': 'permissive again'}[step],
+            'done' if got.returncode == 0 else 'it failed (exit code %d)' % got.returncode),
+            'warn' if got.returncode == 0 else 'bad')   # 1.0.357
     sys.stdout.write(got.stdout)
     sys.stderr.write(got.stderr)
     return got.returncode
@@ -77208,6 +77815,8 @@ def cli_selinux_fix(args, pal, want):
         raise SystemExit('otp: the root helper did not say how SELinux is here')
     rules = c.get('local_rules') or []
     if args.selinux_rules:
+        cli_note('settings', '%s looked at the rules of otp\'s local SELinux module on %s (%d)'
+                 % (cli_who(), node_name(), len(rules)))          # 1.0.357
         if args.json:
             print(json.dumps(rules))
             return 0
@@ -77256,6 +77865,10 @@ def cli_selinux_fix(args, pal, want):
             print('nothing done')
             return 1
     got = _selinux_helper(['--selinux-do', do] + (['--json'] if args.json else []), json.dumps(base))
+    cli_note('settings', '%s on the command line: SELinux on %s - %s: %s' % (
+        cli_who(), node_name(), words if do == 'rule_drop' else '%s (%s)' % (words, ', '.join(base.get('ids') or [])[:300]),
+        'done' if got.returncode == 0 else 'it failed (exit code %d)' % got.returncode),
+        'warn' if got.returncode == 0 else 'bad')       # 1.0.357
     sys.stdout.write(got.stdout)
     sys.stderr.write(got.stderr)
     return got.returncode
@@ -77272,6 +77885,33 @@ def cli_who():
     if CLI_STARTED_ROOT and by and by != 'root' and re.match(r'^[A-Za-z_][A-Za-z0-9_.-]{0,31}$', by):
         return 'command line (sudo %s)' % by
     return 'command line'
+
+
+def cli_note(kind, words, level='info', who=None):
+    """An event of a command that holds no database of its own (1.0.357): root's SELinux, nginx, the
+    console at login, the joins. Written by a child that becomes the otp account to open the database
+    (cli_store, so its events reach the SIEM too) - nothing of root's is left by it, the command stays
+    who it is, and an event that cannot be written changes nothing of its answer or exit code."""
+    who = cli_who() if who is None else who
+
+    def go():
+        os.environ.pop('OTP_STAY_ROOT', None)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            cli_store().add_event(kind, words, level, who=who)
+        return {}
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+    try:
+        got = console_in_child(go, 60)
+    except Exception as e:                              # noqa: BLE001
+        got = {'error': str(e)}
+    if got.get('error'):
+        log('the event could not be written down: %s (%s)' % (words, got['error']), 'warn')
 
 
 def cli_get(store, args):
