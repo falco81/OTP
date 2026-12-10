@@ -1424,6 +1424,7 @@ def _dump_tables_child(out):
         except (OSError, ValueError):
             pass
         env = dict(os.environ)
+        env['OTP_DUMP_CHILD'] = '1'         # asked by otp itself: no event of its own (1.0.357)
         r = subprocess.run([sys.executable, '-I', os.path.abspath(__file__), '--dump-copy'],
                            stdout=f.fileno(), stderr=subprocess.PIPE, env=env,
                            timeout=6 * 3600)

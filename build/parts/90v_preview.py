@@ -216,13 +216,23 @@ def _preview(h):
     act = str(b.get('action') or '')
     if act == 'open':
         rules = preview_rules(str(b.get('role') or ''), b.get('may'), b.get('scope'))
-        return {'pv': preview_sign(rules), 'account': PREVIEW_ACCOUNTS[rules['r']],
+        signed = preview_sign(rules)
+        # Who opened it, as which role (1.0.357): the switches off and the domains with it.
+        off = sorted(k for k, v in rules['m'].items() if not v)
+        h.store.add_event('settings', '%s opened the practice copy of the pages as %s (%s)%s%s' % (
+            s['name'], {'tokenadmin': 'a token administrator', 'readonly': 'a read-only account'}.get(
+                rules['r'], rules['r']), PREVIEW_ACCOUNTS[rules['r']],
+            ' - off: %s' % ', '.join(off[:20]) + (' and %d more' % (len(off) - 20) if len(off) > 20 else '')
+            if off else '', ' - domains: %s' % ', '.join(rules['s'][:10]) if rules['s'] else ''), who=s['name'])
+        return {'pv': signed, 'account': PREVIEW_ACCOUNTS[rules['r']],
                 'ttl': PREVIEW_TTL_S}
     rules = preview_open(b.get('pv'))
     if rules is None:
         raise ApiError(400, 'the window has run out - open it again')
     if act == 'again':
         PreviewCopy.restart()
+        h.store.add_event('settings', '%s started the practice copy of the pages again from the beginning'
+                          % s['name'], who=s['name'])          # 1.0.357
         return {'message': 'the practice copy starts again from the beginning'}
     what = str(b.get('what') or '')[:4000]
     if act == 'get':

@@ -741,6 +741,10 @@ def keep_tick(daemon):
         return
     KEEP_WORK['busy'] = True
 
+    # Who asked for it (1.0.357): root on the command line, or otp itself after a restore or a join.
+    by = str(odict(json_obj(pending)).get('by') or '') if pending else ''
+    by = 'otp (%s)' % by if by in ('restore', 'join') else by
+
     def go():
         try:
             if pending:
@@ -759,12 +763,13 @@ def keep_tick(daemon):
                             raise
                         store.add_event('settings', 'what the backup kept of %s\'s machine could not '
                                         'be put back (%d tries): %s - otp --machine-kept putback '
-                                        'tries again' % (me, PUTBACK_TRIES, str(e)[:300]), 'bad')
+                                        'tries again' % (me, PUTBACK_TRIES, str(e)[:300]), 'bad', who=by)
                         got = None
                     if got is not None:
                         store.add_event('settings', 'put back on %s what the backup kept of the machine: %s'
                                         % (me, got.get('said') or 'nothing missing'),
-                                        'bad' if 'not put back:' in str(got.get('said') or '') else 'warn')
+                                        'bad' if 'not put back:' in str(got.get('said') or '') else 'warn',
+                                        who=by)
                         log('the machine\'s own put back: %s' % (got.get('said') or 'nothing missing'))
                     if got is None or 'not put back:' in str(got.get('said') or ''):
                         keep_hold_set(time.time() + 7 * 86400)

@@ -66,7 +66,7 @@ def net_trial_start(store, job, by):
                     'warn', who=by)
 
 
-def net_go_back(daemon, job, why):
+def net_go_back(daemon, job, why, by=''):
     """The old network asked for, on this node - the same job the other way."""
     store = daemon.store
     me = node_name()
@@ -89,7 +89,7 @@ def net_go_back(daemon, job, why):
         state='going back')
     # In the events too (1.0.242): mailed, as the firewall's and the SSH server's are.
     store.add_event('settings', '%s went back to the network it had before (%s): %s'
-                    % (me, odict(back.get('ipv4')).get('addr') or '?', why), 'warn')
+                    % (me, odict(back.get('ipv4')).get('addr') or '?', why), 'warn', who=by)   # who (1.0.357)
 
     try:
         net_ask(store, me, back, 'otp (%s)' % why, rollback=True, maint=bool(job.get('maint')),
@@ -125,7 +125,7 @@ def net_trial_tick(daemon, job):
                 'at': time.time()}))
         return
     if back.get('id') == job.get('id'):
-        net_go_back(daemon, job, 'put back by %s' % back.get('by'))
+        net_go_back(daemon, job, 'put back by %s' % back.get('by'), by=str(back.get('by') or ''))
         return
     if time.time() > fnum(job.get('trial_until')):
         wait = net_trial_back_wait(store, job)
@@ -255,11 +255,11 @@ def fw_trial_answer(store, act, by):
         store.add_event('settings', '%s kept the change of the firewall and access' % by,
                         who=by)
         return 'kept'
-    fw_put_back(store, trial, 'put back by %s' % by)
+    fw_put_back(store, trial, 'put back by %s' % by, by=by)
     return 'what was there before comes back - each node puts it in within a few seconds'
 
 
-def fw_put_back(store, trial, why):
+def fw_put_back(store, trial, why, by=''):
     was = trial.get('was') or {}
     # Put back as something said (1.0.146): a firewall never set before went
     # back as "not set", which root reads as "leave it as it is" - and the
@@ -276,7 +276,7 @@ def fw_put_back(store, trial, why):
     store.set_meta('fw:trial', json.dumps(trial))
     store.add_event('settings', 'the firewall and access went back to what they were before '
                     '%s: %s' % (time.strftime('%H:%M', time.localtime(trial.get('at') or 0)),
-                                why), 'warn')
+                                why), 'warn', who=by)               # who (1.0.357)
     log('the firewall went back: %s' % why, 'warn')
 
 

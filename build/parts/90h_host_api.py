@@ -131,6 +131,8 @@ def _osup_do(h):
                 raise ValueError('it is still going on')
             if plan.get('id'):
                 h.store.set_meta('host:osup:seen', str(plan['id']))
+                h.store.add_event('settings', '%s hid the result of the last update of the system'
+                                  % s['name'], who=s['name'])          # 1.0.357
             return osup_view(h.store)
         if act == 'reboot':
             nodes = [n for n in host_nodes(h.store) if n in node_list(b.get('nodes'))]

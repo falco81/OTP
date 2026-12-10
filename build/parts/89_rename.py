@@ -313,4 +313,8 @@ def rename_from_opt(say=print):
         # Written as given: the old names stay explicit, the new are the
         # defaults and drop out.
         write_file_settings(changes)
+        # In the events (1.0.357): the names only - never the password.
+        cli_note('settings', '%s moved the database from the names of opt to those of otp: %s' % (
+            cli_who(), ', '.join('%s=%s' % (k, changes[k]) for k in sorted(changes)
+                                 if k not in SECRET_KEYS)), 'warn')
     return 0

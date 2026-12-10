@@ -1723,6 +1723,7 @@ def _db_agent_post(h):
                              daemon=True).start()
             return dict(got, view=db_agent_view(h.store))
         if act == 'look':
+            h.store.add_event('settings', '%s looked at the database server now' % by, who=by)   # 1.0.357
             if not db_agent_on() and db_local_on():
                 # this machine's database server, looked at now (1.0.292, db_local_card)
                 return {'row': db_local_look(h.store), 'view': db_agent_view(h.store)}

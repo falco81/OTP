@@ -489,6 +489,10 @@ def _osroots_do(h):
     try:
         if act == 'check':
             got = osr_check(h.store, b.get('text'))
+            h.store.add_event('settings', '%s checked %d certificate(s) to put among the system\'s trusted '
+                              'roots: %s' % (s['name'], len(got), ', '.join(str(f.get('cn') or f.get('fp'))[:60]
+                                                                            for f in got[:5]) or 'none'),
+                              who=s['name'])                    # 1.0.357
             return {'certs': [{k: f[k] for k in ('fp', 'cn', 'subject', 'issuer', 'not_before', 'not_after',
                                                    'key', 'kind', 'sig', 'warn', 'refused', 'already')}
                               for f in got]}

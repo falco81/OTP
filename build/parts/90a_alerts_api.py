@@ -46,6 +46,11 @@ def _alerts_do(h):
         if act == 'preview':
             since, until = _report_span(str(b.get('period') or 'last'))
             subject, page, _ = report_build(h.reader, since, until, report_lang())
+            # What the report shows, looked at (1.0.357).
+            h.store.add_event('settings', '%s looked at the report (%s, %s - %s)' % (
+                s['name'], 'so far' if str(b.get('period') or 'last') == 'now' else 'the last period',
+                time.strftime('%Y-%m-%d %H:%M', time.localtime(since)),
+                time.strftime('%Y-%m-%d %H:%M', time.localtime(until))), who=s['name'])
             return {'subject': subject, 'html': page}
         if act == 'report':
             since, until = _report_span(str(b.get('period') or 'last'))
@@ -56,6 +61,8 @@ def _alerts_do(h):
                         if entry['ok'] else 'it waits in the outgoing mail: %s' % entry.get('said'))
         if act == 'dir_preview':                        # the directory report (1.0.352)
             subject, page, _t, _n = dirrep_build(h.reader, report_lang())
+            h.store.add_event('settings', '%s looked at the directory report' % s['name'],
+                              who=s['name'])           # 1.0.357
             return {'subject': subject, 'html': page}
         if act == 'dir_report':
             entry = dirrep_send(h.store, by=s['name'], reader=h.reader)
@@ -71,8 +78,12 @@ def _alerts_do(h):
                 raise ValueError('only the node that sends the alerts keeps what was sent - '
                                  'forget it on that node\'s pages')
             st = _alert_state(h.store)
+            n = len(st.get('log') or [])
             st['log'] = []
             h.store.set_meta('alerts:state', json.dumps(st))
+            # What was sent forgotten, in the events (1.0.357).
+            h.store.add_event('settings', '%s cleared the list of alerts sent (%d line(s))' % (s['name'], n),
+                              'warn', who=s['name'])
             return alerts_view(h.store)
     except (ValueError, MailError) as e:
         raise ApiError(400, str(e))
@@ -261,7 +272,11 @@ def _acme_do(h):
                 len(which), how, ', '.join(n for _t, n in which),
                 ('; no name for ' + ', '.join(left)) if left else ''))
         if act == 'dns_check':
-            return acme_dns_check(h.store)
+            got = acme_dns_check(h.store)
+            rows = [r for r in odict(got).get('rows') or [] if isinstance(r, dict) and r.get('check')]
+            h.store.add_event('settings', '%s tested the DNS records of ACME: %d of %d there' % (
+                s['name'], sum(1 for r in rows if r.get('ok')), len(rows)), who=s['name'])   # 1.0.357
+            return got
         if act == 'put_back':
             target = str(b.get('target') or '')
             if target not in tls_targets(h.store):
@@ -276,7 +291,14 @@ def _acme_do(h):
             acme_care_set(h.store, target, bool(b.get('on')), s['name'])
             return acme_view(h.store)
         if act == 'probe':
-            return acme_probe(h.store, str(b.get('target') or ''))
+            got = acme_probe(h.store, str(b.get('target') or ''))
+            h.store.add_event('settings', '%s tested whether the CA reaches %s: %s' % (
+                s['name'], odict(got).get('url') or odict(got).get('name') or '?',
+                'it does' if odict(got).get('ok') else 'it does not%s' % (
+                    (': %s' % str(odict(got).get('said') or odict(got).get('error'))[:200])
+                    if odict(got).get('said') or odict(got).get('error') else '')),
+                'info' if odict(got).get('ok') else 'warn', who=s['name'])     # 1.0.357
+            return got
         if act == 'name':
             # Every certificate's name from one page (1.0.170): the other
             # node's and the VIP address's too, not only this node's.

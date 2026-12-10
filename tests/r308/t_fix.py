@@ -86,6 +86,9 @@ class HF(object):
         self.store = st
         self.n = 0
 
+    def client_ip(self):          # the wrong codes say where from (1.0.357)
+        return '192.0.2.1'
+
     def failed(self, key):
         self.n += 1
 

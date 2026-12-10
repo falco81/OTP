@@ -160,7 +160,7 @@ def _mfa_code_ok(saved, code):
                                str(saved.get('hash') or ''))
 
 
-def _mfa_wrong(h, s, key, words):
+def _mfa_wrong(h, s, key, words, told=False):
     """A wrong second-step code (1.0.252): counted on the address and the name as before, and on
     this sign-in - at the fifth its password is asked again. Only the throttle held in memory
     counted: a sign-in with the password could go on guessing, on each node."""
@@ -178,6 +178,10 @@ def _mfa_wrong(h, s, key, words):
                           'ended, the password is asked again' % (s['name'], MFA_WRONG_MOST),
                           'warn', who=s['name'])
         raise ApiError(401, 'too many wrong codes - sign in again')
+    if not told:
+        # Each wrong one in the events (1.0.357), not only the fifth; a refused passkey is told there.
+        h.store.add_event('sign-ins', '%s: a wrong code of the second step from %s (%d of %d) - %s' % (
+            s['name'], h.client_ip(), n, MFA_WRONG_MOST, words), 'warn', who=s['name'])
     raise ApiError(400, words)
 
 
@@ -279,6 +283,10 @@ def _mfa_send(h, s, kind, dest, field):
     h.store.session_merge(s['id'], {field: new})
     log('the second step of %s: a code sent by %s to %s (%s)' % (
         s['name'], kind, dest_masked(kind, dest), said))
+    # In the events too (1.0.357): where a code went, never the code.
+    h.store.add_event('sign-ins', '%s: a code of the second step was sent by %s to %s%s' % (
+        s['name'], 'mail' if kind == 'mail' else 'SMS', dest_masked(kind, dest),
+        ' (setting it up)' if field == 'mfa_new' else ''), who=s['name'])
     # Where they stand now (1.0.259): this one counted, its time the gap's start.
     h._mfa_send_st = mfa_send_state(dict(data, mfa_sent_at=t, mfa_sent=n + 1, **{field: saved}),
                                     field, t)
@@ -485,11 +493,11 @@ def _mfa_do(h):
                 except PermissionError as e:
                     h.store.add_event('sign-ins', '%s: the passkey was refused - %s' % (name, e),
                                       'bad', who=name)
-                    _mfa_wrong(h, s, key, str(e))
+                    _mfa_wrong(h, s, key, str(e), told=True)
                 except (ValueError, TypeError, KeyError) as e:
                     h.store.add_event('sign-ins', '%s: the passkey was refused - %s' % (name, e),
                                       'warn', who=name)
-                    _mfa_wrong(h, s, key, str(e))
+                    _mfa_wrong(h, s, key, str(e), told=True)
                 def counted(r):
                     # Only while it is the same passkey (1.0.333): one taken away, or the second
                     # step reset, on the other node meanwhile was put back.

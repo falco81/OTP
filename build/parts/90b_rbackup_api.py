@@ -92,6 +92,9 @@ def _rbackup_do(h):
             out = {}
             if t['kind'] in ('sftp', 'scp') and not t.get('hostkey'):
                 lines, fps = ssh_keyscan(t['host'], t['port'])
+                h.store.add_event('settings', '%s tried the backup destination %s: its host key is not '
+                                  'trusted yet (%s)' % (by, t['name'], ', '.join(fps[:3]) if isinstance(fps, list)
+                                                        else fps), who=by)            # 1.0.357
                 return {'hostkey_needed': True, 'hostkey': lines, 'fingerprints': fps,
                         'message': 'the server\'s host key is not trusted yet'}
             out = rb_try(t)
@@ -106,6 +109,8 @@ def _rbackup_do(h):
         if act == 'hostkey_scan':
             t = _rb_target_for(h, b)
             lines, fps = ssh_keyscan(t['host'], t['port'])
+            h.store.add_event('settings', '%s looked at the host keys of %s:%s (%s)' % (
+                by, t['host'], t['port'], ', '.join(fps[:3]) if isinstance(fps, list) else fps), who=by)   # 1.0.357
             return {'hostkey': lines, 'fingerprints': fps}
         if act == 'hostkey_trust':
             t = _rb_target_for(h, b)
@@ -231,7 +236,11 @@ def _rbackup_do(h):
                               'stay where they are' % (by, n, 'y' if n == 1 else 'ies'), who=by)
             return {'message': 'taken off the list', 'verified': rb_verified(h.store)[:20]}
         if act == 'list':
-            return {'files': rb_remote_list(h.store, b.get('id'))}
+            files = rb_remote_list(h.store, b.get('id'))
+            h.store.add_event('backups', '%s listed the backups at %s (%d)' % (
+                by, (rb_target(h.store, str(b.get('id') or '')) or {}).get('name') or b.get('id'),
+                len(files or [])), who=by)                      # 1.0.357
+            return {'files': files}
         if act == 'delete_file':
             t = rb_target(h.store, b.get('id'))
             name = str(b.get('name') or '')

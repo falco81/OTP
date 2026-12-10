@@ -367,6 +367,7 @@ def osup_clear(store, by):
         cl[n] = {k: {'mark': _osup_mark(p), 'last': (p.get('lines') or [''])[-1]}
                  for k, p in parts.items() if p.get('lines')}
     store.set_meta('host:osup:cleared', json.dumps(cl))
+    store.add_event('settings', '%s cleared the window of the updates of the system' % by, who=by)   # 1.0.357
 
 
 def osup_check_ask(store, nodes, by):
@@ -376,6 +377,9 @@ def osup_check_ask(store, nodes, by):
     for n in nodes:
         store.set_meta(node_key('host:osup:checkwant', n),
                        json.dumps({'id': secrets.token_hex(6), 'by': by, 'at': time.time()}))
+    # The pages, the command line and the schedule alike (1.0.357).
+    store.add_event('settings', '%s asked %s to look for updates of the system' % (by, ', '.join(nodes)),
+                    who=by)
     return nodes
 
 

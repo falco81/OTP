@@ -48,7 +48,7 @@ exec(defs('50_storage.py', ['norm_name', 'token_case_problem']), g)
 exec(defs('80_daemon.py', ['parse_totp_file']), g)
 exec(defs('90_api.py', ['ApiError', 'totp_file_text', 'totp_file_name', 'totp_file_owner',
                         'totp_file_said_owner', 'totp_files_in_zip', '_token_import',
-                        '_settings_do', '_db_download_ticket']), g)
+                        '_settings_do', '_db_download_ticket', 'names_said']), g)
 g['b32_clean'] = lambda s: re.sub(r'[^A-Z2-7]', '', str(s).upper())
 ApiError = g['ApiError']
 SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DP'

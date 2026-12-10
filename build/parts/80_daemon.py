@@ -348,6 +348,23 @@ CLI_EVENTS_FILE = RUN_DIR / 'cli-events.jsonl'
 CLI_EVENTS_MOST = 256 * 1024
 
 
+def setting_was(k, new, olds):
+    """' (was OLD)' of a setting changed (1.0.357) - '' when it was not known or is the same; a secret
+    is *** on both sides (or "" when there was none). Never raises."""
+    try:
+        if k not in olds:
+            return ''
+        old = olds[k]
+        if k in SECRET_KEYS:
+            return ' (was %s)' % ('***' if old not in (None, '') else '""')
+        o = json.dumps(old, ensure_ascii=False, default=str, sort_keys=True)
+        if o == json.dumps(new, ensure_ascii=False, default=str, sort_keys=True):
+            return ''
+        return ' (was %s)' % (o if len(o) <= 120 else o[:117] + '...')
+    except Exception:                                   # noqa: BLE001
+        return ''
+
+
 def cli_event_spool(kind, words, level='info', who=''):
     """An event written on the command line (the console too) put by for the daemon to send to
     the SIEM and isemon (1.0.331): only the daemon sends, and it was told of its own events
@@ -362,6 +379,12 @@ def cli_event_spool(kind, words, level='info', who=''):
         return
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        if os.geteuid() == 0 and os.fstat(fd).st_uid == 0:
+            # Made by root (the HA commands, 1.0.357): the otp account's, or the daemon could
+            # never take it, nor the next command add to it.
+            ids = service_ids()
+            if ids:
+                os.fchown(fd, ids[0], ids[1])
         if os.fstat(fd).st_size + len(line) <= CLI_EVENTS_MOST:
             os.write(fd, line)
     except OSError:
@@ -980,7 +1003,7 @@ def backup_room_check(store, folder=None):
                                                          need >> 20))
 
 
-def make_backup(store, why='by hand'):
+def make_backup(store, why='by hand', by=''):
     """A copy of everything into the backups folder - and the key that opens
     the tokens beside it, because one without the other is nothing."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -1042,7 +1065,8 @@ def make_backup(store, why='by hand'):
                 f.unlink()
             except OSError:
                 pass
-    store.add_event('backups', 'a copy of the database was made (%s): %s' % (why, out.name))
+    store.add_event('backups', 'a copy of the database was made (%s): %s' % (why, out.name),
+                    who=by)                             # who (1.0.357)
     return out
 
 
@@ -1792,6 +1816,19 @@ class Daemon(object):
                             'not from %s' % (', '.join(sorted(file_side)), node, node_name()))
         db_side = {k: v for k, v in checked.items() if k not in FILE_ONLY_KEYS}
         saved_now = self.store.settings_saved()
+        # Each value as it was, read before anything is written (1.0.357): the event says old and new.
+        olds = {}
+        for k in checked:
+            try:
+                dflt = FILE_CONFIG.get(k, DEFAULTS.get(k))
+                if k in NODE_KEYS and many and cluster_wide:
+                    olds[k] = saved_now.get(k, dflt)
+                elif k in NODE_KEYS and many and node != node_name():
+                    olds[k] = saved_now.get(k + '@' + node, saved_now.get(k, dflt))
+                else:
+                    olds[k] = CONFIG.get(k, dflt)
+            except Exception:                           # noqa: BLE001
+                pass
         # The proxy's uses kept as rows of their own, off too (1.0.206): a 0 equal
         # to the default was dropped, and the setting of before 1.0.202 that
         # keeps a proxy on for the updates switched them on again at once. The
@@ -1855,9 +1892,10 @@ class Daemon(object):
                 log('the directory sign-ins could not be ended: %s' % e, 'warn')
         if checked:
             self.store.add_event('settings', 'changed: %s' % ', '.join(
-                '%s%s=%s' % (k, ('@' + node) if (k in NODE_KEYS and many and not cluster_wide)
-                             else '',
-                         '***' if k in SECRET_KEYS else json.dumps(v, ensure_ascii=False))
+                '%s%s=%s%s' % (k, ('@' + node) if (k in NODE_KEYS and many and not cluster_wide)
+                               else '',
+                               '***' if k in SECRET_KEYS else json.dumps(v, ensure_ascii=False),
+                               setting_was(k, v, olds))
                 for k, v in sorted(checked.items())), who=by)
         self.changed('settings')
         self.reload_all()
@@ -3085,7 +3123,7 @@ def db_move(store, c, by):
         progress(0, 0, 'making a copy of what is here')
         began = time.time()
         before = store.counts()
-        copy = make_backup(store, 'before moving, by %s' % by)
+        copy = make_backup(store, 'before moving, by %s' % by, by=by)
         whole = sum(before.values())
         far = db_open(c)
         tally = {}

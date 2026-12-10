@@ -2049,7 +2049,7 @@ def ha_resync_job(store, by):
             steps.append(t)
             progress(len(steps), 8, t)
         progress(0, 8, 'making a copy of what is here first')
-        copy = make_backup(store, 'before rebuilding from the other node, by %s' % by)
+        copy = make_backup(store, 'before rebuilding from the other node, by %s' % by, by=by)
         remote = ha_peer_db()
         try:
             got = ha_rebuild(store.db, remote, ha_slot_set(),

@@ -250,5 +250,7 @@ def _metrics_do(h):
                           'longer opens /metrics' % s['name'], 'warn', who=s['name'])
         return {'token': tok}
     if act == 'preview':
+        h.store.add_event('settings', '%s looked at what Prometheus reads (/metrics)' % s['name'],
+                          who=s['name'])                        # 1.0.357
         return {'text': metrics_text(h.d)}
     raise ApiError(400, 'no such thing to do')

@@ -1193,12 +1193,14 @@ HELP_EXAMPLES = [
 
 
 
-def backup_as_service(db, why):
+def backup_as_service(db, why, by=''):
     """make_backup by the otp account, never by root (1.0.249): the folder of the copies is the
     otp account's, which can make it a link - root then left a file of its own wherever it led."""
     st = os.stat(str(STATE_DIR))
     if os.geteuid() != 0 or (st.st_uid == 0 and not st.st_mode & 0o022):
-        return make_backup(Storage(db), why)        # nobody but root can change the folder
+        st0 = Storage(db)
+        st0.on_event = cli_event_spool              # to the SIEM too (1.0.357)
+        return make_backup(st0, why, by=by)         # nobody but root can change the folder
 
     def go():
         # The folder's owner (the otp account; another in a test of its own)
@@ -1210,7 +1212,9 @@ def backup_as_service(db, why):
             os.setgroups([st.st_gid])
         os.setgid(st.st_gid)
         os.setuid(st.st_uid)
-        return {'path': str(make_backup(Storage(open_db()), why))}
+        st1 = Storage(open_db())
+        st1.on_event = cli_event_spool              # to the SIEM too (1.0.357)
+        return {'path': str(make_backup(st1, why, by=by))}
     got = console_in_child(go, 1800)
     if got.get('error'):
         raise OSError(got['error'])
@@ -1317,6 +1321,8 @@ def nginx_trusted_proxies(cidrs, pal):
     subprocess.run(['systemctl', 'reload', 'nginx'], capture_output=True)
     print(pal.ok_line('nginx takes the client\'s address from X-Forwarded-For when it comes '
                       'from %s' % ', '.join(cidrs) if cidrs else 'nginx trusts no proxy'))
+    cli_note('settings', '%s set the load balancers nginx of %s trusts on the command line: %s' % (
+        cli_who(), node_name(), ', '.join(cidrs) or 'none'), 'warn')           # 1.0.357
     return True
 
 
@@ -1359,11 +1365,14 @@ def cli_ha(args, pal):
         except Exception:                               # noqa: BLE001
             pass
         try:
-            got = ha_join(data, name, even_if_data=args.discard_local)
+            got = ha_join(data, name, even_if_data=args.discard_local, by=cli_who())
         except ValueError as e:
             raise SystemExit('otp: %s' % e)
         chown_to_service(sealing_key_path(), 0o600)
         chown_to_service(CONFIG_FILE, 0o640)
+        # In the cluster's database, where this node now is (1.0.357).
+        cli_note('settings', '%s joined the cluster of %s on the command line as %s; it starts again on %s'
+                 % (cli_who(), peer.get('name') or '?', name or node_name(), got['where']), 'warn')
         print(pal.ok_line('the database: %s (%s record(s) in it)' % (got['where'], got['rows'])))
         print(pal.ok_line('the key that opens the tokens is the cluster\'s'))
         if args.trusted_proxy:
@@ -1382,6 +1391,7 @@ def cli_ha(args, pal):
         return cli_ha_standalone(args, pal)
     # --ha-setup and --ha-bundle: the first node.
     store = Storage(open_db())
+    store.on_event = cli_event_spool        # its events to the SIEM too, as cli_store's (1.0.357)
     load_config(saved=dbguard_settings(store.settings_saved(), store))
     HA_STORE['store'] = store
     host0 = str(CONFIG.get('db_host') or '')
@@ -1822,6 +1832,9 @@ def cli_ha_join_replicated(args, pal, data, ask):
     cli_guard_counts_again('joined from the command line: the rows are the other node\'s')
     keep_mark_putback('join')
     say('every row of %s is here: %d' % (peer.get('name') or 'the other node', got['rows']))
+    cli_note('settings', '%s joined %s on the command line as %s, each with its PostgreSQL, replicating '
+             'both ways (%d row(s) came over)' % (cli_who(), peer.get('name') or 'the other node', node,
+                                                  got['rows']), 'warn')        # 1.0.357
     say('both directions replicate: this node -> %s and %s -> this node'
         % (peer.get('name'), peer.get('name')))
     if DBAGENT_STATE.get('target'):
@@ -2145,7 +2158,7 @@ def cli_ha_resync(args, pal):
         # replaces all of it.
         try:
             kept = backup_as_service(local, 'before this node was rebuilt from the other, '
-                                     'on the command line')
+                                     'on the command line', by=cli_who())
             print(pal.ok_line('a copy of what was here: %s' % kept))
         except Exception as e:                          # noqa: BLE001
             raise SystemExit('otp: no copy of what is here could be made, so nothing was '
@@ -2167,6 +2180,8 @@ def cli_ha_resync(args, pal):
             subprocess.run(['systemctl', 'start', 'otp'], capture_output=True)
             print(pal.dim('  otp is started again on this node'))
     print(pal.ok_line('rebuilt from %s: %d row(s)' % (CONFIG.get('ha_peer'), got['rows'])))
+    cli_note('ha', '%s rebuilt %s from the other node (%s) on the command line: %d row(s)' % (
+        cli_who(), node_name(), CONFIG.get('ha_peer'), got['rows']), 'warn')     # 1.0.357
     return 0
 
 
@@ -2189,6 +2204,7 @@ def cli_ha_standalone(args, pal):
         store = Storage(open_db())
     except DbError as e:
         raise SystemExit('otp: %s' % e)
+    store.on_event = cli_event_spool        # to the SIEM too (1.0.357)
     load_config(saved=dbguard_settings(store.settings_saved(), store))
     HA_STORE['store'] = store
     mode = CONFIG.get('ha_mode') or ''
@@ -2930,6 +2946,8 @@ def cli_main(argv=None):
                 print('nothing is kept of %s yet' % node_name())
                 return 1
             store.set_meta('host:putback:' + node_name(), json.dumps({'at': time.time(), 'by': cli_who()}))
+            store.add_event('settings', '%s asked %s to put back what the backup kept of the machine'
+                            % (cli_who(), node_name()), 'warn', who=cli_who())      # 1.0.357
             print('asked - the service puts it back within a minute (Events say what)')
             return 0
         for n in host_nodes(store):
@@ -3672,11 +3690,15 @@ def cli_main(argv=None):
 
     if args.confirm:
         ok, said = tk.confirm(args.confirm[0], args.confirm[1], 'cli')
+        store.add_event('tokens', '%s confirmed the new token of %s with a code: %s' % (
+            who, norm_name(args.confirm[0]), said), 'info' if ok else 'warn', who=who)   # 1.0.357
         print((pal.ok_line if ok else pal.bad_line)(said))
         return 0 if ok else 1
 
     if args.verify:
         ok, said, facts = tk.check(args.verify[0], args.verify[1], how='cli', dry=True)
+        store.add_event('tokens', '%s tested a code of the token of %s (not used up): %s' % (
+            who, norm_name(args.verify[0]), said), 'info' if ok else 'warn', who=who)   # 1.0.357
         if args.json:
             out({'ok': ok, 'said': said, 'facts': facts})
         else:
@@ -3882,9 +3904,15 @@ def cli_main(argv=None):
             secret = local['_secret']
         print(pal.dim('Sent Access-Request to %s:%d, User-Name = "%s", User-Password = "******"'
                       % (server, port, user)))
+
+        def told(said, ok=False):
+            # The test and its answer in the events (1.0.357) - never the code nor the secret.
+            store.add_event('radius', '%s tested RADIUS at %s:%d as %s: %s' % (who, server, port, user, said),
+                            'info' if ok else 'warn', who=who)
         try:
             got, words, took = radius_ask(server, port, secret, user, code)
         except RadiusError as e:
+            told(str(e))
             print(pal.bad_line(str(e)))
             return 2
         print(((pal.good if got == ACCESS_ACCEPT else pal.bad)('Received %s' % CODE_WORDS.get(
@@ -3905,6 +3933,7 @@ def cli_main(argv=None):
             except EOFError:
                 answer = ''
             if not answer:
+                told('%s, then no code typed - stopped' % CODE_WORDS.get(got, got))
                 print(pal.dim('  no code typed - stopped'))
                 return 1
             print(pal.dim('Sent Access-Request with the State, User-Password = "******"'))
@@ -3912,6 +3941,7 @@ def cli_main(argv=None):
                 got, words, took = radius_ask(server, port, secret, user, answer,
                                               extra=[('State', state)])
             except RadiusError as e:
+                told('the second window: %s' % e)
                 print(pal.bad_line(str(e)))
                 return 2
             print(((pal.good if got == ACCESS_ACCEPT else pal.bad)('Received %s' % CODE_WORDS.get(
@@ -3919,6 +3949,8 @@ def cli_main(argv=None):
             for k, v in words:
                 if k != 'Message-Authenticator':
                     print('    %s = %s' % (k, v))
+        told('%s%s' % (CODE_WORDS.get(got, got), (' after %d window(s) of a code' % rounds) if rounds else ''),
+             got == ACCESS_ACCEPT)
         row = store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
         if row and server in ('127.0.0.1', 'localhost', '::1'):
             print(pal.dim('  every step of it: otp --request %d' % row['id']))
@@ -4208,6 +4240,10 @@ def cli_main(argv=None):
         if args.with_secrets:
             store.add_event('settings', 'the configuration was exported with the secrets in it, '
                             'locked, on the command line', 'warn', who=who)
+        else:
+            store.add_event('settings', 'the configuration was exported without the secrets, on the '
+                            'command line (%s)' % ('to the screen' if args.export_config == '-' else
+                                                   args.export_config), who=who)    # 1.0.357
         return 0
 
     if args.import_config:
@@ -4533,7 +4569,7 @@ def cli_main(argv=None):
         return 0
 
     if args.backup:
-        got = make_backup(store, 'on the command line')
+        got = make_backup(store, 'on the command line', by=who)
         if args.json:                   # --json kept (1.0.207)
             out({'file': str(got)})
             return 0
@@ -4725,7 +4761,9 @@ def cli_main(argv=None):
         return 0
 
     if args.tidy:
-        print(pal.ok_line('tidied: %s' % store.tidy()))
+        said = store.tidy()
+        store.add_event('settings', '%s tidied the database: %s' % (who, said), who=who)   # 1.0.357
+        print(pal.ok_line('tidied: %s' % said))
         return 0
 
     # ---- what the pages do, here too (1.0.187) -------------------------------------------
@@ -5401,6 +5439,11 @@ def cli_dump_copy():
     """The daemon's copy of every table, written to stdout (1.0.150): made in
     this process, its work no longer took the daemon's own time from RADIUS
     - a copy of a big database is minutes of Python."""
+    if os.environ.get('OTP_DUMP_CHILD') != '1':
+        # Typed by somebody, not asked by otp for a copy of its own (1.0.357): every table, the
+        # sealed secrets too - in the events before it is written.
+        cli_note('backups', '%s wrote a copy of every table of the database to the standard output '
+                 '(otp --dump-copy)' % cli_who(), 'warn')
     load_config(saved=None)
     try:
         db = open_db()
@@ -5446,6 +5489,8 @@ def cli_selinux(args, pal):
         sys.stderr.write(got.stderr)
         if got.returncode != 0:
             return got.returncode
+        cli_note('settings', '%s took the SELinux report of %s on the command line: %s'
+                 % (cli_who(), node_name(), out))      # a view of the audit log (1.0.357)
         print(pal.ok_line('the report is in %s (%d kB)' % (out, os.path.getsize(out) >> 10)))
         print('  look through avc*.txt in it before sending it on: the audit log holds the command '
               'lines of the programs SELinux refused something to')
@@ -5480,6 +5525,11 @@ def cli_selinux(args, pal):
                 print('nothing done')
                 return 1
         got = _selinux_helper(['--selinux-do', step] + (['--json'] if args.json else []), want)
+        cli_note('settings', '%s on the command line: SELinux on %s - %s: %s' % (
+            cli_who(), node_name(), {'prepare': 'made ready, permissive', 'apply': 'otp\'s module put in',
+                                     'enforce': 'enforcing', 'permissive': 'permissive again'}[step],
+            'done' if got.returncode == 0 else 'it failed (exit code %d)' % got.returncode),
+            'warn' if got.returncode == 0 else 'bad')   # 1.0.357
     sys.stdout.write(got.stdout)
     sys.stderr.write(got.stderr)
     return got.returncode
@@ -5495,6 +5545,8 @@ def cli_selinux_fix(args, pal, want):
         raise SystemExit('otp: the root helper did not say how SELinux is here')
     rules = c.get('local_rules') or []
     if args.selinux_rules:
+        cli_note('settings', '%s looked at the rules of otp\'s local SELinux module on %s (%d)'
+                 % (cli_who(), node_name(), len(rules)))          # 1.0.357
         if args.json:
             print(json.dumps(rules))
             return 0
@@ -5543,6 +5595,10 @@ def cli_selinux_fix(args, pal, want):
             print('nothing done')
             return 1
     got = _selinux_helper(['--selinux-do', do] + (['--json'] if args.json else []), json.dumps(base))
+    cli_note('settings', '%s on the command line: SELinux on %s - %s: %s' % (
+        cli_who(), node_name(), words if do == 'rule_drop' else '%s (%s)' % (words, ', '.join(base.get('ids') or [])[:300]),
+        'done' if got.returncode == 0 else 'it failed (exit code %d)' % got.returncode),
+        'warn' if got.returncode == 0 else 'bad')       # 1.0.357
     sys.stdout.write(got.stdout)
     sys.stderr.write(got.stderr)
     return got.returncode
@@ -5559,6 +5615,33 @@ def cli_who():
     if CLI_STARTED_ROOT and by and by != 'root' and re.match(r'^[A-Za-z_][A-Za-z0-9_.-]{0,31}$', by):
         return 'command line (sudo %s)' % by
     return 'command line'
+
+
+def cli_note(kind, words, level='info', who=None):
+    """An event of a command that holds no database of its own (1.0.357): root's SELinux, nginx, the
+    console at login, the joins. Written by a child that becomes the otp account to open the database
+    (cli_store, so its events reach the SIEM too) - nothing of root's is left by it, the command stays
+    who it is, and an event that cannot be written changes nothing of its answer or exit code."""
+    who = cli_who() if who is None else who
+
+    def go():
+        os.environ.pop('OTP_STAY_ROOT', None)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            cli_store().add_event(kind, words, level, who=who)
+        return {}
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+    try:
+        got = console_in_child(go, 60)
+    except Exception as e:                              # noqa: BLE001
+        got = {'error': str(e)}
+    if got.get('error'):
+        log('the event could not be written down: %s (%s)' % (words, got['error']), 'warn')
 
 
 def cli_get(store, args):

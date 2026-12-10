@@ -152,6 +152,9 @@ class H:
         self.store = store
         self.n = 0
 
+    def client_ip(self):          # the wrong codes say where from (1.0.357)
+        return '127.0.0.1'
+
     def failed(self, key):
         self.n += 1
 

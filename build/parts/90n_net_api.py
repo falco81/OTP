@@ -26,6 +26,8 @@ def _net_do(h):
             return net_view(h.store)
         if act == 'plan':
             got = net_check(h.store, node, b.get('want') or {})
+            h.store.add_event('settings', '%s checked a change of the network of %s - nothing changed yet'
+                              % (s['name'], node), who=s['name'])      # 1.0.357
             return {'plan': got['plan'], 'want': got}
         if act == 'hide':
             job = _meta_json(h.store, 'net:job:' + node) or {}
@@ -34,6 +36,8 @@ def _net_do(h):
             if job.get('state') not in ('done', 'failed'):
                 raise ApiError(409, 'the change on %s is not over yet' % node)
             h.store.set_meta('net:seen:' + node, str(job.get('id')))
+            h.store.add_event('settings', '%s hid the result of the last change of the network of %s'
+                              % (s['name'], node), who=s['name'])      # 1.0.357
             return net_view(h.store)
         if act == 'apply':
             ask = net_ask(h.store, node, b.get('want') or {}, s['name'])
@@ -57,6 +61,8 @@ def _power_do(h):
         plan = power_plan(h.store)
         if plan.get('id'):
             h.store.set_meta('power:seen', str(plan['id']))
+            h.store.add_event('settings', '%s hid the result of the last restart or power-off'
+                              % s['name'], who=s['name'])              # 1.0.357
         return power_view(h.store)
     try:
         plan = power_ask(h.store, str(b.get('how') or ''), b.get('targets') or [],

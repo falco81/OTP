@@ -1370,9 +1370,18 @@ def mailq_view(rec):
 MAILQ_RETRY_WHY = {}
 
 
+def mailq_which(items, most=10):
+    """'ID (to), ...' of mails of the outgoing mail for the events (1.0.357): the first ten, and how
+    many more."""
+    said = ['%s (%s)' % (q, ', '.join(str(x) for x in (to if isinstance(to, (list, tuple)) else [to] if to else
+                                                      []))[:160] or '?') for q, to in items[:most]]
+    return ', '.join(said) + (' and %d more' % (len(items) - most) if len(items) > most else '')
+
+
 def mailq_retry(store, qids, by=''):
     """Tried again now, on this node - whichever node it waited on."""
     done, skipped = [], []
+    which = []
     MAILQ_RETRY_WHY.clear()
     for qid in qids:
         rec, raw = mailq_read(store, qid)
@@ -1393,11 +1402,12 @@ def mailq_retry(store, qids, by=''):
         rec.update(state='waiting', next_at=0, node=node_name())
         if mailq_cas(store, qid, raw, rec):
             done.append(qid)
+            which.append((qid, rec.get('to') or []))
         else:
             skipped.append(qid)
     if done:
         store.add_event('mail', '%s asked for %d mail(s) of the outgoing mail to be sent again '
-                        'now' % (by or 'somebody', len(done)), who=by or None)
+                        'now: %s' % (by or 'somebody', len(done), mailq_which(which)), who=by or None)
         threading.Thread(target=lambda: [mailq_attempt(store, q) for q in done],
                          name='mail-again', daemon=True).start()
     return done, skipped
@@ -1405,12 +1415,20 @@ def mailq_retry(store, qids, by=''):
 
 def mailq_drop(store, qids, by=''):
     n = 0
+    which = []
     for qid in qids:
-        n += int(store.drop_meta(MAILQ_PREFIX + qid) or 0)
+        try:
+            rec = mailq_read(store, qid)[0] or {}       # which mail, for the event (1.0.357)
+        except Exception:                               # noqa: BLE001
+            rec = {}
+        got = int(store.drop_meta(MAILQ_PREFIX + qid) or 0)
+        n += got
         store.drop_meta(MAILB_PREFIX + qid)
+        if got:
+            which.append((qid, odict(rec).get('to') or []))
     if n:
-        store.add_event('mail', '%s took %d mail(s) out of the outgoing mail' % (
-            by or 'somebody', n), 'warn', who=by or None)
+        store.add_event('mail', '%s took %d mail(s) out of the outgoing mail: %s' % (
+            by or 'somebody', n, mailq_which(which)), 'warn', who=by or None)
     return n
 
 

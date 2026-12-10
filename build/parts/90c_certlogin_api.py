@@ -136,13 +136,13 @@ def _auth_cert(h):
     if not said.get('ok'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (a certificate) from %s was refused: %s%s' % (
-            upn, h.client_ip(), said.get('said') or '?', tail), 'warn')
+            upn, h.client_ip(), said.get('said') or '?', tail), 'warn', who=upn)     # who (1.0.357)
         raise ApiError(401, 'the directory does not let %s in: %s' % (upn, said.get('said') or '?'),
                        extra={'code': 'certificate'})
     if not said.get('role'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (a certificate) from %s: none of the groups given a role '
-                          'here holds them%s' % (upn, h.client_ip(), tail), 'warn')
+                          'here holds them%s' % (upn, h.client_ip(), tail), 'warn', who=upn)    # 1.0.357
         raise ApiError(401, '%s is known, and none of the groups given a role here holds it' % upn,
                        extra={'code': 'certificate'})
     # The account by its sAMAccountName (as with a password or Kerberos): one person, one account,
@@ -451,14 +451,24 @@ def _certlogin_do(h):
     act = str(b.get('action') or '')
     if act == 'check':
         # "Try my certificate": who it would sign in, and as what - nothing opened.
-        h.me()
+        s = h.me()
+        # Tried, and what it said, in the events (1.0.357).
+
+        def told(words, ok=False):
+            h.store.add_event('sign-ins', '%s tested a certificate: %s' % (s['name'], words),
+                              'info' if ok else 'warn', who=s['name'])
         try:
             f, said = cert_who(h, str(b.get('cert') or ''))
         except CertError as e:
+            told('not taken - %s' % e)
             return {'ok': False, 'said': str(e)}
         upn = f['upn'][0]
         if not said.get('ok'):
+            told('%s, refused by the directory - %s' % (upn, said.get('said') or '?'))
             return {'ok': False, 'upn': upn, 'said': said.get('said') or '?'}
+        told('%s (serial %s) would sign in as %s' % (upn, f['serial'], said.get('role'))
+             if said.get('role') else '%s (serial %s): none of the groups given a role here holds it'
+             % (upn, f['serial']), bool(said.get('role')))
         return {'ok': bool(said.get('role')), 'upn': upn, 'name': said.get('name'),
                 'role': said.get('role') or '', 'subject': f['subject'], 'issuer': f['issuer'],
                 'serial': f['serial'], 'not_after': f['not_after'], 'sid': f['sid'],
@@ -491,7 +501,12 @@ def _certlogin_do(h):
     if act == 'request':
         # What a certificate request of an account needs (1.0.282): its subject, the UPN and the SID
         # of the SAN - as AD CS writes them, and certreq's and openssl's words for them.
-        return cert_request_values(h, str(b.get('name') or ''))
+        got = cert_request_values(h, str(b.get('name') or ''))
+        # The account's UPN and SID read from the directory, looked at (1.0.357).
+        h.store.add_event('directories', '%s looked up the values of a certificate request for %s in %s '
+                          '(UPN %s, SID %s)' % (s['name'], got['name'], got['directory'], got['upn'] or '-',
+                                                got['sid'] or '-'), who=s['name'])
+        return got
     if act == 'ca_add':
         try:
             raw = base64.b64decode(str(b.get('data') or ''), validate=True)

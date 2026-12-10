@@ -249,7 +249,7 @@ def kept_dumps(engine):
     return out
 
 
-def make_dump(store, label='daily', folder=None):
+def make_dump(store, label='daily', folder=None, by=''):
     """A dump of the database in use by its own engine's program - or, where
     that program is not on this machine, a portable copy in its place."""
     engine = store.db.engine
@@ -317,9 +317,10 @@ def make_dump(store, label='daily', folder=None):
     _write_key_beside(target)
     if folder == DUMP_DIR:
         _prune(DUMP_DIR, 'o[tp][tp]-*', int(CONFIG.get('backup_keep') or 14))
-    store.add_event('backups', 'made %s (%s): %s' % (
+    store.add_event('backups', 'made %s (%s%s): %s' % (
         DUMP_WORDS[kind], {'daily': 'every night', 'by-hand': 'by hand',
-                           'download': 'to be downloaded'}.get(label, label), target.name))
+                           'download': 'to be downloaded'}.get(label, label),
+        (', by %s' % by) if by else '', target.name), who=by)     # who (1.0.357)
     return target
 
 
@@ -725,7 +726,7 @@ def _db_file_restore(store, path, by, key_file, from_name, kind):
                              'both nodes use: in a cluster it cannot be put back - every token '
                              'would be refused on both nodes. Put it back with its .key file '
                              '(the key must be the cluster\'s), or a copy made in this cluster')
-    safety = make_backup(store, 'before putting %s back, by %s' % (from_name or 'a file', by))
+    safety = make_backup(store, 'before putting %s back, by %s' % (from_name or 'a file', by), by=by)
     # The link between the databases describes the machines, not the data
     # (1.0.104): the authority and each node's steps as they are now stay;
     # a copy without them leaves them, one from before keeps no older ones.
@@ -1037,7 +1038,7 @@ def db_erase_job(store, groups, tidy, by):
 
     def work(progress):
         progress(0, len(tables) + 2, 'making a copy first')
-        copy = make_backup(store, 'before erasing, by %s' % by)
+        copy = make_backup(store, 'before erasing, by %s' % by, by=by)
         gone = {}
         for i, (t, n) in enumerate(tables):
             progress(i + 1, len(tables) + 2, 'emptying %s' % n)

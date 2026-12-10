@@ -878,6 +878,8 @@ class Console(object):
 
     def journal(self):
         """journalctl -u otp -f, in the live view."""
+        cli_note('settings', '%s looked at the log of the service live (journalctl -u otp) in the console'
+                 % cli_who())                           # 1.0.357
         try:
             pr = subprocess.Popen(['journalctl', '-u', 'otp', '-f', '-n', '400', '--no-pager'],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -3455,6 +3457,10 @@ def console_at_login_set(on, users=None):
     finally:
         os.close(fd)
     os.rename(tmp, str(CONSOLE_FLAG))
+    # The command line's and this console's own, as the pages' (1.0.357).
+    cli_note('settings', ('%s switched on the otp console at login on %s' if on else
+                          '%s switched off the otp console at login on %s') % (cli_who(), node_name()) +
+             (' - for normal users: %s (through sudo)' % console_users_words(users) if users else ''), 'warn')
     said = ('the otp console opens when root signs in at the console or over SSH (q leaves '
             'it for the shell)' if on else 'root signs in to the ordinary shell; '
             '`otp --console` opens the console')

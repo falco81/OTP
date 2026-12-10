@@ -57,26 +57,26 @@ def _auth_kerberos(h):
     if not once_take(h.store, 'krb', principal, hashlib.sha256(token).hexdigest()):
         h.failed(key)
         h.store.add_event('sign-ins', 'a Kerberos ticket of %s from %s was used already' % (
-            principal, h.client_ip()), 'warn')
+            principal, h.client_ip()), 'warn', who=principal)      # who (1.0.357)
         raise ApiError(401, 'this ticket was used already (a replay?)', extra={'code': 'kerberos'})
     acc = h.store.account(user, checked=True)
     if acc and acc.get('source') != 'directory':
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s was refused: %s is an account of '
                           'this server - it signs in with its password' % (principal, h.client_ip(), user),
-                          'warn')
+                          'warn', who=principal)
         raise ApiError(401, '%s is an account of this server with a password of its own - Kerberos '
                        'signs in only accounts of the directory' % user, extra={'code': 'kerberos'})
     if not said.get('ok'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s was refused: %s' % (
-            principal, h.client_ip(), said.get('said') or '?'), 'warn')
+            principal, h.client_ip(), said.get('said') or '?'), 'warn', who=principal)
         raise ApiError(401, 'the directory does not let %s in: %s' % (user, said.get('said') or '?'),
                        extra={'code': 'kerberos'})
     if not said.get('role'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s: none of the groups given a role here '
-                          'holds them' % (principal, h.client_ip()), 'warn')
+                          'holds them' % (principal, h.client_ip()), 'warn', who=principal)
         raise ApiError(401, '%s is known, and none of the groups given a role here holds it' % principal,
                        extra={'code': 'kerberos'})
     try:
@@ -88,7 +88,7 @@ def _auth_kerberos(h):
     if not ok or ok.get('disabled'):
         h.failed(key)
         h.store.add_event('sign-ins', '%s (Kerberos) from %s was refused: the account is switched off'
-                          % (principal, h.client_ip()), 'warn')
+                          % (principal, h.client_ip()), 'warn', who=principal)
         raise ApiError(401, 'the account %s is switched off here' % user, extra={'code': 'kerberos'})
     return admin_signed_in(h, ok, how='Kerberos')
 
@@ -108,7 +108,7 @@ def _kerberos_do(h):
         # The guide's values from the directory itself (1.0.282): the domain's NetBIOS name, its DNS
         # name (the realm), and the account holding each SPN - a guess of them was wrong where the
         # NetBIOS name is not the first part of the DNS one (MERIT_NT for merit.cz).
-        h.me('fulladmin')
+        s = h.me('fulladmin')
         ad = h.d.dirs.get(str(CONFIG.get('admin_directory') or '').lower())
         if not ad:
             return {'ok': False, 'said': 'no directory is set for administrators'}
@@ -117,24 +117,41 @@ def _kerberos_do(h):
             dn = ad.domain_names()
             holders = ad.spn_holders(['HTTP/' + n for n in names])
         except LdapError as e:
+            h.store.add_event('directories', '%s asked %s for the names of the domain and the holders of '
+                              'the SPNs: %s' % (s['name'], ad.name, str(e)[:200]), 'warn', who=s['name'])
             return {'ok': False, 'directory': ad.name, 'said': 'the directory did not say: %s' % str(e)[:200]}
+        # Read from the directory, in the events (1.0.357).
+        h.store.add_event('directories', '%s asked %s for the names of the domain and the holders of '
+                          'the SPNs (%s)' % (s['name'], ad.name, ', '.join('HTTP/' + n for n in names[:5]) or
+                                             'none'), who=s['name'])
         return {'ok': True, 'directory': ad.name, 'netbios': dn.get('netbios') or '', 'dns': dn.get('dns') or '',
                 'realm': (dn.get('dns') or '').upper(), 'spn': holders}
     if act == 'check':
         # "Try my browser's ticket": who it would sign in, and as what - nothing opened.
-        h.me()
+        s = h.me()
+        # Tried, and what it said, in the events (1.0.357).
+
+        def told(words, ok=False):
+            h.store.add_event('sign-ins', '%s tested a Kerberos ticket: %s' % (s['name'], words),
+                              'info' if ok else 'warn', who=s['name'])
         try:
             principal, user, said = krb_who(h, _krb_token_of(h.body()))
         except KrbError as e:
+            told('not taken - %s' % e)
             return {'ok': False, 'said': str(e)}
         if said is None:
+            told('no directory is set for administrators')
             return {'ok': False, 'said': 'no directory is set for administrators'}
         acc = h.store.account(user, checked=True)
         if acc and acc.get('source') != 'directory':
+            told('%s - %s is an account of this server' % (principal, user))
             return {'ok': False, 'principal': principal,
                     'said': '%s is an account of this server - it signs in with its password' % user}
         if not said.get('ok'):
+            told('%s, refused by the directory - %s' % (principal, said.get('said') or '?'))
             return {'ok': False, 'principal': principal, 'said': said.get('said') or '?'}
+        told('%s would sign in as %s' % (principal, said.get('role')) if said.get('role') else
+             '%s: none of the groups given a role here holds it' % principal, bool(said.get('role')))
         return {'ok': bool(said.get('role')), 'principal': principal, 'name': user,
                 'role': said.get('role') or '', 'groups': said.get('groups') or [],
                 'said': '' if said.get('role') else 'none of the groups given a role here holds it',

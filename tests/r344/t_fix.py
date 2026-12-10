@@ -259,7 +259,8 @@ ok('6 a token\'s window carries its flags', x['token']['dir']['f'] == ['locked',
 ev = st.db.value("SELECT COUNT(*) FROM events WHERE words LIKE '%opened the token of bob@fnol.loc%'")
 route('GET', '/api/token', role='readonly', args={'name': 'bob@fnol.loc'})
 ev2 = st.db.value("SELECT COUNT(*) FROM events WHERE words LIKE '%opened the token of bob@fnol.loc%'")
-ok('7 opening a token written down, once in ten minutes', ev == 1 and ev2 == 1, (ev, ev2))
+# Every look written down (1.0.357, for the SIEM) - once in ten minutes before.
+ok('7 opening a token written down, each time', ev == 1 and ev2 == 2, (ev, ev2))
 # a token taken away: its state goes at the next look
 route('POST', '/api/tokens/bulk', body={'action': 'delete', 'names': ['frank@fnol.loc']})
 d.dir_states(force=True)

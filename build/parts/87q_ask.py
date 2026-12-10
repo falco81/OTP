@@ -42,7 +42,39 @@ def _node_ask_run(daemon, kind, want):
             got = {'ok': False, 'error': str(e)[:300]}
         got = dict(got or {}, id=want['id'], at=time.time(), node=node_name())
         store.set_meta('ask:got:%s:%s' % (kind, node_name()), json.dumps(got, default=str))
+        node_ask_told(store, kind, want, got)
     threading.Thread(target=go, name='otp-ask-' + kind, daemon=True).start()
+
+
+# The tests whose route writes nothing itself (1.0.357): each node's answer in the events, under who
+# asked it - Proxy, the database's encryption, SNMP, the arbiter, the clocks were tried unseen.
+NODE_ASK_TOLD = {'proxy': 'the proxy', 'dbtls_probe': 'encryption to the database server',
+                 'split_arbiter': 'the arbiter of the split', 'clock_try': 'the reference clocks',
+                 'snmp': 'SNMPv3'}
+
+
+def node_ask_told(store, kind, want, got):
+    """"X tested ... on NODE: it worked / it did not work: why" (1.0.357) - never raises."""
+    what = NODE_ASK_TOLD.get(kind)
+    if not what:
+        return
+    try:
+        args = odict(want.get('args'))
+        by = str(want.get('by') or args.get('by') or '')
+        if kind == 'snmp':
+            what = 'a test trap of SNMPv3' if args.get('what') == 'trap' else 'its own SNMPv3 agent'
+        elif kind == 'proxy':
+            what = 'the proxy with %s' % (got.get('url') or args.get('url') or 'its own address')
+        elif kind == 'dbtls_probe' and args.get('mode'):
+            what = 'encryption to the database server (%s)' % args.get('mode')
+        why = got.get('error') or got.get('said') or next(
+            (x.get('said') for x in got.get('steps') or [] if isinstance(x, dict) and x.get('ok') is False), '')
+        said = 'it worked' if got.get('ok') else 'it did not work' + (
+            ': %s' % scrub_secret(str(why))[:200] if why else '')
+        store.add_event('settings', '%s tested %s on %s: %s' % (by or 'somebody', what, node_name(), said),
+                        'info' if got.get('ok') else 'warn', who=by)
+    except Exception as e:                              # noqa: BLE001
+        log('the test of %s could not be written down: %s' % (kind, e), 'warn')
 
 
 def node_ask(daemon, kind, args, by):
