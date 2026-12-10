@@ -1532,6 +1532,7 @@ function stateTag(state) {
 }
 
 function loadTokens() {
+  sbPaint('tk-q');
   var per = Number($('tk-per').value);
   apiLatest('tokens', 'tokens&q=' + encodeURIComponent($('tk-q').value) + '&state=' + $('tk-state').value
       + '&kind=' + (($('tk-kind') || {}).value || '') + '&pick=' + encodeURIComponent(TK_PICK)
@@ -1558,12 +1559,16 @@ function loadTokens() {
         nt.appendChild(noI18n(el('span', 'mono', r.name)));
         if (r.display) nt.appendChild(noI18n(el('span', 'sub', r.display)));
         tr.appendChild(n);
-        var st = el('td');
+        /* The state's pills in a row of their own (1.0.358): side by side they sat a few pixels
+           apart, the directory's lower or higher than the state's. */
+        var stc = el('td', 'tk-stcell');
+        var st = el('div', 'tk-sw');
+        stc.appendChild(st);
         st.appendChild(stateTag(r.state));
         if (r.pending) st.appendChild(el('span', 'tag info', 'a new one waits'));
         if (r.key_lost) st.appendChild(el('span', 'tag crit', 'key lost'));
         tkDirTags(st, r.dir);         /* the owner's account in the directory (1.0.344) */
-        tr.appendChild(st);
+        tr.appendChild(stc);
         /* How the codes come and in what (1.0.85): the app, or sent by mail
            or SMS - to where; the language, and a mail's form. What the
            setting decides is shown muted. */
@@ -2715,6 +2720,7 @@ function activityTable(rows) {
 }
 
 function loadRequests() {
+  sbPaint('rq-q');
   var per = Number($('rq-per').value);
   var hours = Number($('rq-hours').value) + 1;
   if (RQ_SINCE) hours = Math.max(1, Math.ceil((Date.now() / 1000 - RQ_SINCE.since) / 3600) + 1);
@@ -2929,6 +2935,7 @@ $('rt-go').onclick = function () {
    Events
    ========================================================================== */
 function loadEvents() {
+  sbPaint('ev-q');
   var per = 100;
   apiLatest('events', 'events&q=' + encodeURIComponent($('ev-q').value) + '&kind=' + encodeURIComponent($('ev-kind').value)
       + tpQuery('ev-time') + '&limit=' + per + '&offset=' + PAGE.events * per).then(function (d) {
@@ -2959,6 +2966,7 @@ var EN_STEP = {signed_in: ['signed in', 'info'], enrolled: ['made a token', 'ok'
                refused: ['could not sign in', 'crit'], not_allowed: ['may not enrol', 'crit'],
                stopped: ['stopped replacing', 'dim'], other: ['other', 'dim']};
 function loadEnrolment() {
+  sbPaint('en-q');
   var per = 100;
   apiLatest('enrolment', 'enrolment&q=' + encodeURIComponent($('en-q').value) + '&step=' + encodeURIComponent($('en-step').value)
       + '&since=0' + (tpQuery('en-since') || '&all=1') + '&limit=' + per + '&offset=' + PAGE.enrolment * per).then(function (d) {
@@ -8689,7 +8697,8 @@ var QS = {
 /* ---- Search and Clear beside every search box (1.0.100) ---------------- */
 /** go(): draw the list again; selects: filters put back to their first
     choice ("every …"); times: time pickers put back to the last 24 hours. */
-function searchButtons(input, go, selects, times) {
+function sbPaint(id) { var i = $(id); if (i && i._sbPaint) i._sbPaint(); }
+function searchButtons(input, go, selects, times, more) {
   if (!input || input._sb) return;
   input._sb = true;
   var find = cmdButton('Search', 'search', 'sb-go');
@@ -8709,13 +8718,15 @@ function searchButtons(input, go, selects, times) {
       if (tp && tp._set) { tp._quiet = true; tp._set(tp._start || {k: 'rel', s: 86400});   /* each its own default (1.0.252): Events all time */ tp._quiet = false; }
     });
     if (input._qs) input._qs.said('');
+    if (more && more.clear) more.clear();
+    paint();
     go();
   };
   var paint = function () {
     var busy = !!input.value.trim() || (selects || []).some(function (id) {
       var sel = typeof id === 'string' ? $(id) : id;
       return sel && sel.options && sel.options.length && sel.value !== sel.options[0].value;
-    });
+    }) || !!(more && more.busy && more.busy());
     clearB.classList.toggle('on', busy);
   };
   input.addEventListener('input', paint);
@@ -8730,7 +8741,8 @@ function searchButtons(input, go, selects, times) {
   input._sbPaint = paint;
   paint();
 }
-searchButtons($('tk-q'), function () { PAGE.tokens = 0; loadTokens(); }, ['tk-state', 'tk-kind']);
+searchButtons($('tk-q'), function () { PAGE.tokens = 0; loadTokens(); }, ['tk-state', 'tk-kind'], null,
+              {busy: function () { return !!TK_PICK; }, clear: function () { TK_PICK = ''; tkPicksMark(); }});
 searchButtons($('rq-q'), function () { PAGE.requests = 0; RQ_SINCE = null; loadRequests(); }, ['rq-kind', 'rq-result', 'rq-client'], ['rq-hours']);
 searchButtons($('ev-q'), function () { PAGE.events = 0; loadEvents(); }, ['ev-kind'], ['ev-time']);
 searchButtons($('en-q'), function () { if (PAGE.enrolment !== undefined) PAGE.enrolment = 0; loadEnrolment(); }, ['en-step'], ['en-since']);
@@ -13722,6 +13734,7 @@ function mailqStateTag(st) {
 }
 function loadMailq(quiet) {
   if (!$('mq-table')) return;
+  sbPaint('mq-q');
   if (!quiet) mailqWatch(true);
   apiLatest('mailq', 'mailq&q=' + encodeURIComponent($('mq-q').value) + '&state=' + $('mq-state').value
       + '&limit=' + MQ.per + '&offset=' + MQ.page * MQ.per).then(function (d) {
