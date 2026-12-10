@@ -480,6 +480,9 @@ def preview_copy_main():
     out = sys.stdout.buffer
     load_config(saved=None)
     CONFIG.update(mail_from='otp@' + PREVIEW_FIRM, mail_from_name='Corp OTP')    # (1.0.354) only here
+    # Mail on in the copy (1.0.356) - sent nowhere (mail_deliver below): a role that makes tokens only to
+    # go by mail can try it.
+    CONFIG.update(mail_mode='smtp', mail_host='mail.' + PREVIEW_FIRM)
     sealing_key(make=True)
     st = Storage(open_db())
     st.db.make_tables()

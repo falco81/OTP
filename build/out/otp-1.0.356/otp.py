@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.355'
+__version__ = '1.0.356'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -49033,6 +49033,10 @@ RBAC_PERMS = (
     ('tok.bulk', 'do', ('tokenadmin',), 'do things to many tokens at once', True),
     ('tok.dir', 'do', ('tokenadmin',), 'ask the directory about the owners', True),
     ('tok.mailq', 'do', ('tokenadmin',), 'send mail again or throw it away', True),
+    # What a token made shows on the screen, once (1.0.356): on, as before; off, it goes to its owner by
+    # mail and nobody here sees its key.
+    ('tok.made', 'key', ('tokenadmin',), 'see the QR code, key and recovery codes of a token it makes',
+     True),
     ('tok.qr', 'key', ('tokenadmin',), 'see the QR code and key of a token', False),
     ('tok.code', 'key', ('tokenadmin',), 'see the code a token shows now', False),
     ('tok.codes', 'key', ('tokenadmin',), 'see the recovery codes of a token', False),
@@ -49092,10 +49096,11 @@ RBAC_PRESETS = {
         ('helpdesk', 'Help desk', 'Makes tokens, switches them, lets them try again, edits them; '
                                   'takes nothing away and changes nothing in bulk.',
          ['see.overview', 'see.requests', 'see.enrolment', 'see.events', 'see.test', 'see.whois',
-          'tok.create', 'tok.switch', 'tok.unlock', 'tok.edit', 'tok.test', 'tok.dir'] + _RB_VIEW_ALL),
+          'tok.create', 'tok.made', 'tok.switch', 'tok.unlock', 'tok.edit', 'tok.test', 'tok.dir']
+         + _RB_VIEW_ALL),
         ('enrol', 'Enrolment desk', 'Makes tokens and hands them over - shown or by mail - and '
                                     'nothing else.',
-         ['see.enrolment', 'view.open', 'view.dest', 'view.mailed', 'tok.create', 'tok.test',
+         ['see.enrolment', 'view.open', 'view.dest', 'view.mailed', 'tok.create', 'tok.made', 'tok.test',
           'tok.qr', 'tok.mail']),
         ('watch', 'Looks only', 'Sees the tokens and the log, changes nothing.',
          ['see.overview', 'see.requests', 'see.enrolment', 'see.events'] + _RB_VIEW_ALL),
@@ -51726,13 +51731,37 @@ def _token_act(h, s, b, act, name, who):
                     h.d.fill_names([name], quiet=True)
                 except Exception:                       # noqa: BLE001
                     pass
-            h.store.add_event('tokens', '%s %s a token for %s: codes by %s to %s' % (
+            sees = s['role'] == 'fulladmin' or rbac_may(h.store, s['role'], 'tok.made')
+            if not sees:
+                # Its recovery codes not shown to a role that does not see a new token (1.0.356).
+                got = dict(got, scratch=[], hidden=True)
+            h.store.add_event('tokens', '%s %s a token for %s: codes by %s to %s%s' % (
                 who, 'replaced' if had else 'made', name, 'mail' if kind == 'mail' else 'SMS',
-                got['dest']), 'warn' if had else 'info', who=who)
+                got['dest'], '' if sees else ' (its recovery codes not shown)'),
+                'warn' if had else 'info', who=who)
             return {'made': got, 'message': 'the token for %s is made: its codes go by %s to %s'
                     % (name, 'mail' if kind == 'mail' else 'SMS', got['dest'])}
         if kind != 'totp':
             raise ApiError(400, 'a token is totp, mail or sms')
+        # A role that does not see a new token (1.0.356): made only to go by mail, to a good address -
+        # asked before it is made, not a token nobody has the key of.
+        sees = s['role'] == 'fulladmin' or rbac_may(h.store, s['role'], 'tok.made')
+        if not sees:
+            to_ = str(b.get('mail_to') or '').strip()
+            if (CONFIG.get('mail_mode') or 'off') == 'off':
+                raise ApiError(403, 'your role does not see a new token\'s QR code, and sending mail is '
+                                    'switched off (Settings - Mail): a full administrator makes it',
+                               extra={'code': 'role', 'need': ['tok.made']})
+            if not b.get('mail') or not to_:
+                raise ApiError(403, 'your role does not see a new token\'s QR code: it goes to its owner '
+                                    'by mail - an address to send it to',
+                               extra={'code': 'role', 'need': ['tok.made']})
+            if not re.match(r'^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+\Z', to_):
+                raise ApiError(400, '%s is not a mail address' % to_)
+            if not mail_sender():
+                raise ApiError(403, 'your role does not see a new token\'s QR code, and no sender address '
+                                    'is set for mail (Settings - Mail - From): a full administrator makes it',
+                               extra={'code': 'role', 'need': ['tok.made']})
         got = tk.enroll(name, 'admin:' + who, pending=bool(b.get('pending')),
                         note=note, display=display)
         if not display and not (had or {}).get('display'):
@@ -51742,9 +51771,15 @@ def _token_act(h, s, b, act, name, who):
                 h.d.fill_names([name], quiet=True)
             except Exception:                           # noqa: BLE001
                 pass
-        h.store.add_event('tokens', '%s %s a token for %s' % (
-            who, 'replaced' if had else 'made', name), 'warn' if had else 'info', who=who)
-        out = {'made': got, 'message': 'the token for %s is made' % name}
+        h.store.add_event('tokens', '%s %s a token for %s%s' % (
+            who, 'replaced' if had else 'made', name,
+            '' if sees else ' (its QR code and key not shown - by mail only)'), 'warn' if had else 'info',
+            who=who)
+        # What the page is given (1.0.356): all of it - or, to a role that does not see it, nothing of
+        # the key; the mail below has it whole.
+        shown = got if sees else {'name': got.get('name'), 'issuer': got.get('issuer'),
+                                  'label': got.get('label'), 'scratch': [], 'hidden': True}
+        out = {'made': shown, 'message': 'the token for %s is made' % name}
         to = str(b.get('mail_to') or '').strip()
         if b.get('mail') and to:
             # Its QR code - and the recovery codes, where asked - to the person
@@ -51776,6 +51811,14 @@ def _token_act(h, s, b, act, name, who):
                 out['mail_queued'] = e.queued == 'waiting'
                 h.store.add_event('mail', 'the token of %s could not be sent to %s: %s' % (
                     name, to, mailq_said(e)), 'warn', who=who)
+        if not sees and out.get('mail_error') and not out.get('mail_queued') and not had:
+            # Its mail failed for good, and nobody here has its key (1.0.356): taken back, not left a
+            # token in use nobody can sign in with - and that a token administrator cannot replace.
+            h.store.token_drop(name)
+            h.store.add_event('tokens', 'the token %s made for %s was taken back: its mail could not be '
+                              'sent, and nobody has its key' % (who, name), 'warn', who=who)
+            raise ApiError(502, 'the mail could not be sent (%s) - the token was not made, as nobody '
+                                'would have its key' % out['mail_error'])
         return out
     if not h.store.token(name):
         raise ApiError(404, 'there is no token for %s' % name)
@@ -68023,6 +68066,9 @@ def preview_copy_main():
     out = sys.stdout.buffer
     load_config(saved=None)
     CONFIG.update(mail_from='otp@' + PREVIEW_FIRM, mail_from_name='Corp OTP')    # (1.0.354) only here
+    # Mail on in the copy (1.0.356) - sent nowhere (mail_deliver below): a role that makes tokens only to
+    # go by mail can try it.
+    CONFIG.update(mail_mode='smtp', mail_host='mail.' + PREVIEW_FIRM)
     sealing_key(make=True)
     st = Storage(open_db())
     st.db.make_tables()
