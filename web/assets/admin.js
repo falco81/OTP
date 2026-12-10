@@ -1531,6 +1531,12 @@ function stateTag(state) {
   return el('span', 'tag ' + ({active: 'ok', pending: 'warn', disabled: 'crit'}[state] || 'dim'), words);
 }
 
+/* The token list as it comes (1.0.359): each column a width of its own - in pixels on a list
+   1850 wide, kept as shares of whatever width it has - so nothing moves from one filter, page or
+   refresh to the next. The state has room for itself and one flag of the directory. A layout
+   somebody sets by hand takes its place. */
+COLS_DEFAULT['tk-table'] = {'name': 215, 'state': 250, 'codes': 110, 'language': 90, 'made': 160,
+  'by': 120, 'last used': 160, 'from': 180, 'recovery codes': 145, 'wrong': 80, 'note': 235, '#11': 115};
 function loadTokens() {
   sbPaint('tk-q');
   var per = Number($('tk-per').value);

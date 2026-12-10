@@ -283,9 +283,17 @@ function colsApply(table) {
     columns keep the proportions they were given. A column the layout does
     not know (one added since) gets the average; a column put away takes
     no room at all. */
+var COLS_DEFAULT = {};     /* by the id around a table: its widths as it comes (1.0.359) */
+function colsDefaultOf(table) {
+  var at = table.parentNode && table.parentNode.closest ? table.parentNode.closest('[id]') : null;
+  return (at && COLS_DEFAULT[at.id]) || null;
+}
 function colsWidths(table, head, mine) {
   var widths = mine && mine.w;
   var cells = head.cells;
+  /* Nobody sized it: the widths the list comes with, where it has some (1.0.359) - a list whose
+     columns followed what its rows held jumped at every filter and every page. */
+  if (!widths || !Object.keys(widths).length) widths = colsDefaultOf(table);
   if (!widths || !Object.keys(widths).length) {
     if (!table.classList.contains('cols-set')) return;
     table.classList.remove('cols-set');
