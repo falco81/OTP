@@ -1139,7 +1139,7 @@ if ($me && !$pv_boot && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
         <option value="mail">codes by e-mail</option>
         <option value="sms">codes by SMS</option>
       </select>
-      <select id="tk-per"><option>50</option><option selected>100</option><option>500</option></select>
+      <select id="tk-per"><option>50</option><option selected>100</option><option>500</option><option>1000</option><option>2000</option><option>5000</option></select>
       <button class="btn cmd token-admin" id="tk-names" data-icon="person"
               title="Every token is given its owner's name as the directory of its realm has it now - a name changed there is changed here too; one without a name gets it, as an enrolment on the enrolment pages does. Tokens brought over from totpcgi get theirs by themselves, in the background, after the import and every hour.">Names from the directory</button>
       <button class="btn cmd primary token-admin" id="tk-add" data-icon="add"
