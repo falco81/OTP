@@ -25,9 +25,10 @@ const ALIGN = () => {
     out.multi++;
     const rs = tags.map(t => t.getBoundingClientRect());
     const top = rs[0].top;
-    const line = rs;  // every pill on the one line
-    const mid = line.map(r => r.top + r.height / 2);
-    if (Math.max(...mid) - Math.min(...mid) > 1) out.bad.push(mid);
+    // each line of pills (1.0.359: they wrap within a column of its own width), centred alike
+    const lines = [];
+    rs.forEach(r => { const l = lines.find(x => Math.abs(x[0].top - r.top) < r.height / 2); if (l) l.push(r); else lines.push([r]); });
+    lines.forEach(line => { const mid = line.map(r => r.top + r.height / 2); if (Math.max(...mid) - Math.min(...mid) > 1) out.bad.push(mid); });
   });
   return out;
 };
