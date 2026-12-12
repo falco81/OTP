@@ -496,7 +496,8 @@ The exceptions, which need a rebuild of the node that was away
   delivered, and the gap is never sent again. **Never revert a node to a
   snapshot while it is in a cluster.** If it happened: right after it starts,
   `otp --maintenance on` and `otp --ha-resync --yes` on it, then
-  `otp --maintenance off`;
+  `otp --maintenance off`. Since 1.0.360 this is found by itself - the problem on
+  top of every page, an event, `otp --ha-status` ([snapshots.md](snapshots.md));
 - both nodes ran and wrote at the same time without seeing each other
   ([section 10](#10-split-network-both-nodes-ran-alone)).
 

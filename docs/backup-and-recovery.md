@@ -169,8 +169,10 @@ What to **not** rely on:
 - **Snapshots of a virtual machine in a cluster.** Reverting one node to a
   snapshot leaves it behind what the other node already counted as delivered;
   it never catches up and must be rebuilt
-  ([section 6.3](#63-one-nodes-database-is-broken-or-behind)). A snapshot of
-  a single server is fine as an extra.
+  ([section 6.3](#63-one-nodes-database-is-broken-or-behind)). Since 1.0.360
+  the other node finds it by itself and says so on every page
+  ([snapshots.md](snapshots.md)). A snapshot of a single server is fine as an
+  extra - it is consistent after a restore.
 - **The dumps alone**: no key in them.
 
 ---

@@ -64,4 +64,10 @@ if ($check === 'all' && isset($got['replication']) && empty($got['replication'][
         . " on $node\n";
     exit;
 }
+if ($check === 'all' && !empty($got['reverted'])) {
+    // Put back to an older copy of its disk (1.0.360): its database drifts from the other's.
+    http_response_code(503);
+    echo "degraded: put back to a snapshot on $node - rebuild it from the other node\n";
+    exit;
+}
 echo "ok $node\n";

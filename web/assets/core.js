@@ -477,6 +477,10 @@ function confirmThen(title, words, buttonWords, go, danger) {
   ], true);
 }
 var ICONS = {
+  /* Two links of a chain: the heartbeats' chain (1.0.360). */
+  chain: '<path d="M9.5 14.5l5-5"/><path d="M11 6.5l1.6-1.6a4 4 0 0 1 5.7 5.7L16.7 12.2"/><path d="M13 17.5l-1.6 1.6a4 4 0 0 1-5.7-5.7L7.3 11.8"/>',
+  /* Back in time: a node put back to a snapshot (1.0.360). */
+  rewind: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4.5h4.5"/><path d="M12 7.5V12l3 2"/>',
   /* An envelope: mail (1.0.20). */
   /* An open book: a guide to read (1.0.110). */
   book: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5C7 18 10 18.5 12 20c2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>',

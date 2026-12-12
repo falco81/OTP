@@ -2113,6 +2113,14 @@ if ($me && !$pv_boot && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
                 title="Replication off for good: each node goes on alone with what it has, and they drift apart.">Switch it off…</button>
       </div>
     </div>
+    <div class="card full rv-card" id="rv-card" hidden>
+      <h2>Snapshots and disk backups <span class="right" id="rv-said"></span></h2>
+      <p class="note">A node put back to a snapshot of its virtual machine (VMware, Hyper-V,
+        Veeam) or to a disk backup comes back behind what the other node already took from it, and
+        the two databases drift apart without an error anywhere. Each heartbeat carries a link of a
+        chain the other node checks, so both nodes know within a minute.</p>
+      <div id="rv-body"></div>
+    </div>
     <div class="card full" id="ha-addr-card" hidden>
       <h2>The addresses of the two nodes <span class="right" id="ha-addr-said"></span></h2>
       <p class="note">Replication reaches the other node by its address, kept in three places on

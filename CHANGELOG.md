@@ -4,6 +4,83 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.363 — 2026-12-12
+
+- **Snapshots and disk backups:** the two counts under the time line of a node that went back
+  (*up to heartbeat …*, *heartbeats … – …*) are in the page's language; they stayed in English.
+
+- **Settings:** *A node put back to a snapshot* (new in this round) showed as a bare list in a card
+  of its own under every pane of Settings. It is set on its tiles on the snapshots card only, as
+  the split-brain and clock settings are.
+- **Settings:** flipping a switch no longer moves the pane. A note shown under the switch below
+  (*Not in use while … is off*) made its row taller, and the browser moved everything above it up
+  by that much - most often seen with *Look at the owners' accounts in the directory by itself*.
+  The page already keeps what is in view in place by itself; the browser's own scroll anchoring is
+  now off for the whole Settings scroller, not only inside the panes.
+- The heartbeat chain reads the other node's nested values the same guarded way as the rest of otp.
+
+## 1.0.362 — 2026-12-12
+
+### A node rebuilt from the command line starts a new chain
+
+- **`otp --ha-resync` after a node was put back to a snapshot** left the finding standing on both
+  nodes. The rebuild copies every row from the other node, this node's own heartbeat row too - with
+  the chain of before and what was found about it - and the command line stops the daemon while it
+  runs, so the daemon read that row back at its start and took itself again for a node put back.
+  The rebuild now takes the chain out of this node's own row once it went through: a new chain at
+  the next heartbeat, the other node takes it, the finding is over on both within a minute. The
+  rebuild from the page (*Rebuild this node from …*) was not affected.
+- Found by the new end-to-end test: two nodes, one put back to a real copy of its disk, found on
+  both, rebuilt from the command line, then the same on both.
+
+## 1.0.361 — 2026-12-12
+
+### Snapshots and disk backups: the card made right
+
+- **The time line** of a node that went back is a bar with a legend under it - *Still here, up to
+  heartbeat …* and *Gone from this node, heartbeats … – …, at least …*. The marks under the bar of
+  1.0.360 overlapped when little was missing, and the words in the bar were cut.
+- **The note** of the card fits its three lines.
+- **It was not put back…** asks first plainly, then as a destroying step: the first question already
+  turned into *Really? This cannot be taken back* and the second question never came.
+
+## 1.0.360 — 2026-12-12
+
+### A node put back to a snapshot is found - for certain, within a minute
+
+A virtual machine of a cluster reverted to a snapshot, or put back from a disk backup (Veeam,
+VMware, Hyper-V), comes back with a database older than what the other node already took from it.
+Replication cannot mend that, and until now nothing said so: the two databases drifted apart with
+no error anywhere, and only `otp --ha-compare` showed it - if somebody ran it.
+
+- **The chain in the heartbeats.** Each node's heartbeat (every 15 s) carries the next link of a
+  chain of its own: a hash of the link before and 16 random bytes. A node put back cannot write
+  the links the other node already saw - not even as many beats again. Each node checks the
+  other's chain, and tells it what it saw of it: a node finds by itself that it went back
+  (*the other node already had heartbeat 120, this node remembers 104*). Nothing is guessed from
+  times or clocks.
+- **Never a snapshot:** a restart of the daemon or of PostgreSQL, replication paused or stopping,
+  a node away for long, a rebuild, a copy put back (`otp --restore`, the pages, a remote backup) -
+  each tested. A finding holds 35 s before it is said; a copy put back starts new chains.
+- **What is done about it:** an event (level error) on both nodes, the problem on top of every
+  page, a mail of the alerts (`revert:NODE`), `otp --ha-status`, `healthz?check=all` answers
+  `503 degraded: put back to a snapshot`, and the new card **Settings → High availability →
+  Snapshots and disk backups** with the way out - *Rebuild this node from the other*. The rebuild
+  ends it on both nodes by itself.
+- **Step aside until rebuilt** (off by default - as until now RADIUS goes on answering on both):
+  chosen on the card, the node that went back stops answering RADIUS and gives up the VIP address,
+  only while the other node answers - never both.
+- One node, or two nodes on one shared database: nothing of this runs, nothing changes.
+- docs/snapshots.md: VM snapshots and Veeam with otp - one server and a cluster, what is safe, what
+  to do after a restore.
+
+### Snapshots of one server, tested
+
+A server with SQLite, PostgreSQL or MariaDB snapshotted while it runs under load (everything that
+writes stopped for one instant and copied - what a snapshot without quiescing holds), then
+switched off hard and put back: tested three times per engine. It starts by itself (the
+database's own crash recovery), every table passes its integrity check, the data are exactly
+those of the moment of the snapshot.
 ## 1.0.359 — 10 December 2026
 
 **Tokens: the columns hold still.**
