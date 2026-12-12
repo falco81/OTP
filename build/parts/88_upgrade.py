@@ -116,6 +116,11 @@ def node_stepped_aside(store, name):
         row = _meta_json(store, k + name) or {}
         if row.get('role') == 'aside' and now - (fnum(row.get('at')) - sk) < 40:
             return True
+    # Put back to a snapshot and stepped aside for it (1.0.360): its heartbeat says so.
+    beat = _meta_json(store, 'node:' + name) or {}
+    rv = beat.get('revert') if isinstance(beat.get('revert'), dict) else None
+    if rv and rv.get('aside') and now - (fnum(beat.get('at')) - sk) < 60:
+        return True
     return False
 
 
@@ -140,6 +145,10 @@ def maintenance_now(store):
         # while the other node is well, ended by itself.
         return {'on': True, 'why': 'stepped aside: ' + (CLOCK['why'] or 'this node is not well'),
                 'clock': True}
+    if REVERT['self'] and revert_aside():
+        # Put back to a snapshot (1.0.360, revert_mode aside): out of service until rebuilt,
+        # only while the other node answers.
+        return {'on': True, 'why': 'stepped aside: ' + REVERT_WHY, 'revert': True}
     now = time.monotonic()      # not held by a clock stepped back (1.0.207)
     if now - MAINT_CACHE['at'] > 2:
         MAINT_CACHE['at'] = now

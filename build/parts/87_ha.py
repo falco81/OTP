@@ -135,7 +135,23 @@ def heartbeat(store, daemon=None):
         pass
     beat['mid'] = machine_id()
     name_clash_check(store, beat)
-    store.set_meta('node:' + node_name(), json.dumps(beat))
+    # The chain that tells a node put back to a snapshot (1.0.360): one heartbeat at a time, so
+    # that what goes over is a chain. Nothing of it with one node or one shared database.
+    with REVERT_LOCK:
+        try:
+            link = revert_stamp(store, beat)
+        except Exception as e:                          # noqa: BLE001
+            link = None
+            for k in ('tl', 'seen', 'fork', 'revert'):
+                beat.pop(k, None)
+            log_sparing('revert-stamp', 'the heartbeat\'s chain: %s' % e, 'warn', every=600)
+        store.set_meta('node:' + node_name(), json.dumps(beat))
+        revert_stamped(link)
+    try:
+        revert_check(store, daemon)
+    except Exception as e:                              # noqa: BLE001
+        log_sparing('revert-check', 'the check for a node put back to a snapshot: %s' % e,
+                    'warn', every=600)
     return beat
 
 
@@ -1582,6 +1598,15 @@ def _ha_rebuild(local, remote, my_slot, peer_slot, my_host, my_port, peer_host, 
                 MAINT_CACHE['at'] = time.monotonic()
             except Exception as e:                      # noqa: BLE001
                 log('maintenance after the rebuild could not be written: %s' % e, 'error')
+        if done:
+            try:
+                revert_rebuilt(local)                           # 1.0.362
+            except Exception as e:                      # noqa: BLE001
+                log('the heartbeat\'s chain after the rebuild: %s' % e, 'warn')
+            try:
+                revert_reset('rebuilt from the other node')     # 1.0.360
+            except Exception:                           # noqa: BLE001
+                pass
         HA_REBUILDER[0] = None
         HA_REBUILDING.clear()
         if store is not None:

@@ -3321,6 +3321,13 @@ def cli_main(argv=None):
                                'on it, then systemctl restart otp)' % (
                                    mine[0].get('address') or '?', mine[0].get('host') or '?',
                                    node_name(), node_name())))
+        # Put back to a snapshot (1.0.360).
+        for n, rv in sorted(revert_from_rows(rows).items()):
+            print(pal.bad_line('%s was put back to an older copy of its disk (a snapshot or a disk '
+                               'backup): at least %s missing, seen by %s - rebuild it from the other '
+                               'node: on %s, otp --maintenance on; otp --ha-resync --yes; '
+                               'otp --maintenance off' % (n, _rv_dur(rv.get('behind_s')),
+                                                          rv.get('by') or '?', n)))
         if store.db.engine != 'postgres':
             print(pal.dim('  one node: a cluster needs PostgreSQL - see otp --ha-setup'))
         rep = ha_repl_state(store)

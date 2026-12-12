@@ -314,6 +314,20 @@ def alert_problems(store, lang='en'):
                 add('radius:trouble:' + n, 'warn', n,
                     _al(lang, 'RADIUS na %s má potíže' % n, 'RADIUS on %s is in trouble' % n),
                     str(h['radius_trouble'])[:300], 'radius')
+        # A node put back to an older copy of its disk (1.0.360): its own word, or the other's.
+        try:
+            for n, rv in sorted(revert_from_rows([dict(b, name=k) for k, b in beats.items()
+                                                  if isinstance(b, dict)]).items()):
+                add('revert:' + n, 'bad', n,
+                    _al(lang, 'Uzel %s byl vrácen do starší kopie disku (snapshot)' % n,
+                        '%s was put back to an older copy of its disk (a snapshot)' % n),
+                    _al(lang, 'Chybí na něm nejméně %s zápisů a databáze obou uzlů se rozcházejí. '
+                              'Přestavte %s z druhého uzlu: Nastavení → Vysoká dostupnost.',
+                        'At least %s of what was written on it is missing and the two databases '
+                        'drift apart. Rebuild %s from the other node: Settings → High '
+                        'availability.') % (_rv_dur(rv.get('behind_s')), n), 'ha')
+        except Exception:                               # noqa: BLE001
+            pass
         vers = sorted({str(b.get('version')) for b in beats.values()
                        if b.get('version') and b.get('alive', True)})
         if len(vers) > 1:

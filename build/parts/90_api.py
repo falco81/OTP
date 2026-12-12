@@ -1575,6 +1575,8 @@ def _health(h):
             out['replication'] = {'ok': bool(rep.get('healthy')), 'lost': bool(rep.get('lost'))}
         except Exception:                               # noqa: BLE001
             out['replication'] = {'ok': False}
+        # Put back to a snapshot (1.0.360): healthz.php says 'degraded: put back to a snapshot'.
+        out['reverted'] = bool(REVERT['self'])
     return out
 
 
@@ -8128,7 +8130,8 @@ def _ha_view(h, me, nodes):
             # How the link between the databases is protected (1.0.101), and
             # where the button that protects it is (1.0.104).
             'db_tls': CONFIG.get('db_tls') or '', 'link_tls': _hatls_view_safe(h.store),
-            'readdress': readdress_view(h.store) if CONFIG.get('ha_mode') == 'replicated' else None}
+            'readdress': readdress_view(h.store) if CONFIG.get('ha_mode') == 'replicated' else None,
+            'revert': revert_view(h.store)}
 
 
 def _hatls_view_safe(store):
@@ -8205,6 +8208,29 @@ def _ha_do(h):
     s = h.me('fulladmin')
     b = h.body()
     act = b.get('action')
+    # A node put back to a snapshot (1.0.360): what was found set aside, or the mode chosen.
+    if act == 'revert_set_aside':
+        if not revert_active():
+            raise ApiError(400, 'this node does not replicate')
+        got = revert_set_aside(h.store, s['name'], daemon=h.d)
+        return {'message': 'set aside - both nodes check each other again from now on',
+                'had': bool(got.get('was')), 'revert': revert_view(h.store)}
+    if act == 'revert_forget':
+        peer = str(b.get('name') or '')
+        if peer not in REVERT['fork']:
+            raise ApiError(400, 'nothing was found about %s' % (peer or 'that node'))
+        revert_forget_peer(h.store, peer, s['name'])
+        return {'message': 'set aside', 'revert': revert_view(h.store)}
+    if act == 'revert_mode':
+        m = str(b.get('mode') or '')
+        if m not in ('warn', 'aside'):
+            raise ApiError(400, 'warn or aside')
+        many = len(ha_nodes(h.store)) > 1
+        h.d.save_settings({'revert_mode': m}, by=s['name'], node='*' if many else None)
+        h.store.add_event('settings', '%s chose what a node put back to a snapshot does: %s' % (
+            s['name'], 'warn only' if m == 'warn' else 'step aside until rebuilt, while the other '
+            'node answers'), 'warn', who=s['name'])
+        return {'message': 'kept - each node follows it within seconds', 'mode': m}
     if act == 'readdress':
         # A node's address changed: this node's side put right, the other
         # told (1.0.106).

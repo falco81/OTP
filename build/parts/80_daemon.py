@@ -1946,9 +1946,11 @@ class Daemon(object):
             if key in ('ha_mode', 'ha_slot', 'ha_peer', 'ha_peer_port', 'ha_address', 'ha_tls',
                        'ha_tls_ca'):
                 continue                    # the cluster's own wiring, set by its wizard
-            if key.startswith('split_') or key.startswith('clock_') or key == 'health_dir':
+            if key.startswith('split_') or key.startswith('clock_') or key in ('health_dir', 'revert_mode'):
                 # Its own card on High availability (1.0.219): in the list of the rest they
                 # were drawn under every pane, the card's rules (try the arbiter first) aside.
+                # revert_mode too (1.0.363): its tiles are on the snapshots card, and as one of
+                # the rest it was a bare list under every pane of Settings.
                 continue
             value = CONFIG.get(key)
             shape = TUNABLE.get(key)
@@ -2053,6 +2055,12 @@ class Daemon(object):
         try:
             if ntp_problem():
                 problems.append(ntp_problem())
+        except Exception:                               # noqa: BLE001
+            pass
+        try:
+            if revert_problem():                        # a snapshot (1.0.360)
+                problems.insert(0, revert_problem())
+            problems.extend(revert_peer_problems())
         except Exception:                               # noqa: BLE001
             pass
         try:

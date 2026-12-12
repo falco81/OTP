@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.359'
+__version__ = '1.0.363'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -503,6 +503,9 @@ DEFAULTS = {
     'split_halve': 0,
     'split_freeze': 0,
     'split_report': 0,
+    # A node put back to an older copy of its disk (1.0.360, docs/snapshots.md): warn only, or
+    # also step aside until it is rebuilt (only while the other node answers).
+    'revert_mode': 'warn',
     # The clocks and the health of the nodes (1.0.222, docs/clock-guard.md).
     'clock_mode': 'off',
     'clock_warn_s': 2,
@@ -654,6 +657,7 @@ TUNABLE = {
     'logs_max_mb': (1, 100000),
     'acme': (0, 1), 'acme_ca': ('letsencrypt', 'letsencrypt-staging', 'custom'),
     'split_mode': ('off', 'arbiter', 'priority'), 'split_after_s': (5, 300),
+    'revert_mode': ('warn', 'aside'),
     'split_scratch': (0, 1), 'split_halve': (0, 1), 'split_freeze': (0, 1), 'split_report': (0, 1),
     'clock_mode': ('off', 'watch', 'guard'), 'clock_warn_s': (1, 60), 'clock_aside_s': (5, 600),
     'clock_codes': (0, 1), 'clock_beat': (0, 1), 'clock_locks': (0, 1), 'health_dir': (0, 1),
@@ -1045,6 +1049,7 @@ NAMES = {
     'split_halve': 'Half the tries while apart',
     'split_freeze': 'Changes only on the preferred node while apart',
     'split_report': 'Warn while apart, report afterwards',
+    'revert_mode': 'A node put back to a snapshot',
     'clock_mode': 'The clocks of the nodes',
     'clock_warn_s': 'Warn when off by more than',
     'clock_aside_s': 'Step aside when off by more than',

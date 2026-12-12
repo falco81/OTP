@@ -680,6 +680,7 @@ def _db_file_restore_one(store, path, by, key_file, from_name, need_admin, said_
                 dbguard_resign(store, 'a copy put back by %s' % by)
             except Exception as e:                      # noqa: BLE001
                 log('the rows put back could not be signed: %s' % e, 'warn')
+            revert_after_restore(store, 'a copy put back by %s' % by)       # 1.0.360
             return got
         finally:
             RESTORE_RUNNING.clear()
