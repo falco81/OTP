@@ -4,6 +4,33 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.365 — 2026-12-16
+
+### The looks of the pages: Classic and Spectro
+
+- **Settings → Appearance** (new): the pages come in two looks. *Classic* is the look they have
+  always had and stays the look as it comes - nothing changes until somebody chooses otherwise.
+  *Spectro* is the look of the Spectro design system: flat cards, the Zalando Sans face, sentence
+  case, in dark, light or *as the device* (following the device's own light or dark, and changing
+  with it).
+- **For everybody** (a full administrator): `ui_look` (classic | spectro) and `ui_theme`
+  (dark | light | system), also `otp --set ui_look=spectro`, `otp --set ui_theme=light`. Both are
+  ordinary settings: kept in the database, so in HA both nodes show the same look; each change is
+  an event (and so goes to the SIEM).
+- **For oneself** (every account, also in the account dialog): one's own look and colours, or *as
+  the server*. Kept with the account; the browser keeps them in two cookies (`otp_look`,
+  `otp_theme` - nothing secret, Secure, SameSite=Strict; none for *as the server*) so the sign-in page and the enrolment pages
+  open in them too. A cookie of no known look is ignored. Each change is an event.
+- Everything works the same in both looks; only the stylesheets differ. Spectro has its own copies
+  of the stylesheets under `web/assets/looks/spectro/` and its fonts under `web/assets/fonts/`
+  (Zalando Sans, SIL OFL 1.1; Roboto Mono, Apache 2.0) - served by this server, nothing loaded from
+  the internet. The chart on the overview takes the look's colours.
+- **Classic is as it was:** the same two stylesheet links, the same colours and the same browser
+  bar colour; its stylesheet only gained the rules of the Appearance pane.
+- `install.sh` copies the whole `web/assets` tree (folders included), where it copied the files at
+  its top only.
+- New: `docs/appearance.md`.
+
 ## 1.0.364 — 2026-12-16
 
 ### Sign-ins with a realm's groups: milliseconds, not seconds

@@ -1104,6 +1104,13 @@ class Storage(object):
             if str(prefs['lang']) not in ('cs', 'en'):
                 raise ValueError('no such language here: %s' % prefs['lang'])
             out['lang'] = str(prefs['lang'])
+        # The pages' look and colours of one's own (1.0.365): '' is as the server says.
+        for k, kinds in (('look', ('', 'classic', 'spectro')),
+                         ('theme', ('', 'dark', 'light', 'system'))):
+            if k in prefs:
+                if str(prefs[k] if prefs[k] is not None else '') not in kinds:
+                    raise ValueError('no such %s of the pages: %s' % (k, prefs[k]))
+                out[k] = str(prefs[k] or '')
         # The performance meter's looks (1.0.253).
         for k, kinds in (('hload', LOAD_LOOKS), ('hpanel', LOAD_PANELS)):
             if k in prefs:

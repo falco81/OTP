@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.364'
+__version__ = '1.0.365'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -522,6 +522,9 @@ DEFAULTS = {
     'ha_tls_ca': '',
     'site_name': '',
     'ui_lang': 'cs',
+    # The pages' look (1.0.365): classic, as they always were, or Spectro; and Spectro's colours.
+    'ui_look': 'classic',
+    'ui_theme': 'dark',
     # The performance meter in the header (1.0.253): off, nothing is read.
     'perf_meter': False,
     # This machine's PostgreSQL or MariaDB drawn as a database server (1.0.292, off: as before)
@@ -670,7 +673,8 @@ TUNABLE = {
                           'hmac-md5'),
     'acme_dns_wait': (0, 600),
     'db_engine': ('sqlite', 'mariadb', 'postgres'), 'db_port': (0, 65535),
-    'db_timeout_s': (1, 300), 'ui_lang': ('cs', 'en'), 'api_port': (1024, 65535),
+    'db_timeout_s': (1, 300), 'ui_lang': ('cs', 'en'), 'ui_look': ('classic', 'spectro'),
+    'ui_theme': ('dark', 'light', 'system'), 'api_port': (1024, 65535),
     'debug_radius': (0, 1), 'debug_ldap': (0, 1), 'debug_api': (0, 1), 'debug_codes': (0, 1),
     'mail_mode': ('off', 'smtp', 'direct'), 'smtp_port': (0, 65535),
     'smtp_security': ('starttls', 'tls', 'starttls-if', 'none'),
@@ -754,6 +758,8 @@ CHOICE_WORDS = {
     'db_engine': {'sqlite': 'a file on this machine (SQLite)', 'mariadb': 'MariaDB / MySQL',
                   'postgres': 'PostgreSQL'},
     'ui_lang': {'cs': 'Čeština', 'en': 'English'},
+    'ui_look': {'classic': 'Classic', 'spectro': 'Spectro'},
+    'ui_theme': {'dark': 'dark', 'light': 'light', 'system': 'as the device'},
     'report_every': {'daily': 'every day, of the day before',
                      'weekly': 'every week, of the week before',
                      'monthly': 'every month, of the month before'},
@@ -1113,6 +1119,8 @@ NAMES = {
     'node_name': 'The name of this node',
     'site_name': 'What to call this installation',
     'ui_lang': 'Language of the pages',
+    'ui_look': 'Look of the pages',
+    'ui_theme': 'Colours of the Spectro look',
     'perf_meter': 'The performance meter in the header',
     'db_local_card': 'Show this machine’s database as a database server',
     'api_port': 'API port (localhost)',
@@ -1924,6 +1932,12 @@ SAYS = {
                  'own name.',
     'ui_lang': 'The language every page opens in until somebody chooses another for '
                'themselves.',
+    'ui_look': 'How every page looks until somebody chooses another look for themselves: '
+               'Classic, as the pages always were, or Spectro - flat, calm, a type of its own, '
+               'dark, light or as the device is set.',
+    'ui_theme': 'The Spectro look\'s colours for everybody who has not chosen their own: dark, '
+                'light, or as each device is set (and changing with it). The Classic look is '
+                'dark whatever this says.',
     'db_local_card': 'PostgreSQL or MariaDB on the same machine as otp drawn as a database '
                      'server, in a card above Encryption to the database server: a tile for each '
                      'node’s own - its version, running for how long, TLS and its certificate, '
@@ -2047,6 +2061,7 @@ PANES = {
              'mail_from_name', 'mail_reply_to', 'mail_helo', 'mail_lang', 'mail_codes',
              'mail_retry_hours', 'mail_keep_days'],
     'upgrade': ['upgrade_check', 'upgrade_url', 'upgrade_downgrade'],
+    'look': ['ui_look', 'ui_theme'],
     'about': ['site_name', 'ui_lang', 'perf_meter', 'api_port', 'debug', 'debug_radius', 'debug_ldap',
               'debug_api', 'debug_codes'],
 }
@@ -2054,6 +2069,7 @@ PANES = {
 # A setting that only means something while another one says so. Shown
 # greyed out with the reason beside it, as on isemon.
 ONLY_WHEN = {
+    'ui_theme': ['ui_look', 'spectro'],
     'radius_guard_tries': ['radius_guard', '1'], 'radius_guard_names': ['radius_guard', '1'],
     # The directory passwords' caps with it (1.0.241): one switch for the guessing guards.
     'dir_pw_tries': ['radius_guard', '1'], 'dir_pw_window_min': ['radius_guard', '1'],

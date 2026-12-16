@@ -1554,6 +1554,9 @@ def _health(h):
         HEALTH_SEEN['db'] = (time.time(), (users, db_ok, maint))
     out = {'ok': True, 'users': users, 'database': {'ok': db_ok},
            'lang': CONFIG.get('ui_lang') or 'cs', 'node': node_name(),
+           # the pages' look for everybody (1.0.365): the sign-in pages are drawn in it
+           'look': CONFIG.get('ui_look') if CONFIG.get('ui_look') in ('classic', 'spectro') else 'classic',
+           'theme': CONFIG.get('ui_theme') if CONFIG.get('ui_theme') in ('dark', 'light', 'system') else 'dark',
            'maintenance': maint,
            # For a balancer of RADIUS and for monitoring (1.0.47): whether
            # RADIUS listens, and - asked for - whether replication runs.
@@ -2107,12 +2110,16 @@ def _prefs(h):
             raise ApiError(400, 'no such language here')
         prefs['lang'] = str(b['lang'])
     # The performance meter's looks (1.0.253), checked as a file of settings is.
-    look = {k: b[k] for k in ('hload', 'hpanel') if k in b}
+    look = {k: b[k] for k in ('hload', 'hpanel', 'look', 'theme') if k in b}
     if look:
         try:
             prefs.update(h.store.clean_prefs(look))
         except ValueError as e:
             raise ApiError(400, str(e))
+    # '' is as the server says (1.0.365): not kept at all.
+    for k in ('look', 'theme'):
+        if prefs.get(k, None) == '':
+            del prefs[k]
     h.store.set_account(acc['name'], prefs=json.dumps(prefs))
     # What changed, each choice at most once a minute (1.0.357).
     for k in sorted(set(was) | set(prefs)):
@@ -2120,7 +2127,9 @@ def _prefs(h):
             event_sparing(h.store, 'accounts', ('prefs', acc['name'], k), '%s changed their own %s: '
                           '%s -> %s' % (acc['name'], {'lang': 'language of the pages',
                                                       'hload': 'look of the performance meter',
-                                                      'hpanel': 'panel of the performance meter'}
+                                                      'hpanel': 'panel of the performance meter',
+                                                      'look': 'look of the pages',
+                                                      'theme': 'colours of the Spectro look'}
                                         .get(k, k), words_short(was.get(k), 40) or '(as it comes)',
                                         words_short(prefs.get(k), 40) or '(as it comes)'),
                           who=acc['name'])
@@ -6639,6 +6648,8 @@ def _portal_info(h):
             'art': art_read(h.store, 'portal'), 'admin_art': art_read(h.store, 'admin'),
             'hint': CONFIG.get('portal_hint') or '', 'help': CONFIG.get('portal_help') or '',
             'lang': CONFIG.get('ui_lang') or 'cs', 'issuer': CONFIG.get('totp_issuer') or '',
+            'look': CONFIG.get('ui_look') if CONFIG.get('ui_look') in ('classic', 'spectro') else 'classic',
+            'theme': CONFIG.get('ui_theme') if CONFIG.get('ui_theme') in ('dark', 'light', 'system') else 'dark',
             'site': CONFIG.get('site_name') or short_host(),
             # Signed in by the balancer (1.0.239): which header the page passes on - only when on.
             'sso': {'header': CONFIG.get('portal_sso_header') or 'X-Otp-User',
