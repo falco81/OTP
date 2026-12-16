@@ -1285,6 +1285,24 @@ function pvApi(what, body, ctl) {
   });
 }
 
+/* The look the page is drawn in (1.0.365): window.OTP_LOOK = {look, theme}, said by the page. */
+function lookIs(name) { return ((window.OTP_LOOK || {}).look || 'classic') === name; }
+/* A colour for an SVG attribute (1.0.365): the Classic look's own as it always was; the Spectro
+   look's read off its token through an element's computed colour - its colours are light-dark()
+   pairs, which an SVG attribute cannot take (from the Spectro look, acme 1.0.195). */
+function cssVar(name, fallback) {
+  try {
+    var probe = document.createElement('span');
+    probe.style.display = 'none';
+    probe.style.color = 'var(' + name + ')';
+    document.body.appendChild(probe);
+    var v = getComputedStyle(probe).color;
+    probe.remove();
+    return (v && v.trim()) || fallback;
+  } catch (e) { return fallback; }
+}
+function lookCol(token, classic) { return lookIs('spectro') ? cssVar(token, classic) : classic; }
+
 function api(what, body, wait, ctl) {
   if (window.OTP_PREVIEW) return pvApi(what, body, ctl);
   var opts = {credentials: 'same-origin'};

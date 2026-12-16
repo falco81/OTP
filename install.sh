@@ -805,7 +805,13 @@ install_pages() {
         "$SOURCE_DIR/web/otp-page.php" "$SOURCE_DIR/web/otp-art.php" "$SOURCE_DIR/web/acme.php" \
         "$SOURCE_DIR/web/metrics.php" "$SOURCE_DIR/web/.user.ini" "$WEB_DIR/"
     run install -m 0644 "$SOURCE_DIR/web/admin/index.php" "$WEB_DIR/admin/"
-    run install -m 0644 "$SOURCE_DIR"/web/assets/* "$WEB_DIR/assets/"
+    # Every file of assets/, its folders too (1.0.365: the Spectro look's looks/spectro/ and fonts/ -
+    # a flat assets/* stopped at a folder).
+    local asset
+    while IFS= read -r asset; do
+        run install -D -m 0644 "$SOURCE_DIR/web/assets/$asset" "$WEB_DIR/assets/$asset"
+    done < <(cd "$SOURCE_DIR/web/assets" && find . -type f ! -name '*.pyc' -printf '%P\n' | LC_ALL=C sort)
+    run chmod 0755 $(cd "$SOURCE_DIR/web/assets" && find . -mindepth 1 -type d -printf "$WEB_DIR/assets/%P\n") 2>/dev/null || true
     run install -m 0644 "$SOURCE_DIR"/web/lang/*.json "$WEB_DIR/lang/"
     run chown -R root:root "$WEB_DIR"
     good "$WEB_DIR"

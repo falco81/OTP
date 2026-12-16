@@ -208,6 +208,8 @@ if ($gate !== null) {
     $me = null;
 }
 $lang = otp_lang_pick(null, (string) ($info['lang'] ?? 'cs'));
+/* The look (1.0.365): nobody here has an account of the pages - this browser's, then the server's. */
+$look = otp_look_pick(null, is_array($info) ? $info : []);
 // Listed is enough (1.0.265): the whole pack was read and decoded on every page drawn.
 $load = $lang !== 'en' && isset(otp_langs()[$lang]);
 $title = (string) ($info['title'] ?? '');
@@ -218,9 +220,9 @@ if ($title_ours) {
 }
 ?>
 <!doctype html>
-<html lang="<?= h($lang) ?>" class="app-shell-root<?= $load ? ' i18n-wait' : '' ?>">
+<html lang="<?= h($lang) ?>" class="app-shell-root<?= $load ? ' i18n-wait' : '' ?>"<?= otp_look_attrs($look) ?>>
 <head>
-<?php otp_head($title, $lang, $load, $nonce, '/', $title_ours ? 'OTP' : $title); ?>
+<?php otp_head($title, $lang, $load, $nonce, '/', $title_ours ? 'OTP' : $title, $look); ?>
 </head>
 <body class="app-shell">
 <div class="wrap portal">

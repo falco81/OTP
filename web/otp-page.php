@@ -17,7 +17,7 @@ if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
     exit;
 }
 
-const OTP_VERSION = '1.0.364';
+const OTP_VERSION = '1.0.365';
 const OTP_LANG_CODE = '/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/';
 
 header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -174,6 +174,85 @@ function otp_lang_pick(?array $me, string $default): string
     return ($want !== '' && isset($langs[$want])) ? $want : 'en';
 }
 
+/* ---- the look (1.0.365) -----------------------------------------------------
+   Classic - the pages as they always were, and the default - or Spectro (the Spectro design
+   system's, from acme 1.0.195): flat, its own type, and its colours dark, light or as the device.
+   The person's own choice, then this browser's (the cookies of the last sign-in in it - the
+   sign-in pages and the enrolment pages are drawn before anybody is known), then the server's
+   (Settings → Appearance). Each of the two on its own: a look of one's own, the server's colours. */
+const OTP_LOOKS = ['classic', 'spectro'];
+const OTP_THEMES = ['dark', 'light', 'system'];
+
+function otp_look_pick(?array $me, $server, bool $cookie = true): array
+{
+    $server = is_array($server) ? $server : [];
+    /* The account's choices can come as an object (an empty one): never read as an array then. */
+    $prefs = ($me && isset($me['prefs']) && is_array($me['prefs'])) ? $me['prefs'] : [];
+    $out = [];
+    foreach (['look' => OTP_LOOKS, 'theme' => OTP_THEMES] as $k => $ok) {
+        $want = (string) ($prefs[$k] ?? '');
+        if ($want === '' && !$me && $cookie) {
+            $want = (string) ($_COOKIE['otp_' . $k] ?? '');
+        }
+        if (!in_array($want, $ok, true)) {
+            $want = (string) ($server[$k] ?? '');
+        }
+        $out[$k] = in_array($want, $ok, true) ? $want : $ok[0];
+    }
+    return $out;
+}
+
+/** A person's own look and colours as kept with the account ('' each: as the server). */
+function otp_look_own(?array $me): array
+{
+    $p = ($me && isset($me['prefs']) && is_array($me['prefs'])) ? $me['prefs'] : [];
+    $look = (string) ($p['look'] ?? '');
+    $theme = (string) ($p['theme'] ?? '');
+    return ['look' => in_array($look, OTP_LOOKS, true) ? $look : '',
+            'theme' => in_array($theme, OTP_THEMES, true) ? $theme : ''];
+}
+
+/** This browser's cookies kept in step with a signed-in person's look, so the pages drawn before
+    anybody signs in come in it too. Nothing secret in them. */
+function otp_look_remember(?array $me, array $look): void
+{
+    if (!$me) {
+        return;
+    }
+    // One's own choice only: "as the server" leaves no cookie, so the server's look - as it is
+    // now - is what the pages before signing in show (a cookie of it would hold an old one).
+    $own = otp_look_own($me);
+    foreach (['look', 'theme'] as $k) {
+        $v = $own['look'] === '' ? '' : $own[$k];
+        if ($k === 'theme' && $v === '' && $own['look'] !== '') {
+            $v = $look['theme'] ?? '';
+        }
+        if (($_COOKIE['otp_' . $k] ?? '') === $v) {
+            continue;
+        }
+        setcookie('otp_' . $k, $v, ['expires' => $v === '' ? time() - 86400 : time() + 365 * 86400, 'path' => '/',
+                  'secure' => otp_https(), 'httponly' => false, 'samesite' => 'Strict']);
+    }
+}
+
+/** Where a stylesheet of the pages is for a look: Spectro's own copy (assets/looks/spectro/,
+    build/tools/look_sync.py keeps it in step); the Classic look's, or one Spectro has no copy of,
+    the one in assets/ - as before. */
+function otp_css(string $file, string $look, string $base = '/'): string
+{
+    $rel = 'assets/' . $file;
+    if ($look === 'spectro' && is_file(__DIR__ . '/assets/looks/spectro/' . $file)) {
+        $rel = 'assets/looks/spectro/' . $file;
+    }
+    return $base . $rel . '?v=' . OTP_VERSION . '-' . (int) @filemtime(__DIR__ . '/' . $rel);
+}
+
+/** The attributes of <html> for a look: the stylesheets ask for them. */
+function otp_look_attrs(array $look): string
+{
+    return ' data-look="' . h($look['look'] ?? 'classic') . '" data-theme="' . h($look['theme'] ?? 'dark') . '"';
+}
+
 /** Answer `?api=lang` - one language's texts as a script - and stop. */
 function otp_serve_lang(): void
 {
@@ -251,8 +330,9 @@ function otp_guard_post(): void
 /** The head of a page: the language, the words-swapper, the style; the icon and the name of a
     shortcut on a home screen (1.0.254: Safari on an iPad took a picture of the page). */
 function otp_head(string $title, string $lang, bool $load, string $nonce, string $base,
-                  string $short = 'otp'): void
+                  string $short = 'otp', array $look = ['look' => 'classic', 'theme' => 'dark']): void
 {
+    $spectro = ($look['look'] ?? '') === 'spectro';
     $langs = otp_langs();
     $v = OTP_VERSION . '-' . (int) @filemtime(__DIR__ . '/assets/otp.css')
        . '-' . (int) @filemtime(__DIR__ . '/assets/core.js');
@@ -262,7 +342,21 @@ function otp_head(string $title, string $lang, bool $load, string $nonce, string
     echo '<link rel="icon" href="' . h($base) . 'assets/favicon.svg" type="image/svg+xml">' . "\n";
     echo '<link rel="apple-touch-icon" href="' . h($base) . 'assets/apple-touch-icon.png?v=' . h(OTP_VERSION) . '">' . "\n";
     echo '<meta name="apple-mobile-web-app-title" content="' . h(preg_match('/^.{1,24}/us', $short, $m) ? $m[0] : 'otp') . '">' . "\n";
-    echo '<meta name="theme-color" content="#0d1117">' . "\n";
+    if (!$spectro) {
+        echo '<meta name="theme-color" content="#0d1117">' . "\n";
+    } else {
+        // the browser's own bar in the colour of a Spectro card, light and dark (1.0.365)
+        $chrome = ['dark' => '#1c2024', 'light' => '#f6f9fb'];
+        if (($look['theme'] ?? '') === 'system') {
+            foreach ($chrome as $scheme => $hex) {
+                echo '<meta name="theme-color" media="(prefers-color-scheme: ' . $scheme . ')" content="'
+                   . $hex . '">' . "\n";
+            }
+        } else {
+            echo '<meta name="theme-color" content="' . $chrome[($look['theme'] ?? '') === 'light' ? 'light' : 'dark']
+               . '">' . "\n";
+        }
+    }
     if ($load) {
         echo '<script nonce="' . h($nonce) . '" src="?api=lang&amp;code=' . h(rawurlencode($lang))
            . '&amp;v=' . (int) ($langs[$lang]['mtime'] ?? 0) . '"></script>' . "\n";
@@ -272,6 +366,17 @@ function otp_head(string $title, string $lang, bool $load, string $nonce, string
        . '; window.OTP_LANG = ' . json_encode($lang) . ";</script>\n";
     echo '<script nonce="' . h($nonce) . '" src="' . h($base) . 'assets/i18n.js?v=' . h($v)
        . '"></script>' . "\n";
-    echo '<link rel="stylesheet" nonce="' . h($nonce) . '" href="' . h($base) . 'assets/otp.css?v='
-       . h($v) . '">' . "\n";
+    if (!$spectro) {
+        echo '<link rel="stylesheet" nonce="' . h($nonce) . '" href="' . h($base) . 'assets/otp.css?v='
+           . h($v) . '">' . "\n";
+    } else {
+        // its tokens first (1.0.365): every rule after them names its colours by them
+        echo '<link rel="stylesheet" nonce="' . h($nonce) . '" href="'
+           . h(otp_css('looks/spectro/theme.css', 'classic', $base)) . '">' . "\n";
+        echo '<link rel="stylesheet" nonce="' . h($nonce) . '" href="'
+           . h(otp_css('otp.css', 'spectro', $base)) . '">' . "\n";
+    }
+    // what the scripts draw by (the chart's colours) and Settings → Appearance read (1.0.365)
+    echo '<script nonce="' . h($nonce) . '">window.OTP_LOOK = '
+       . json_encode(['look' => $look['look'] ?? 'classic', 'theme' => $look['theme'] ?? 'dark']) . ";</script>\n";
 }

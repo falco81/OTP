@@ -712,6 +712,10 @@ if (!$me && !otp_local()) {
        missing database as one that will not open.) */
     $keep = ['lang' => (string) ($health['lang'] ?? 'cs'), 'database' => ['ok' => true],
              'users' => 1];
+    /* The look for everybody (1.0.365): what the sign-in page is drawn in - nothing more. */
+    foreach (['look', 'theme'] as $k) {
+        if (is_array($health) && isset($health[$k])) $keep[$k] = (string) $health[$k];
+    }
     /* 1.0.277: the ways of signing in are what a browser from anywhere needs to draw the
        page (they were dropped here, so Windows and a certificate were offered only to a
        browser on this machine, and "no password at all" left a remote one nothing to press).
@@ -742,16 +746,27 @@ $lang    = $pv_boot ? otp_lang_pick(['prefs' => ['lang' => substr($pv_lang !== '
          : otp_lang_pick($me, (string) ($health['lang'] ?? 'cs'));
 // Listed is enough (1.0.265): the whole pack was read and decoded on every page drawn.
 $load    = $lang !== 'en' && isset(otp_langs()[$lang]);
+/* The look (1.0.365): the person's own, this browser's, the server's. */
+$look    = otp_look_pick(is_array($me) ? $me : null, is_array($health) ? $health : []);
+if (is_array($me) && !$pv_boot) {
+    otp_look_remember($me, $look);
+}
 if ($me && !$pv_boot && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
     setcookie('otp_lang', $lang, ['expires' => time() + 365 * 86400, 'path' => '/',
               'secure' => otp_https(), 'httponly' => false, 'samesite' => 'Strict']);
 }
 ?>
 <!doctype html>
-<html lang="<?= h($lang) ?>" class="app-shell-root<?= $load ? ' i18n-wait' : '' ?>">
+<html lang="<?= h($lang) ?>" class="app-shell-root<?= $load ? ' i18n-wait' : '' ?>"<?= otp_look_attrs($look) ?>>
 <head>
-<?php otp_head($title, $lang, $load, $nonce, '/', $site !== '' ? $site : 'otp'); ?>
+<?php otp_head($title, $lang, $load, $nonce, '/', $site !== '' ? $site : 'otp', $look); ?>
+<script nonce="<?= h($nonce) ?>">window.OTP_LOOK.own = <?= json_encode(otp_look_own(is_array($me) ? $me : null)) ?>;
+window.OTP_LOOK.server = <?= json_encode(otp_look_pick(null, ['look' => (string) ($health['look'] ?? 'classic'), 'theme' => (string) ($health['theme'] ?? 'dark')], false)) ?>;</script>
+<?php if ($look['look'] === 'classic'): ?>
 <link rel="stylesheet" nonce="<?= h($nonce) ?>" href="/assets/hload.css?v=<?= h(OTP_VERSION) ?>">
+<?php else: ?>
+<link rel="stylesheet" nonce="<?= h($nonce) ?>" href="<?= h(otp_css('hload.css', $look['look'])) ?>">
+<?php endif; ?>
 </head>
 <body class="app-shell fold-words<?= $me ? ' framed' : '' ?>">
 <div class="wrap">
@@ -1322,6 +1337,7 @@ if ($me && !$pv_boot && ($_COOKIE['otp_lang'] ?? '') !== $lang) {
     <button type="button" class="fulladmin-only" data-pane="siem" data-icon="log" title="Every event and every sign-in to a syslog server or a SIEM - UDP, TCP or TLS; JSON, CEF or RFC 5424.">Syslog and SIEM</button>
     <button type="button" class="fulladmin-only" data-pane="osup" data-icon="download" title="The operating system's packages updated, one node at a time, the VIP address moved out of the way first; a restart offered when one is needed.">System updates</button>
     <button type="button" class="fulladmin-only" data-pane="upgrade" data-icon="up" title="A new version, put in from here; nodes in and out of service.">Upgrades<b class="count rail-n" id="after-badge"></b></button>
+    <button type="button" data-pane="look" data-icon="eye" title="How the pages look: Classic, or Spectro - dark, light or as the device - for everybody and for you alone.">Appearance</button>
     <button type="button" data-pane="about" data-icon="info" title="Version, what is running, the language, the debug log.">About</button>
   </nav>
 
@@ -2409,6 +2425,11 @@ tar xzf otp-X.Y.Z.tar.gz && cd otp-X.Y.Z
 otp --maintenance off                      # back in service (if it was put out by hand)
 otp --upgrade-status                       # an upgrade started on these pages</pre>
     </div>
+  </div>
+
+  <div class="ctl-pane" id="pane-look" hidden>
+    <div class="ctl-head"><h2 class="ctl-title">Appearance</h2></div>
+    <div id="look-host"></div>
   </div>
 
   <div class="ctl-pane" id="pane-about" hidden>
