@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.363'
+__version__ = '1.0.364'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -11509,6 +11509,59 @@ class Directory(object):
         self._cache_put(key, out)                 # as find_user keeps it (1.0.209, 1.0.265)
         return out
 
+    def wanted_hit(self, entry, wanted, nested=True):
+        """The first of `wanted` (a realm's or a role's groups, in their order) the account is
+        in, or None - as group_matches(wanted, groups_of(entry, nested)) says, asked of the
+        directory about these groups alone (1.0.364). groups_of searches the whole domain for
+        every group the account is in, with the in-chain rule: seconds on a large AD, on every
+        sign-in. Here each group is one base search of the account itself - milliseconds."""
+        if not entry:
+            return None
+        if not nested:                  # memberOf, read with the account: nothing more asked
+            return group_matches(wanted, self.groups_of(entry, False), self)
+        for one in wanted:
+            said = str(one.get('group') if isinstance(one, dict) else one).strip()
+            if not said:
+                continue
+            if '=' in said and ',' in said:
+                dns = [said]
+            else:
+                # A name without its place: the one group it is, as group_matches takes it.
+                try:
+                    dns = sorted(self.group_dns(said))
+                except LdapUnreachable:
+                    raise
+                except LdapError as e:
+                    log_sparing('group-dns', 'the group %s could not be looked up in %s: %s'
+                                % (said, self.name, e), 'warn')
+                    dns = []
+            for g in dns:
+                if self.in_group(entry, g):
+                    return one
+        return None
+
+    def in_group(self, entry, group):
+        """Whether the account is in `group` - or in a group inside it, or its primary group is
+        (1.0.364). A base search of the account with the in-chain rule on memberOf; the primary
+        group, in no memberOf, asked the same way only when the account itself is not. Kept a
+        minute, as the groups are."""
+        key = ('in', entry['dn'].lower(), dn_norm(group))
+        with self.lock:
+            got = self.cache.get(key)
+            if got and time.time() - got[0] < self.CACHE_S:
+                return got[1]
+
+        def of(base):
+            return self.asked(lambda link: link.search(
+                base, ldap_in_chain('memberOf', group), ('cn',), scope=0, limit=1))
+        hit = bool(of(entry['dn']))
+        if not hit:
+            prim = self.primary_group(entry)
+            if prim:
+                hit = dn_norm(prim[0]) == dn_norm(group) or bool(of(prim[0]))
+        self._cache_put(key, hit)
+        return hit
+
     def primary_group(self, entry):
         """(dn, cn) of the account's primary group on AD (1.0.330), or None: where it has no
         primaryGroupID (not AD), or the group is not found. Kept as the groups are."""
@@ -15862,17 +15915,22 @@ class Authenticator(object):
             wanted = realm.get('groups') or []
             if wanted:
                 t = time.time()
+                have = None
+                if not hasattr(ad, 'wanted_hit'):
+                    try:
+                        have = ad.groups_of(entry, bool(realm.get('nested', 1)))
+                    except LdapError as e:
+                        d.step('the groups of %s' % d.user, False, str(e), t)
+                        # Only the directory not reached (1.0.224): its own answer - no rights
+                        # to read the groups, say - is refused and answered, as before.
+                        if isinstance(e, LdapUnreachable):
+                            return self.ldap_gone(d, e)
+                        return d.refuse('LDAP server(s) have gone away')
                 try:
-                    have = ad.groups_of(entry, bool(realm.get('nested', 1)))
-                except LdapError as e:
-                    d.step('the groups of %s' % d.user, False, str(e), t)
-                    # Only the directory not reached (1.0.224): its own answer - no rights to
-                    # read the groups, say - is refused and answered, as before.
-                    if isinstance(e, LdapUnreachable):
-                        return self.ldap_gone(d, e)
-                    return d.refuse('LDAP server(s) have gone away')
-                try:
-                    hit = group_matches(wanted, have, ad)
+                    # The realm's groups alone, one by one (1.0.364): the search of the whole
+                    # domain for every group took seconds of each sign-in on a large AD.
+                    hit = group_matches(wanted, have, ad) if have is not None else \
+                        ad.wanted_hit(entry, wanted, bool(realm.get('nested', 1)))
                 except LdapError as e:
                     d.step('the group of %s looked up' % d.user, False, str(e), t)
                     if isinstance(e, LdapUnreachable):
@@ -15882,9 +15940,10 @@ class Authenticator(object):
                     names = ', '.join(cn_of(w.get('group') or '') or w.get('group') or ''
                                       for w in wanted[:6]) + (' …' if len(wanted) > 6 else '')
                     d.step('a member of one of %d group(s)' % len(wanted), False,
-                           'a member of %d group(s)%s, none of them one of: %s'
-                           % (len(have), ' (nested counted)' if realm.get('nested', 1) else '',
-                              names), t)
+                           ('a member of %d group(s)' % len(have) if have is not None else
+                            'in none of them')
+                           + '%s, none of them one of: %s'
+                           % (' (nested counted)' if realm.get('nested', 1) else '', names), t)
                     return d.refuse('account does not pass LDAP group filter(s): %s is in '
                                     'none of %s' % (d.user, names))
                 d.step('a member of %s' % hit['group'], True, '', t)
@@ -50292,7 +50351,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             entry = ad.find_user(who, how)
             role = None
             if entry and not entry.get('many') and not entry_unusable(entry, locked=False):
-                role = admin_role_for(ad.groups_of(entry, True), ad)
+                role = admin_role_of(ad, entry)
         except Exception as e:                          # noqa: BLE001
             # Asked again in a minute, not on every click: a directory that
             # does not answer would hold each page for its whole timeout. (1.0.36)
@@ -51228,6 +51287,18 @@ def admin_role_for(have, ad=None):
     for key, role in ROLE_GROUP_KEYS:
         wanted = dn_list(CONFIG.get(key))
         if wanted and group_matches(wanted, have, ad):
+            return role
+    return None
+
+
+def admin_role_of(ad, entry):
+    """admin_role_for(ad.groups_of(entry, True), ad), with the role groups alone asked
+    (1.0.364) - the groups of the whole domain took seconds on a large AD."""
+    if not hasattr(ad, 'wanted_hit'):
+        return admin_role_for(ad.groups_of(entry, True), ad)
+    for key, role in ROLE_GROUP_KEYS:
+        wanted = dn_list(CONFIG.get(key))
+        if wanted and ad.wanted_hit(entry, wanted, True):
             return role
     return None
 

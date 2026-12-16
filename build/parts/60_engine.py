@@ -741,6 +741,59 @@ class Directory(object):
         self._cache_put(key, out)                 # as find_user keeps it (1.0.209, 1.0.265)
         return out
 
+    def wanted_hit(self, entry, wanted, nested=True):
+        """The first of `wanted` (a realm's or a role's groups, in their order) the account is
+        in, or None - as group_matches(wanted, groups_of(entry, nested)) says, asked of the
+        directory about these groups alone (1.0.364). groups_of searches the whole domain for
+        every group the account is in, with the in-chain rule: seconds on a large AD, on every
+        sign-in. Here each group is one base search of the account itself - milliseconds."""
+        if not entry:
+            return None
+        if not nested:                  # memberOf, read with the account: nothing more asked
+            return group_matches(wanted, self.groups_of(entry, False), self)
+        for one in wanted:
+            said = str(one.get('group') if isinstance(one, dict) else one).strip()
+            if not said:
+                continue
+            if '=' in said and ',' in said:
+                dns = [said]
+            else:
+                # A name without its place: the one group it is, as group_matches takes it.
+                try:
+                    dns = sorted(self.group_dns(said))
+                except LdapUnreachable:
+                    raise
+                except LdapError as e:
+                    log_sparing('group-dns', 'the group %s could not be looked up in %s: %s'
+                                % (said, self.name, e), 'warn')
+                    dns = []
+            for g in dns:
+                if self.in_group(entry, g):
+                    return one
+        return None
+
+    def in_group(self, entry, group):
+        """Whether the account is in `group` - or in a group inside it, or its primary group is
+        (1.0.364). A base search of the account with the in-chain rule on memberOf; the primary
+        group, in no memberOf, asked the same way only when the account itself is not. Kept a
+        minute, as the groups are."""
+        key = ('in', entry['dn'].lower(), dn_norm(group))
+        with self.lock:
+            got = self.cache.get(key)
+            if got and time.time() - got[0] < self.CACHE_S:
+                return got[1]
+
+        def of(base):
+            return self.asked(lambda link: link.search(
+                base, ldap_in_chain('memberOf', group), ('cn',), scope=0, limit=1))
+        hit = bool(of(entry['dn']))
+        if not hit:
+            prim = self.primary_group(entry)
+            if prim:
+                hit = dn_norm(prim[0]) == dn_norm(group) or bool(of(prim[0]))
+        self._cache_put(key, hit)
+        return hit
+
     def primary_group(self, entry):
         """(dn, cn) of the account's primary group on AD (1.0.330), or None: where it has no
         primaryGroupID (not AD), or the group is not found. Kept as the groups are."""

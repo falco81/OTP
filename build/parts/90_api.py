@@ -658,7 +658,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             entry = ad.find_user(who, how)
             role = None
             if entry and not entry.get('many') and not entry_unusable(entry, locked=False):
-                role = admin_role_for(ad.groups_of(entry, True), ad)
+                role = admin_role_of(ad, entry)
         except Exception as e:                          # noqa: BLE001
             # Asked again in a minute, not on every click: a directory that
             # does not answer would hold each page for its whole timeout. (1.0.36)
@@ -1594,6 +1594,18 @@ def admin_role_for(have, ad=None):
     for key, role in ROLE_GROUP_KEYS:
         wanted = dn_list(CONFIG.get(key))
         if wanted and group_matches(wanted, have, ad):
+            return role
+    return None
+
+
+def admin_role_of(ad, entry):
+    """admin_role_for(ad.groups_of(entry, True), ad), with the role groups alone asked
+    (1.0.364) - the groups of the whole domain took seconds on a large AD."""
+    if not hasattr(ad, 'wanted_hit'):
+        return admin_role_for(ad.groups_of(entry, True), ad)
+    for key, role in ROLE_GROUP_KEYS:
+        wanted = dn_list(CONFIG.get(key))
+        if wanted and ad.wanted_hit(entry, wanted, True):
             return role
     return None
 

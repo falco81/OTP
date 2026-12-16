@@ -700,17 +700,22 @@ class Authenticator(object):
             wanted = realm.get('groups') or []
             if wanted:
                 t = time.time()
+                have = None
+                if not hasattr(ad, 'wanted_hit'):
+                    try:
+                        have = ad.groups_of(entry, bool(realm.get('nested', 1)))
+                    except LdapError as e:
+                        d.step('the groups of %s' % d.user, False, str(e), t)
+                        # Only the directory not reached (1.0.224): its own answer - no rights
+                        # to read the groups, say - is refused and answered, as before.
+                        if isinstance(e, LdapUnreachable):
+                            return self.ldap_gone(d, e)
+                        return d.refuse('LDAP server(s) have gone away')
                 try:
-                    have = ad.groups_of(entry, bool(realm.get('nested', 1)))
-                except LdapError as e:
-                    d.step('the groups of %s' % d.user, False, str(e), t)
-                    # Only the directory not reached (1.0.224): its own answer - no rights to
-                    # read the groups, say - is refused and answered, as before.
-                    if isinstance(e, LdapUnreachable):
-                        return self.ldap_gone(d, e)
-                    return d.refuse('LDAP server(s) have gone away')
-                try:
-                    hit = group_matches(wanted, have, ad)
+                    # The realm's groups alone, one by one (1.0.364): the search of the whole
+                    # domain for every group took seconds of each sign-in on a large AD.
+                    hit = group_matches(wanted, have, ad) if have is not None else \
+                        ad.wanted_hit(entry, wanted, bool(realm.get('nested', 1)))
                 except LdapError as e:
                     d.step('the group of %s looked up' % d.user, False, str(e), t)
                     if isinstance(e, LdapUnreachable):
@@ -720,9 +725,10 @@ class Authenticator(object):
                     names = ', '.join(cn_of(w.get('group') or '') or w.get('group') or ''
                                       for w in wanted[:6]) + (' …' if len(wanted) > 6 else '')
                     d.step('a member of one of %d group(s)' % len(wanted), False,
-                           'a member of %d group(s)%s, none of them one of: %s'
-                           % (len(have), ' (nested counted)' if realm.get('nested', 1) else '',
-                              names), t)
+                           ('a member of %d group(s)' % len(have) if have is not None else
+                            'in none of them')
+                           + '%s, none of them one of: %s'
+                           % (' (nested counted)' if realm.get('nested', 1) else '', names), t)
                     return d.refuse('account does not pass LDAP group filter(s): %s is in '
                                     'none of %s' % (d.user, names))
                 d.step('a member of %s' % hit['group'], True, '', t)
