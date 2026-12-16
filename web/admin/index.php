@@ -573,7 +573,7 @@ if (isset($_GET['api'])) {
         'selinux' => '/api/selinux',
         'portal-sso' => '/api/portal-sso',
         'mfa' => '/api/auth/mfa', 'passkeys' => '/api/auth/passkeys',
-        'sshkeys' => '/api/sshkeys', 'osroots' => '/api/osroots', 'osusers' => '/api/osusers', 'settings-nodes' => '/api/settings/nodes', 'osup' => '/api/osup', 'alerts' => '/api/alerts', 'sshd' => '/api/sshd', 'hisec' => '/api/hisec', 'acme' => '/api/acme', 'siem' => '/api/siem', 'isemon' => '/api/isemon', 'proxy' => '/api/proxy', 'logs' => '/api/logs',
+        'sshkeys' => '/api/sshkeys', 'osroots' => '/api/osroots', 'osusers' => '/api/osusers', 'settings-nodes' => '/api/settings/nodes', 'osup' => '/api/osup', 'alerts' => '/api/alerts', 'helpdesk' => '/api/helpdesk', 'sshd' => '/api/sshd', 'hisec' => '/api/hisec', 'acme' => '/api/acme', 'siem' => '/api/siem', 'isemon' => '/api/isemon', 'proxy' => '/api/proxy', 'logs' => '/api/logs',
         'dbtls' => '/api/dbtls', 'metrics' => '/api/metrics', 'snmp' => '/api/snmp', 'snmpfile' => '/api/snmpfile',
         'acme-push' => '/api/acme-push',
         'split' => '/api/split',
@@ -599,7 +599,7 @@ if (isset($_GET['api'])) {
         'selinux' => '/api/selinux',
         'portal-sso' => '/api/portal-sso',
         'mfa' => '/api/auth/mfa', 'passkeys' => '/api/auth/passkeys',
-        'sshkeys' => '/api/sshkeys', 'osroots' => '/api/osroots', 'osusers' => '/api/osusers', 'settings-nodes' => '/api/settings/nodes', 'osup' => '/api/osup', 'alerts' => '/api/alerts', 'sshd' => '/api/sshd', 'hisec' => '/api/hisec', 'acme' => '/api/acme', 'siem' => '/api/siem', 'proxy' => '/api/proxy', 'logs' => '/api/logs',
+        'sshkeys' => '/api/sshkeys', 'osroots' => '/api/osroots', 'osusers' => '/api/osusers', 'settings-nodes' => '/api/settings/nodes', 'osup' => '/api/osup', 'alerts' => '/api/alerts', 'helpdesk' => '/api/helpdesk', 'sshd' => '/api/sshd', 'hisec' => '/api/hisec', 'acme' => '/api/acme', 'siem' => '/api/siem', 'proxy' => '/api/proxy', 'logs' => '/api/logs',
         'dbtls' => '/api/dbtls', 'metrics' => '/api/metrics', 'snmp' => '/api/snmp',
         'acme-push' => '/api/acme-push',
         'split' => '/api/split',
@@ -1332,6 +1332,7 @@ window.OTP_LOOK.server = <?= json_encode(otp_look_pick(null, ['look' => (string)
     <button type="button" data-pane="carry" data-icon="download" title="Everything that makes this installation what it is, as one file to carry to another machine.">Export and import</button>
     <div class="ctl-group">Monitoring and updates</div>
     <button type="button" class="fulladmin-only" data-pane="alerts" data-icon="bell" title="A mail when something is wrong, and a report of the week by mail.">Alerts and reports</button>
+    <button type="button" class="fulladmin-only" data-pane="helpdesk" data-icon="flag" title="The gravest problems otp sees raised as tickets in Jira Service Management, Cloud or Data Center - only what is set, after it has lasted, within limits: no flood of tickets.">Helpdesk (Jira)</button>
     <button type="button" class="fulladmin-only" data-pane="monitor" data-icon="pulse" title="Prometheus asks each node for its metrics.">Monitoring</button>
     <button type="button" data-pane="isemon" data-icon="pulse" title="Sending every check of a code and every RADIUS packet to isemon, in the shape isemon already reads.">isemon</button>
     <button type="button" class="fulladmin-only" data-pane="siem" data-icon="log" title="Every event and every sign-in to a syslog server or a SIEM - UDP, TCP or TLS; JSON, CEF or RFC 5424.">Syslog and SIEM</button>
@@ -1517,6 +1518,15 @@ window.OTP_LOOK.server = <?= json_encode(otp_look_pick(null, ['look' => (string)
       </div>
       <div id="exp-said" class="small" style="margin-top:8px"></div>
     </div>
+  </div>
+
+  <div class="ctl-pane" id="pane-helpdesk" hidden>
+    <div class="ctl-head"><h2 class="ctl-title">Helpdesk (Jira)</h2>
+      <p class="ctl-lede">The gravest problems otp sees - RADIUS not answering, a node gone, the
+        database, a directory, a full disk, a backup, otp's own certificate - raised as tickets in
+        Jira Service Management, Cloud or Data Center: one ticket a problem, closed when it is over.
+        Off until switched on; switched on, it starts in the trial and raises nothing until made live.</p></div>
+    <div id="hd-host"></div>
   </div>
 
   <div class="ctl-pane" id="pane-alerts" hidden>
@@ -2474,5 +2484,9 @@ var PHP_SAFETY = <?= (!$pv_boot && ($me['role'] ?? '') === 'fulladmin') ? json_e
 <script nonce="<?= h($nonce) ?>" src="/assets/cols.js?v=<?= h(OTP_VERSION) ?>"></script>
 <script nonce="<?= h($nonce) ?>" src="/assets/hload.js?v=<?= h(OTP_VERSION) ?>"></script>
 <script nonce="<?= h($nonce) ?>" src="/assets/admin.js?v=<?= h(OTP_VERSION) ?>"></script>
+<?php if ($me && is_file(dirname(__DIR__) . '/assets/helpdesk.js')): /* Settings → Helpdesk (Jira) (1.0.366) */ ?>
+<link rel="stylesheet" nonce="<?= h($nonce) ?>" href="<?= h(otp_css('helpdesk.css', $look['look'])) ?>">
+<script nonce="<?= h($nonce) ?>" src="/assets/helpdesk.js?v=<?= h(OTP_VERSION . '-' . (int) @filemtime(dirname(__DIR__) . '/assets/helpdesk.js')) ?>"></script>
+<?php endif; ?>
 </body>
 </html>
