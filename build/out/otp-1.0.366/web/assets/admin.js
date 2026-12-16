@@ -3075,6 +3075,7 @@ function showPane(name) {
   if (name === 'sshkeys') loadSshKeys(); else skPoll(false);
   if (name === 'osusers') loadOsUsers(); else osuPoll(false);
   if (name === 'alerts') loadAlerts();
+  if (name === 'helpdesk' && window.OTP_HELPDESK) OTP_HELPDESK.draw();
   if (name === 'siem') loadSiem();
   if (name === 'acme') loadAcme(); else acPoll(false);
   if (name === 'hisec') loadHisec();
@@ -3602,6 +3603,9 @@ function drawSettings() {
   DRAWN_NODE = SETTINGS.node || '';
   var shown = {};
   Object.keys(SETTINGS.panes).forEach(function (pane) {
+    /* Settings → Appearance draws the look's two settings itself (1.0.366): they went to the card of
+       the rest, under every pane, the same two choices a second time. */
+    if (pane === 'look') { SETTINGS.panes[pane].forEach(function (k) { shown[k] = true; }); return; }
     var host = $('sect-' + pane);
     if (!host) return;
     clear(host);

@@ -61,6 +61,11 @@ SECRET_MASK = '••••••••'
 # The categories: what kind of problem a key of the alerts is
 # ---------------------------------------------------------------------------
 # (id, title, what it is, icon, key prefixes, default {on, level, delay_min, priority})
+
+def odict(v):
+    """A nested object read as an object - {} for anything else (otp 1.0.251)."""
+    return v if isinstance(v, dict) else {}
+
 CATEGORIES = [
     ('radius', 'RADIUS not answering', 'A node holds no RADIUS port: sign-ins through it do not '
      'pass.', 'plug', ('radius:',),
@@ -551,7 +556,7 @@ def _said(st, body):
             bits.append(str(d['errorMessage']))
         for m in d.get('errorMessages') or []:
             bits.append(str(m))
-        for k, m in (d.get('errors') or {}).items():
+        for k, m in (odict(d.get('errors'))).items():
             bits.append('%s: %s' % (k, m))
         if d.get('message') and not bits:
             bits.append(str(d['message']))
@@ -738,7 +743,7 @@ class Jira(object):
                 fv['labels'] = t['labels']
             if t.get('components'):
                 fv['components'] = [{'name': n} for n in t['components']]
-            fv.update(t.get('extra') or {})
+            fv.update(odict(t.get('extra')))
             body = {'serviceDeskId': t['sd'], 'requestTypeId': t['rt'],
                     'requestFieldValues': fv}
             if t.get('on_behalf'):
@@ -758,7 +763,7 @@ class Jira(object):
                 d = self.call('POST', '/rest/servicedeskapi/request', body)
                 self._after(d.get('issueKey'), t, drop)
             key = d.get('issueKey') or ''
-            web = ((d.get('_links') or {}).get('web') or '') or self.browse(key)
+            web = ((odict(d.get('_links'))).get('web') or '') or self.browse(key)
             if t.get('assignee'):
                 self._assign(key, t['assignee'])
             return {'key': key, 'id': str(d.get('issueId') or ''), 'url': web}
@@ -774,7 +779,7 @@ class Jira(object):
             fields['components'] = [{'name': n} for n in t['components']]
         if t.get('assignee'):
             fields['assignee'] = self._who(t['assignee'])
-        fields.update(t.get('extra') or {})
+        fields.update(odict(t.get('extra')))
         try:
             d = self.call('POST', '/rest/api/2/issue', {'fields': fields})
         except JiraError as e:
@@ -890,8 +895,8 @@ class Jira(object):
     def status(self, key):
         """{name, done} of an issue - done: its status's category is Done."""
         d = self.call('GET', '/rest/api/2/issue/%s' % key, query={'fields': 'status'})
-        s = ((d.get('fields') or {}).get('status') or {})
-        cat = ((s.get('statusCategory') or {}).get('key') or '')
+        s = ((odict(d.get('fields'))).get('status') or {})
+        cat = ((odict(s.get('statusCategory'))).get('key') or '')
         return {'name': s.get('name') or '', 'done': cat == 'done'}
 
     def transition(self, key, name, resolution='', words=''):
@@ -903,7 +908,7 @@ class Jira(object):
         tid = None
         for t in d.get('transitions') or []:
             if str(t.get('id')) == want or str(t.get('name') or '').strip().lower() == want or \
-                    str(((t.get('to') or {}).get('name') or '')).strip().lower() == want:
+                    str(((odict(t.get('to'))).get('name') or '')).strip().lower() == want:
                 tid = str(t.get('id'))
                 break
         if not tid:
@@ -1281,7 +1286,7 @@ def in_quiet(cfg, now=None):
 
 
 def _muted(cfg, key, now):
-    until = (cfg.get('muted') or {}).get(key)
+    until = (odict(cfg.get('muted'))).get(key)
     if until is None:
         return False
     return float(until) == 0 or float(until) > now
@@ -1311,7 +1316,7 @@ def plan(store, cfg, problems, st, now=None):
                'title': p.get('title') or k, 'said': p.get('said') or '', 'node': p.get('node') or '',
                'pane': p.get('pane') or '', 'since': float(seen.get(k) or now), 'team': team,
                'verdict': '', 'why': '', 'wait_s': 0, 'ticket': ''}
-        t = (st.get('tickets') or {}).get(k)
+        t = (odict(st.get('tickets'))).get(k)
         if t:
             one.update(verdict='ticket', ticket=t.get('ticket') or '', url=t.get('url') or '',
                        why='a ticket is open for it')
@@ -1717,7 +1722,7 @@ def overview(store):
     for r in rows:
         counts[r['category']] = counts.get(r['category'], 0) + 1
     open_ = []
-    for k, t in (st.get('tickets') or {}).items():
+    for k, t in (odict(st.get('tickets'))).items():
         open_.append(dict(t, key=k, gone=bool(t.get('gone_at')),
                           category=t.get('category') or category_of(k)))
     open_.sort(key=lambda t: -float(t.get('made_at') or 0))
@@ -1815,7 +1820,7 @@ def lookup(store, what, b):
     """What the pickers offer, read from Jira: servicedesks, request_types, fields, projects,
     issue_types, priorities."""
     cfg = config(store)
-    for k, v in (b.get('config') or {}).items():
+    for k, v in (odict(b.get('config'))).items():
         if k == 'token' and (not v or v == SECRET_MASK):
             continue
         cfg[k] = v
@@ -1936,7 +1941,7 @@ def test_ticket(store, by):
 
 def mute(store, key, until, by):
     c = config_raw(store)
-    m = dict(c.get('muted') or {})
+    m = dict(odict(c.get('muted')))
     if until is None:
         m.pop(key, None)
         words = 'the helpdesk: %s is no longer muted (%s)' % (key, by)

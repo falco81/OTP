@@ -948,6 +948,12 @@ def build_parser():
                    help='what is wrong now, as Settings - Alerts (exit 1 when anything is bad); '
                         'check: looked at again now; test: a test alert mailed; report: the last '
                         'period\'s report mailed; forget: what was sent forgotten')
+    g.add_argument('--helpdesk', nargs='?', const='show', choices=('show', 'try', 'run', 'log', 'off',
+                                                                   'trial', 'live'),
+                   help='the helpdesk (Jira), as Settings - Helpdesk (Jira): what each problem gets '
+                        'now and the tickets open; try: the connection tried; run: a turn now; '
+                        'log: the last actions; off, trial, live: switched off, to the trial '
+                        '(nothing is sent) or live')
     g.add_argument('--mailq', nargs='?', const='all', choices=('all', 'open', 'waiting', 'sending',
                                                                'sent', 'failed', 'expired',
                                                                'retry-all', 'drop-sent', 'drop-failed'),
@@ -5095,6 +5101,8 @@ def cli_main(argv=None):
             print(pal.dim('  looked at %s' % stamp(got['checked'])))
         return 1 if args.alerts in ('show', 'check') and any(
             p.get('level') == 'bad' for p in probs) else 0
+    if args.helpdesk:
+        return cli_helpdesk(args, api, out, pal)
     if args.mailq or args.mailq_retry or args.mailq_drop:
         if args.mailq in ('retry-all', 'drop-sent', 'drop-failed') or args.mailq_retry or args.mailq_drop:
             ids = [x.strip() for x in (args.mailq_retry or args.mailq_drop or '').split(',') if x.strip()]
@@ -6108,3 +6116,73 @@ def otp_argv(here=None):
 
 if __name__ == '__main__':
     entry()
+
+
+
+def cli_helpdesk(args, api, out, pal):
+    """otp --helpdesk [show|try|run|log|off|trial|live] (1.0.366)."""
+    what = args.helpdesk
+
+    def when(ts):
+        return time.strftime('%Y-%m-%d %H:%M', time.localtime(float(ts))) if ts else '-'
+    if what in ('off', 'trial', 'live'):
+        got = api('POST', '/api/helpdesk', {'action': 'save', 'settings': {
+            'on': what != 'off', 'trial': what == 'trial'}})
+        if args.json:
+            out(got)
+        else:
+            print(pal.ok_line('the helpdesk is %s' % {'off': 'off', 'trial': 'in the trial (nothing '
+                                                      'is sent)', 'live': 'live'}[what]))
+        return 0
+    if what == 'try':
+        got = api('POST', '/api/helpdesk', {'action': 'try'})
+        if args.json:
+            out(got)
+        else:
+            for st in got.get('steps') or []:
+                print('%s %-22s %s' % ('ok ' if st.get('ok') else 'NO ', st.get('step'),
+                                       st.get('words') or ''))
+        return 0 if got.get('ok') else 1
+    if what == 'run':
+        got = api('POST', '/api/helpdesk', {'action': 'run'})
+        r = got.get('result') or {}
+        if args.json:
+            out(got)
+        else:
+            print(r.get('error') or '%d raised, %d commented, %d closed, %d held%s' % (
+                r.get('made', 0), r.get('commented', 0), r.get('closed', 0), r.get('held', 0),
+                ' (the trial: nothing sent)' if r.get('trial') else ''))
+        return 0 if not r.get('error') else 1
+    if what == 'log':
+        got = api('POST', '/api/helpdesk', {'action': 'log'})
+        if args.json:
+            out(got)
+            return 0
+        rows = got.get('log') or []
+        if not rows:
+            print('nothing yet')
+        for r in rows[:100]:
+            print('%s  %-8s %-12s %s' % (when(r.get('ts')), r.get('action') or '',
+                                         r.get('ticket') or '', r.get('words') or ''))
+        return 0
+    got = api('GET', '/api/helpdesk')
+    if args.json:
+        out(got)
+        return 0
+    cf = got.get('config') or {}
+    mode = 'off' if not cf.get('on') else ('in the trial (nothing is sent)' if cf.get('trial')
+                                            else 'live')
+    print('helpdesk   %s' % mode)
+    print('jira       %s %s' % ('Cloud' if cf.get('variant') == 'cloud' else 'Data Center',
+                                cf.get('url') or '(not set)'))
+    print('raised     %d this hour (of %s), %d in 24 h (of %s)' % (
+        got.get('made_hour', 0), cf.get('per_hour') or 'no limit', got.get('made_day', 0),
+        cf.get('per_day') or 'no limit'))
+    print('last turn  %s%s' % (when(got.get('checked')), (' - ' + got['last_error'])
+                               if got.get('last_error') else ''))
+    print('open       %d' % len(got.get('tickets') or []))
+    for p in got.get('problems') or []:
+        print('  %-30s %-10s %-5s %-10s %s' % (p.get('key'), p.get('category'), p.get('level'),
+                                               p.get('ticket') or p.get('verdict'),
+                                               p.get('why') or ''))
+    return 0

@@ -128,6 +128,7 @@ P.update({
 S.update({'it works': 'funguje', 'it does not work': 'nefunguje', 'for good': 'natrvalo',
           'Switched off: a turn sends nothing. Switch on the trial or live and save first.':
               'Vypnuto: běh nic neodešle. Nejdřív zapněte zkušební nebo ostrý provoz a uložte.',
+          'raised this hour': 'založeno tuto hodinu',
           'on': 'zapnuto', 'off': 'vypnuto', 'on in the trial (nothing is sent)': 'zapnuto ve zkušebním provozu (nic se neposílá)'})
 out = ['# 1.0.366: Settings -> Helpdesk (Jira) - made by tests/patches/p366/make_cs.py from the kit\'s',
        '# cs-helpdesk.json (otp for acme) and otp\'s own words.',

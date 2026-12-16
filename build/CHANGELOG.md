@@ -4,6 +4,53 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.366 — 2026-12-16
+
+### The helpdesk: the gravest problems as tickets in Jira
+
+- **Settings → Helpdesk (Jira)** (new, a full administrator's): otp raises what it sees wrong
+  as tickets in **Jira Service Management**, Jira Cloud or Data Center. A problem gets one ticket
+  while it lasts; the ticket is commented while it lasts and closed (moved to *Resolved*) 30 min
+  after it is over, and the same ticket is reopened if the problem is back within 24 h.
+  [docs/helpdesk-jira.md](docs/helpdesk-jira.md).
+- **Off as it comes: nothing changes until it is switched on.** Switched on, it starts in the
+  **trial**: the log says what it would raise, and nothing goes to Jira until it is made *live*.
+- **Only the gravest problems are on as they come, and only their faults:** RADIUS not answering
+  (after 5 min, Highest), a node gone or the cluster split (15 min, Highest), the database, its
+  guard, its key or the replication down (10 min, Highest), a directory none of whose servers
+  answers (15 min, High), a full disk (30 min, High), a backup (120 min, High), otp's own
+  certificate (60 min, High). RADIUS in trouble, the replication behind, time, updates, security,
+  mail/SMS/logs and the rest are there to switch on, and off as they come.
+- **No flood:** at most 6 new tickets an hour and 30 a day; more than 5 within 10 min is one
+  storm ticket; nothing new while a node is in maintenance or upgraded; quiet hours as set; a
+  ticket a person closed is left closed; before raising, Jira is asked for an open ticket with the
+  problem's label (`otp-<hash>`), so a problem is never raised twice.
+- Routing rules (another service desk, request type, project, priority, assignee, labels, or
+  leave it out), the texts of a ticket in Czech, English or both, with a preview; the log of the
+  last day's warnings attached to each new ticket.
+- **The Jira token is kept sealed** like the other secrets of otp: never shown again, never in a
+  log, an event or an answer of the API.
+- **Every action is an event (and so goes to the SIEM):** each change of the settings with who
+  made it and what changed (old -> new; the token only as "the token"), a connection tried, a turn
+  run by hand, a ticket raised, a test ticket, a problem muted or unmuted, a ticket forgotten, Jira
+  refusing.
+- Only the node that sends the alerts raises tickets (one in a cluster), in the alerts' turn. A
+  fault of the helpdesk is written to the log and never stops the alerts or anything else; while it
+  is off, none of it runs.
+- Command line: `otp --helpdesk [show|try|run|log|off|trial|live]` (with `--json`).
+- Both looks: Classic and Spectro have their own stylesheet of the pane. In Czech.
+- **Off is off:** while it is switched off, a turn run by hand (*Run a turn now*, `otp --helpdesk
+  run`) only says what it would do - it never raises a ticket, whatever was set before - and the
+  button is greyed. The overview lists only problems that may make a ticket: those of a category
+  switched off are not listed as *Not sent* over and over.
+
+### Settings → Appearance (1.0.365): the two choices not a second time
+
+- The look's two settings (*Look of the pages*, *Colours of the Spectro look*) went to the card of
+  settings with no pane of their own - shown under the panes, without a gap, the same two choices
+  Settings → Appearance has. They are only on Settings → Appearance now; the search of the
+  settings still finds them there.
+
 ## 1.0.365 — 2026-12-16
 
 ### The looks of the pages: Classic and Spectro

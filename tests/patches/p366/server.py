@@ -271,7 +271,7 @@ def cli_helpdesk(args, api, out, pal):
 # the build: the two parts in their place
 s = open(BUILD, encoding='utf-8').read()
 assert s.count('parts/88z_alerts.py ') == 1 and s.count('parts/90a_alerts_api.py ') == 1
-s = s.replace('parts/88z_alerts.py ', 'parts/88z_alerts.py parts/88j_helpdesk.py ')
+s = s.replace('parts/88z_alerts.py ', 'parts/88j_helpdesk.py parts/88z_alerts.py ')  # 88z_alerts, 88n_after, 89_rename stay together (r258)
 s = s.replace('parts/90a_alerts_api.py ', 'parts/90a_alerts_api.py parts/90j_helpdesk_api.py ')
 open(BUILD, 'w', encoding='utf-8').write(s)
 print('server 366 ok')

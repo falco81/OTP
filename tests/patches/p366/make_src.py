@@ -317,6 +317,14 @@ assert src.count(_a) == 1
 src = src.replace(_a, """    rows = [r for r in plan(store, cfg, problems, st, now) if r.get('verdict') != 'off']
     left, h, d = _budget(cfg, st, now, bool(cfg.get('trial')))""")
 
+# otp's rule (1.0.251): a nested object read with odict(), never "(x.get(k) or {})" - a string or a
+# list a version before kept there let through, and its .get() raised.
+_pat = re.compile(r"\(([A-Za-z_][A-Za-z0-9_\.]*(?:\[[^\]\[]+\])?\.get\('[A-Za-z0-9_]+'\)) or \{\}\)")
+src = _pat.sub(lambda m: '(odict(' + m.group(1) + '))', src)
+assert not _pat.search(src)
+_d = '\n\ndef odict(v):\n    """A nested object read as an object - {} for anything else (otp 1.0.251)."""\n    return v if isinstance(v, dict) else {}\n'
+_i = src.index('\nCATEGORIES = [')
+src = src[:_i] + _d + src[_i:]
 src = src.replace('# -*- coding: utf-8 -*-\n', '', 1)
 assert "'''" not in src, 'the source is put between triple quotes'
 assert 'acmelib' not in src and src.count('acme') == src.count("'acme:'") and 'store.db.row(' not in src, 'something of acme left'

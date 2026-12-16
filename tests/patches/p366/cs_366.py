@@ -491,6 +491,7 @@ S366 = {
     "quiet": "mlčí",
     "raised": "založeno",
     "raised in 24 h": "založeno za 24 h",
+    "raised this hour": "založeno tuto hodinu",
     "raised {0}": "založeno {0}",
     "read": "načteno",
     "ready": "připraven",

@@ -40,7 +40,7 @@ const head = () => ({
   await p.reload(); await p.waitForTimeout(2000);
   let h = await p.evaluate(head);
   ok('1 Classic as it comes', h.look === 'classic' && h.L && h.L.look === 'classic', h);
-  ok('1 Classic: the two stylesheets it always had, nothing of Spectro', JSON.stringify(h.sheets) === JSON.stringify(['/assets/otp.css', '/assets/hload.css']), h.sheets);
+  ok('1 Classic: the two stylesheets it always had, nothing of Spectro', JSON.stringify(h.sheets.filter(x => !/helpdesk\.css$/.test(x))) === JSON.stringify(['/assets/otp.css', '/assets/hload.css']) && h.sheets.filter(x => /helpdesk\.css$/.test(x)).every(x => x === '/assets/helpdesk.css'), h.sheets);
   ok('1 Classic: the browser bar #0d1117 as before', JSON.stringify(h.colour) === '["#0d1117"]', h.colour);
   ok('1 Classic: the system face, not Zalando Sans', !/Zalando/.test(h.font), h.font);
   ok('1 Classic: the page colour as before (#0d1117)', h.bg === 'rgb(13, 17, 23)', h.bg);
@@ -55,6 +55,13 @@ const head = () => ({
     nav: !!document.querySelector('[data-pane=look]') }));
   ok('2 Appearance: in the settings\' list, both choosers (2 + 3 looks), both buttons', pane.nav && pane.cards === 5 && pane.all && pane.me, pane);
   ok('2 nothing changed yet: "Use it for everybody" off', pane.allOff === true, pane);
+  // the look's two settings only on Appearance - never again in the card of the rest under the panes (1.0.366)
+  for (const pn of ['look', 'radius', 'ha', 'about']) {
+    await p.evaluate(n => showPane(n), pn); await p.waitForTimeout(500);
+    const dup = await p.evaluate(() => [...document.querySelectorAll('.set-item[data-key="ui_look"], .set-item[data-key="ui_theme"]')].filter(e => e.offsetParent).length);
+    ok('2 Settings → ' + pn + ': no second "Look of the pages" card', dup === 0, dup);
+  }
+  await p.evaluate(() => showPane('look')); await p.waitForTimeout(400);
   await shot('1-classic-appearance');
   // Spectro, light, for everybody - by the page's own buttons
   await p.evaluate(() => { const c = document.querySelectorAll('#look-host .lk-sec')[0]; [...c.querySelectorAll('.lk-card')].find(b => b._look === 'spectro').click(); });
@@ -64,7 +71,7 @@ const head = () => ({
     [otp('--get', 'ui_look'), otp('--get', 'ui_theme')]);
   h = await p.evaluate(head);
   ok('2 the page came back in Spectro light', h.look === 'spectro' && h.theme === 'light', h);
-  ok('2 Spectro: its tokens first, then its own copies', JSON.stringify(h.sheets) === JSON.stringify(['/assets/looks/spectro/theme.css', '/assets/looks/spectro/otp.css', '/assets/looks/spectro/hload.css']), h.sheets);
+  ok('2 Spectro: its tokens first, then its own copies', JSON.stringify(h.sheets.filter(x => !/helpdesk\.css$/.test(x))) === JSON.stringify(['/assets/looks/spectro/theme.css', '/assets/looks/spectro/otp.css', '/assets/looks/spectro/hload.css']) && h.sheets.filter(x => /helpdesk\.css$/.test(x)).every(x => x === '/assets/looks/spectro/helpdesk.css'), h.sheets);
   ok('2 Spectro light: the browser bar #f6f9fb', JSON.stringify(h.colour) === '["#f6f9fb"]', h.colour);
   await p.evaluate(() => document.fonts.ready);
   const face = await p.evaluate(async () => { await document.fonts.load('16px "Zalando Sans"'); return [getComputedStyle(document.body).fontFamily, document.fonts.check('16px "Zalando Sans"')]; });

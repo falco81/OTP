@@ -1865,6 +1865,8 @@ def alerts_tick(daemon):
             logs_start(daemon)
             if not alerts_lead(store):
                 return
+            # The helpdesk (Jira) (1.0.366): nothing while it is off; its own thread; never raises.
+            helpdesk_tick(store)
             cur = None
             if CONFIG.get('alerts') or CONFIG.get('report'):
                 # A fault here (1.0.354) no longer ends the tick: the reports after it went never.
