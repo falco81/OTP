@@ -23883,7 +23883,7 @@ function tkDrawPicks(now) {
         api('token', {action: 'dir_check'}).then(function (x) {
           toast(x.message, 'good');
           if (said.firstChild) said.firstChild.textContent = 'being looked at now…';
-          tkDirWatch(true);
+          tkDirWatch(true, x.done_before);
         }).catch(function (e) { look.disabled = false; look.classList.remove('spin'); oops(e); });
       };
       wrap.appendChild(look);
@@ -23903,17 +23903,21 @@ function tkDrawPicks(now) {
 /* While the owners' accounts are looked at (1.0.352): asked every few seconds until done - the
    button turning meanwhile - then the filters and the list drawn again. */
 var TK_DIRW = null;
-function tkDirWatch(fresh) {
+function tkDirWatch(fresh, before) {
   if (TK_DIRW && !fresh) return;
   if (TK_DIRW) clearTimeout(TK_DIRW.t);
-  var w = TK_DIRW = {from: Date.now(), seen: false, t: 0};
+  var w = TK_DIRW = {from: Date.now(), seen: false, t: 0, n: 0};
   var tick = function () {
     if (TK_DIRW !== w) return;
     api('tokens-picks').then(function (d) {
       if (TK_DIRW !== w) return;
       if (d.dir_busy) w.seen = true;
-      /* Not yet begun right after the click: a few seconds given before "not busy" means done. */
-      if (!d.dir_busy && (w.seen || Date.now() - w.from > 12000)) {
+      /* Done the moment the server's count of looks ended is past the one before the click
+         (1.0.367): a look of a few owners was over before the first ask, and the page waited 12 s.
+         A node without the count: "not busy" after a few seconds, as before. */
+      var counted = typeof before === 'number' && typeof d.dir_done === 'number';
+      if (!d.dir_busy && (counted ? d.dir_done > before
+                                  : (w.seen || Date.now() - w.from > 12000))) {
         TK_DIRW = null;
         tkDirLookBack();
         if (fresh) toast('The owners\' accounts were looked at', 'good');
@@ -23921,7 +23925,9 @@ function tkDirWatch(fresh) {
         if (/^#tokens/.test(location.hash || '')) loadTokens();
         return;
       }
-      w.t = setTimeout(tick, 2500);
+      /* Asked soon at first (1.0.367): most looks are over within a few seconds. */
+      w.n += 1;
+      w.t = setTimeout(tick, w.n < 5 ? 700 : 2500);
     }).catch(function (e) {
       if (TK_DIRW !== w) return;
       /* Not for ever (1.0.354): signed out, or six times in a row not answered - the button given back. */
@@ -23930,7 +23936,7 @@ function tkDirWatch(fresh) {
       w.t = setTimeout(tick, 5000);
     });
   };
-  w.t = setTimeout(tick, 1500);
+  w.t = setTimeout(tick, 700);
 }
 function tkDirLookBack() {
   var b = $('tk-dirlook');
