@@ -1416,6 +1416,7 @@ class Daemon(object):
         return got
 
     DIR_STATE_LOCK = threading.Lock()
+    DIR_STATE_DONE = [0]        # looks ended since the start (1.0.367): "Look now" knows its own is over
 
     def dir_states(self, by='', quiet=True, force=False):
         """Each token's owner as the directory of its realm has them now (1.0.344): gone from it,
@@ -1427,6 +1428,7 @@ class Daemon(object):
         try:
             return self._dir_states(by, quiet, force)
         finally:
+            self.DIR_STATE_DONE[0] += 1
             self.DIR_STATE_LOCK.release()
 
     def _dir_states(self, by, quiet, force):

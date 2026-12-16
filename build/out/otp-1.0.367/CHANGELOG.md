@@ -4,6 +4,19 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.367 — 2026-12-16
+
+### Tokens → "Look now": done when the look is done
+
+- A look at a few owners' accounts (a dozen takes about a second) was over before the page first
+  asked. The page never saw it busy, took it for not begun yet, and waited 12 s before it said
+  done: the button turned for 12–15 s, however small the directory. Each look now counts itself
+  when it ends, the click is told the count before it, and the page is done the moment the count
+  is past it (about 0.8 s for a dozen owners). The page also asks sooner at first (0.7 s, then
+  every 2.5 s as before).
+- A node of before 1.0.367 answering (in a cluster mid-upgrade) has no count: the page waits for
+  it as before, and never for ever.
+
 ## 1.0.366 — 2026-12-16
 
 ### The helpdesk: the gravest problems as tickets in Jira

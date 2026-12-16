@@ -2519,7 +2519,8 @@ def _tokens_picks(h):
     every = dir_check_every() // 3600                   # 0: switched off (1.0.352)
     return {'counts': token_pick_counts(h.store), 'all': h.store.token_counts(),
             'trash': trash, 'trash_days': token_trash_days(), 'dir_every': every,
-            'dir_busy': h.d.DIR_STATE_LOCK.locked() if hasattr(h.d, 'DIR_STATE_LOCK') else False}
+            'dir_busy': h.d.DIR_STATE_LOCK.locked() if hasattr(h.d, 'DIR_STATE_LOCK') else False,
+            'dir_done': h.d.DIR_STATE_DONE[0] if hasattr(h.d, 'DIR_STATE_DONE') else None}
 
 
 @route('GET', '/api/tokens')
@@ -2793,11 +2794,13 @@ def _token_do(h):
         # The owners' accounts looked at now, in the background and as gently (1.0.344).
         if h.d.DIR_STATE_LOCK.locked():
             return {'message': 'the accounts are being looked at already'}
+        # The looks ended before this one (1.0.367): the page done once the count is past it.
+        done_before = h.d.DIR_STATE_DONE[0] if hasattr(h.d, 'DIR_STATE_DONE') else None
         h.d.dir_states_later(by=s['name'], force=True)
         h.store.add_event('tokens', '%s asked for the owners\' accounts to be looked at in the '
                           'directory' % s['name'], who=s['name'])
         return {'message': 'the accounts are being looked at - at most 10 a second, in the '
-                           'background', 'busy': True}
+                           'background', 'busy': True, 'done_before': done_before}
     name = norm_name(b.get('name'))
     who = s['name']
     if act == 'fill_names':
