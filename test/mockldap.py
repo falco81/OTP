@@ -17,6 +17,7 @@ Run on its own it serves a small made-up domain on a port it prints:
 
     ./test/mockldap.py [port] [--tls certfile keyfile]
 """
+import re
 import socket
 import ssl
 import sys
@@ -405,16 +406,27 @@ def _unpack_filter(body, tag):
     return {'op': 'none'}
 
 
+def _dn_key(dn):
+    """A DN as Active Directory compares it: case and the spaces around its
+    commas and equals signs do not matter (1.0.364 asks with a group's DN in
+    lower case, as group_dns gives it - which AD answers, and this did not)."""
+    return re.sub(r'(?<!\\)\s*([,=])\s*', r'\1', str(dn or '').strip().lower())
+
+
 def _members_of(group_dn, seen=None):
-    """Everything in a group, walking the groups inside it."""
+    """Everything in a group, walking the groups inside it - as DN keys."""
     seen = seen if seen is not None else set()
-    if group_dn in seen:
+    key = _dn_key(group_dn)
+    if key in seen:
         return set()
-    seen.add(group_dn)
+    seen.add(key)
     out = set()
-    for one in GROUPS.get(group_dn, {}).get('member', []):
-        out.add(one)
-        out |= _members_of(one, seen)
+    for dn, one in GROUPS.items():
+        if _dn_key(dn) != key:
+            continue
+        for m in one.get('member', []):
+            out.add(_dn_key(m))
+            out |= _members_of(m, seen)
     return out
 
 
@@ -462,8 +474,8 @@ def _matches(dn, attrs, want):
         # check that asked it could not tell that from a domain with nobody
         # in them.
         if want.get('attr', '').lower() == 'memberof':
-            return dn in _members_of(want['value'])
-        return want['value'] in _members_of(dn)
+            return _dn_key(dn) in _members_of(want['value'])
+        return _dn_key(want['value']) in _members_of(dn)
     return False
 
 
