@@ -1,14 +1,14 @@
 
 
 # ---- Signing in with a client certificate on the pages (1.0.275) ----------------------------
-def cert_who(h, pem):
+def cert_who(h, pem, groups=True):
     """(facts, said of the directory) of a client certificate - CertError when not taken."""
     f = cert_check(h.store, pem)
     upn = f['upn'][0]
     bad = name_letters_problem(upn.split('@', 1)[0])
     if bad:
         raise CertError('%s: %s' % (upn, bad))
-    said = admin_ask_directory(h, upn, '', proven=True)
+    said = admin_ask_directory(h, upn, '', proven=True, groups=groups)
     if said is None:
         raise CertError('no directory is set for administrators')
     if said.get('ok'):
@@ -118,7 +118,7 @@ def _auth_cert(h):
                      ip_tries=max(50, tries * 10), what='refused certificates')
     pem = str(h.body().get('cert') or '')
     try:
-        f, said = cert_who(h, pem)
+        f, said = cert_who(h, pem, groups=False)    # signing in: the role alone (1.0.368)
     except CertError as e:
         if not isinstance(e, CrlRefused):   # a revocation server not reached is no wrong try (1.0.287)
             h.failed(key)

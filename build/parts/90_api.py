@@ -1623,11 +1623,13 @@ def admin_name_parts(name):
     return name, ('upn' if '@' in name else 'sam')
 
 
-def admin_ask_directory(h, name, password, proven=False):
+def admin_ask_directory(h, name, password, proven=False, groups=True):
     """One sign-in, asked of the directory in `admin_directory`, and what it
     earns here. Nothing is made and no session is opened. `proven` (1.0.274, 1.0.275): the
     person is proven by a Kerberos ticket or a client certificate already - no password is asked, and nothing is
-    counted against the account's cap of wrong passwords."""
+    counted against the account's cap of wrong passwords. `groups` (1.0.368): every group the
+    account is in, for a tool that shows them; a sign-in asks the role's groups alone (seconds
+    fewer on a large AD) and its 'groups' is None."""
     ad = h.d.dirs.get(str(CONFIG.get('admin_directory') or '').lower())
     if not ad:
         return None
@@ -1659,10 +1661,7 @@ def admin_ask_directory(h, name, password, proven=False):
         return {'ok': False, 'said': 'the directory %s is not as otp wrote it - not asked' % ad.name,
                 'directory': ad.name}
     if proven:
-        have = ad.groups_of(entry, True)
-        return {'ok': True, 'name': who, 'role': admin_role_for(have, ad), 'dn': entry['dn'],
-                'display': entry.get('display') or '', 'directory': ad.name, 'entry': entry,
-                'groups': sorted({cn for _, cn in have}, key=str.lower)}
+        return admin_said_ok(ad, who, entry, groups)
     held = dir_pw_take(h, who, ad.name, entry)   # the cap per account (1.0.230, 1.0.232, 1.0.234)
     try:
         ad.password_ok(entry, password)
@@ -1674,16 +1673,64 @@ def admin_ask_directory(h, name, password, proven=False):
         return {'ok': False, 'said': str(e) or 'the password is not right', 'dn': entry['dn'],
                 'directory': ad.name}
     dir_pw_done(h, held, False)
-    have = ad.groups_of(entry, True)
-    return {'ok': True, 'name': who, 'role': admin_role_for(have, ad), 'dn': entry['dn'],
+    return admin_said_ok(ad, who, entry, groups)
+
+
+def admin_said_ok(ad, who, entry, groups=True):
+    """What a sign-in the directory took earns (1.0.368): with `groups`, every group as before
+    (the role read from them); without, the role asked of its groups alone - the same role
+    (admin_role_of, as the look every few minutes since 1.0.364) - and 'groups' None."""
+    if groups:
+        have = ad.groups_of(entry, True)
+        role, listed = admin_role_for(have, ad), sorted({cn for _, cn in have}, key=str.lower)
+    else:
+        role, listed = admin_role_of(ad, entry), None
+    return {'ok': True, 'name': who, 'role': role, 'dn': entry['dn'],
             'display': entry.get('display') or '', 'directory': ad.name, 'entry': entry,
-            'groups': sorted({cn for _, cn in have}, key=str.lower)}
+            'groups': listed}
+
+
+ADMIN_GROUPS_LATER = set()
+ADMIN_GROUPS_LOCK = threading.Lock()
+
+
+def admin_groups_later(store, ad, name, entry):
+    """The account's list of every group (accounts.group_list) read after its sign-in (1.0.368),
+    in the background: what it was kept for (a look, the configuration's copy) never waited on.
+    One at a time per account; a directory not answering leaves the list as it was. In a cluster
+    the account made by the other node is waited for a minute at most."""
+    key = str(name).lower()
+    with ADMIN_GROUPS_LOCK:
+        if key in ADMIN_GROUPS_LATER:
+            return
+        ADMIN_GROUPS_LATER.add(key)
+
+    def run():
+        try:
+            have = ad.groups_of(entry, True)
+            listed = '; '.join(sorted({cn for _, cn in have}, key=str.lower))[:2000]
+            for _ in range(30):
+                acc = store.account(name)
+                if acc:
+                    if (acc.get('source') == 'directory' and
+                            str(acc.get('dn') or '').lower() == str(entry['dn']).lower() and
+                            str(acc.get('group_list') or '') != listed and dbguard_account_ok(store.db, acc)):
+                        store.set_account(name, group_list=listed)
+                    return
+                time.sleep(2)
+        except Exception as e:                          # noqa: BLE001
+            log_sparing('admin-groups', 'the groups of %s were not read after the sign-in: %s'
+                        % (name, e), 'warn')
+        finally:
+            with ADMIN_GROUPS_LOCK:
+                ADMIN_GROUPS_LATER.discard(key)
+    threading.Thread(target=run, name='admin-groups', daemon=True).start()
 
 
 def admin_from_directory(h, name, password, proven=False):
     """An administrator signed in against the directory named in
     `admin_directory`: the role is that of the first group they are in."""
-    said = admin_ask_directory(h, name, password, proven=proven)
+    said = admin_ask_directory(h, name, password, proven=proven, groups=False)
     if said is None:
         return None
     if not said['ok']:
@@ -1720,7 +1767,9 @@ def admin_from_directory(h, name, password, proven=False):
     if same:
         name = same[0]['name']
     acc = h.store.account(name)
-    groups = '; '.join(said['groups'])[:2000]
+    # Every group (1.0.368): read after the sign-in, not before it - kept as it was meanwhile.
+    fresh = said['groups'] is not None
+    groups = '; '.join(said['groups'])[:2000] if fresh else (str((acc or {}).get('group_list') or ''))
     if acc:
         if acc.get('source') != 'directory':
             return None
@@ -1738,16 +1787,22 @@ def admin_from_directory(h, name, password, proven=False):
             raise ApiError(401, 'that account may not sign in here')
         h.store.set_account(name, role=role, display=entry.get('display') or '',
                             dn=entry['dn'], group_list=groups)
+        if not fresh:
+            admin_groups_later(h.store, h.d.dirs.get(said['directory'].lower()), name, entry)
     elif CONFIG.get('ha_mode') == 'replicated' and not ha_lead(h.store):
         # Made by one node of the two only (1.0.149): a first sign-in on both
         # at once - or while replication was stopped - put the name in twice,
         # and replication stopped on it for good. The other node's database
         # gets it; replication brings it here.
         dir_account_far(h.store, name, role, said, entry, groups)
+        if not fresh:
+            admin_groups_later(h.store, h.d.dirs.get(said['directory'].lower()), name, entry)
     else:
         h.store.add_account(name, role, None, source='directory',
                             note='signed in from %s' % said['directory'],
                             display=entry.get('display') or '', dn=entry['dn'], groups=groups)
+        if not fresh:
+            admin_groups_later(h.store, h.d.dirs.get(said['directory'].lower()), name, entry)
     return h.store.account(name, checked=True)
 
 

@@ -1,5 +1,8 @@
 #!/bin/bash
 # up.sh - after a container restart: the services and the mocks the tests need
+# the test PKI's CRL is served on 127.0.0.1: the daemon told so (tests only, never on a real server)
+mkdir -p /etc/systemd/system/otp.service.d
+[ -f /etc/systemd/system/otp.service.d/zz-tests-cdp.conf ] || printf '[Service]\nEnvironment=OTP_CDP_LOCAL=1\n' > /etc/systemd/system/otp.service.d/zz-tests-cdp.conf
 systemctl start postgresql mariadb php8.3-fpm nginx otp
 cd /tmp/claude-0
 pgrep -f "mockldap.py 3899" >/dev/null || (cd /usr/local/lib/otp/test && setsid nohup python3 mockldap.py 3899 >/tmp/claude-0/mock.log 2>&1 < /dev/null &)

@@ -15,7 +15,7 @@ def _krb_token_of(b):
         raise KrbError('the ticket is not base64')
 
 
-def krb_who(h, token):
+def krb_who(h, token, groups=True):
     """(principal, user, said of the directory) of a ticket - raises KrbError or ApiError."""
     principal = krb_accept(token)
     user, realm = krb_principal_split(principal)
@@ -27,7 +27,7 @@ def krb_who(h, token):
     bad = name_letters_problem(user)
     if bad:
         raise KrbError('%s: %s' % (principal, bad))
-    said = admin_ask_directory(h, user, '', proven=True)
+    said = admin_ask_directory(h, user, '', proven=True, groups=groups)
     return principal, user, said
 
 
@@ -44,7 +44,7 @@ def _auth_kerberos(h):
     b = h.body()
     try:
         token = _krb_token_of(b)
-        principal, user, said = krb_who(h, token)
+        principal, user, said = krb_who(h, token, groups=False)    # signing in: the role alone (1.0.368)
     except KrbError as e:
         h.failed(key)
         h.store.add_event('sign-ins', 'a Kerberos sign-in from %s was refused: %s' % (h.client_ip(), e),
