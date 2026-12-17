@@ -89,3 +89,30 @@ directory*). The groups and the answer are still the realm's that was asked.
 
 With UPN lookups the part before the @ is not known to be the same account, so
 nothing is borrowed. Make it one realm with another suffix instead.
+
+## The state of the account
+
+Under *Looking the person up* a realm has four switches. As a realm comes, all four
+are on: a sign-in over RADIUS is refused when the account found in the directory is
+
+| Switch | Refused when | Reason in the log |
+|---|---|---|
+| Refuse an account switched off in the directory | the account is disabled (or its state can't be read) | the account is disabled in the directory |
+| Refuse an account that has expired | its `accountExpires` is in the past | the account expired … |
+| Refuse an account locked out | AD locked it after too many wrong passwords | … locked out … |
+| Refuse an account whose password has expired | its password has run out | … password has expired … |
+
+Switching one off lets that state through; the sign-in then goes on (groups, the code)
+and its steps in the log say what was let through. The realm list shows a yellow tag
+*lets through: …* on a realm that lets any state through.
+
+- Before 1.0.369 there was only the first switch, and it covered all four states. A realm
+  saved before keeps exactly what it did: on refuses all four, off lets all four through.
+- The switches are for RADIUS only. Enrolment, the portal and signing in to the pages
+  always refuse every one of the four states.
+- In a mode that checks the password here, AD itself refuses the password of a disabled,
+  expired or locked account, and of one whose password ran out, whatever the switches say.
+  The switches matter mostly for *the code alone*.
+- From the command line: `otp --add-realm NAME ...` changing a realm keeps the switches; they're saved over
+  the admin API as `state_off` (a list of `disabled`, `expired`, `locked`, `pw_expired`).
+

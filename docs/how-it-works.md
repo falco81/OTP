@@ -38,7 +38,8 @@ else.
 5. The code is checked against the token: rate limit, window, reuse, recovery
    codes — with totpcgi's messages.
 6. The person is looked up in the realm's directory: found, not disabled, not
-   expired, the password (when asked), a member of one of the groups (nested
+   expired, not locked out, the password not expired (each of the four can be let
+   through by the realm - see [realms](realms-and-suffixes.md#the-state-of-the-account)), the password (when asked), a member of one of the groups (nested
    when allowed).
 7. Access-Accept with the realm's and the group's reply lines, or
    Access-Reject with the reason as Reply-Message; signed with a

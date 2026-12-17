@@ -4,6 +4,21 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.369 — 2026-12-17
+
+### A realm says which states of an account it refuses, one by one
+
+- Settings → Realms → *Looking the person up* had one switch, *Refuse an account switched off
+  in the directory*, which refused every state of an account at once: switched off, expired,
+  locked out and a password that has run out. It's now four switches, one for each.
+- As it comes, and for every realm saved before, all four are on (or, where the one switch
+  was off, all four are off): **nothing works differently until one is switched.**
+- A state let through is written in the sign-in's steps in the log; the realm list shows a
+  yellow tag *lets through: …*.
+- For RADIUS only; enrolment, the portal and the pages refuse every state as before.
+- A version before reads only the old switch, which stays on while any state is refused:
+  going back makes a realm stricter, never looser.
+
 ## 1.0.368 — 2026-12-16
 
 ### An administrator of the directory signs in in milliseconds, not seconds
