@@ -4,6 +4,24 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.368 — 2026-12-16
+
+### An administrator of the directory signs in in milliseconds, not seconds
+
+- Signing in to the pages with a directory password, a Kerberos ticket or a certificate asked AD
+  for every group of the domain the person is in (a search of the whole domain with the in-chain
+  rule): seconds on a large AD - and twice for Kerberos and a certificate, once to know the person
+  and once to sign them in. The role is now asked of the role groups alone, one base search of the
+  account each, as RADIUS and the look at the role every few minutes have asked since 1.0.364:
+  the same role in every case (groups inside groups, the primary group, a group by its name, the
+  role groups' order), in milliseconds.
+- The list of every group kept with the account (shown nowhere a decision is made, in the
+  configuration's copy) is read after the sign-in, in the background; a directory not answering
+  leaves it as it was. In a cluster, an account the other node makes is waited for a minute.
+- Nothing else of a sign-in changed: the password, the ticket, the certificate's chain, revocation,
+  SID mapping and card checks, the wrong-password caps, two-factor - as before. Try a sign-in and
+  Try my browser's ticket still show every group.
+
 ## 1.0.367 — 2026-12-16
 
 ### Tokens → "Look now": done when the look is done
