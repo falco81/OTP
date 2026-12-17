@@ -71,7 +71,7 @@ function ok(w, c, more) { R.push(!!c); console.log((c ? 'ok   ' : 'FAIL ') + w +
   const stored = await p.evaluate(async () => {
     let got = null; const was = openRequests; window.openRequests = function (f) { got = f; };
     try { openRequests = window.openRequests; } catch (e) {}
-    const n = document.querySelector('.fct.tappable, .fct'); if (n) n.click();
+    const m = document.querySelector('.modal, dialog[open], .mbox') || document; const n = m.querySelector('.fct.tappable, .fct'); if (n) n.click();
     await new Promise(r => setTimeout(r, 300));
     try { openRequests = was; } catch (e) {}
     return got;

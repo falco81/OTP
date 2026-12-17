@@ -658,14 +658,24 @@ class Authenticator(object):
                 d.step('the token %s' % d.token_name, False, clash)
                 return d.refuse('the token server: ' + clash)
             if realm.get('check_disabled', 1):
-                why = entry_unusable(entry)
+                # Each state as the realm says (1.0.369): as it comes, all of them, as before.
+                why = entry_refused_by(entry, realm)
                 if why:
                     d.step('the account is in use', False, why)
-                    if entry.get('disabled'):
+                    if why == 'it is disabled in the directory':
                         return d.refuse('the account is disabled in the directory')
-                    if entry.get('expires') and entry['expires'] < time.time():
+                    if why.startswith('it expired '):
                         return d.refuse('the account has expired in the directory')
                     return d.refuse('the account may not sign in: %s' % why)
+                let = sorted(s for s in realm_states_off(realm) if (
+                    entry.get(s) if s not in ('disabled', 'expired') else
+                    (entry.get('disabled') or entry.get('uac_unread')) if s == 'disabled' else
+                    (entry.get('expires') and entry['expires'] < time.time())))
+                if let:
+                    # Let through by the realm's choice: said in the log, never silently.
+                    d.step('the account is in use', True, 'let through by the realm: %s' % ', '.join(
+                        {'disabled': 'switched off', 'expired': 'the account run out', 'locked': 'locked out',
+                         'pw_expired': 'the password expired'}[s] for s in let))
             if mode in ('password', 'password_otp') or challenge:
                 pw = password if mode == 'password' else ad_password
                 if code is not None or challenge:

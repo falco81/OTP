@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.368'
+__version__ = '1.0.369'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -4098,7 +4098,7 @@ SCHEMA = [
         id {ID}, name {K} NOT NULL UNIQUE, suffix {K}, directory {K}, lookup {K},
         auth_mode {K}, group_list {B}, check_disabled {I}, reply {T}, enabled {I},
         position {I}, note {T}, created {N}, token_name {K}, nested {I}, methods {T},
-        aliases {T})'''),
+        aliases {T}, state_off {T})'''),
     ('directories', '''CREATE TABLE IF NOT EXISTS directories (
         id {ID}, name {K} NOT NULL UNIQUE, hosts {T}, port {I}, tls {K}, verify {I},
         ca {B}, base {T}, bind_dn {T}, bind_pw {T}, user_attr {K}, nested {I},
@@ -9116,6 +9116,8 @@ class Storage(object):
                 for k, dflt in (('nested', 1), ('check_disabled', 1)):
                     if r.get(k) is None:
                         r[k] = dflt
+                # The states it lets through (1.0.369): a list, none as it comes.
+                r['state_off'] = [x for x in str(r.get('state_off') or '').split(',') if x in ACCOUNT_STATES]
             self._cache_put('_realms', rows, gen)
         return [dict(r) for r in rows]
 
@@ -9333,8 +9335,22 @@ class Storage(object):
                 if str(g.get('group') or '').lower() not in have:
                     groups.append({'group': g['group'], 'reply': g.get('reply') or ''})
             taken.append(other)
+        # The states of the account let through (1.0.369): kept as they were where not given
+        # (the command line, a page or a file of before), none for a new realm.
+        if 'state_off' in data and data.get('state_off') is not None:
+            said = data.get('state_off')
+            if isinstance(said, str):
+                said = said.split(',')
+            if not isinstance(said, list):
+                raise ValueError('state_off is a list of %s' % ', '.join(ACCOUNT_STATES))
+            bad = [str(x) for x in said if str(x).strip() and str(x).strip() not in ACCOUNT_STATES]
+            if bad:
+                raise ValueError('state_off: %s is not one of %s' % (', '.join(bad), ', '.join(ACCOUNT_STATES)))
+            state_off = [x for x in ACCOUNT_STATES if x in {str(y).strip() for y in said}]
+        else:
+            state_off = [x for x in str((old or {}).get('state_off') or '').split(',') if x in ACCOUNT_STATES]
         row = {'name': name, 'suffix': suffix, 'directory': directory, 'lookup': lookup,
-               'auth_mode': mode, 'group_list': json.dumps(groups),
+               'auth_mode': mode, 'group_list': json.dumps(groups), 'state_off': ','.join(state_off),
                'check_disabled': _yes(data, 'check_disabled', 1),
                'nested': _yes(data, 'nested', 1),
                'reply': str(data.get('reply') or '').strip(),
@@ -12058,6 +12074,39 @@ def entry_unusable(entry, locked=True):
     if locked and entry.get('locked'):
         return 'it is locked out in the directory'
     if locked and entry.get('pw_expired'):
+        return 'its password has expired in the directory'
+    return None
+
+
+# What of an account's state a realm may let through (1.0.369), in the order they are asked.
+ACCOUNT_STATES = ('disabled', 'expired', 'locked', 'pw_expired')
+
+
+def realm_states_off(realm):
+    """The states of an account a realm lets through on RADIUS (1.0.369): all of them with
+    check_disabled off (as before), else those in state_off - none as it comes."""
+    if not realm.get('check_disabled', 1):
+        return set(ACCOUNT_STATES)
+    said = realm.get('state_off') or ''
+    if isinstance(said, str):
+        said = said.split(',')
+    return {str(x).strip() for x in said if str(x).strip() in ACCOUNT_STATES}
+
+
+def entry_refused_by(entry, realm):
+    """Why the realm refuses the account's state now, or None (1.0.369): entry_unusable, each
+    state asked only where the realm does not let it through. Its state not readable goes with
+    "switched off" - not knowing is not taken as in use."""
+    off = realm_states_off(realm)
+    if entry.get('disabled') and 'disabled' not in off:
+        return 'it is disabled in the directory'
+    if entry.get('uac_unread') and 'disabled' not in off:
+        return 'the directory does not say whether it is in use (userAccountControl cannot be read)'
+    if entry.get('expires') and entry['expires'] < time.time() and 'expired' not in off:
+        return 'it expired %s' % stamp(entry['expires'])
+    if entry.get('locked') and 'locked' not in off:
+        return 'it is locked out in the directory'
+    if entry.get('pw_expired') and 'pw_expired' not in off:
         return 'its password has expired in the directory'
     return None
 
@@ -15896,14 +15945,24 @@ class Authenticator(object):
                 d.step('the token %s' % d.token_name, False, clash)
                 return d.refuse('the token server: ' + clash)
             if realm.get('check_disabled', 1):
-                why = entry_unusable(entry)
+                # Each state as the realm says (1.0.369): as it comes, all of them, as before.
+                why = entry_refused_by(entry, realm)
                 if why:
                     d.step('the account is in use', False, why)
-                    if entry.get('disabled'):
+                    if why == 'it is disabled in the directory':
                         return d.refuse('the account is disabled in the directory')
-                    if entry.get('expires') and entry['expires'] < time.time():
+                    if why.startswith('it expired '):
                         return d.refuse('the account has expired in the directory')
                     return d.refuse('the account may not sign in: %s' % why)
+                let = sorted(s for s in realm_states_off(realm) if (
+                    entry.get(s) if s not in ('disabled', 'expired') else
+                    (entry.get('disabled') or entry.get('uac_unread')) if s == 'disabled' else
+                    (entry.get('expires') and entry['expires'] < time.time())))
+                if let:
+                    # Let through by the realm's choice: said in the log, never silently.
+                    d.step('the account is in use', True, 'let through by the realm: %s' % ', '.join(
+                        {'disabled': 'switched off', 'expired': 'the account run out', 'locked': 'locked out',
+                         'pw_expired': 'the password expired'}[s] for s in let))
             if mode in ('password', 'password_otp') or challenge:
                 pw = password if mode == 'password' else ad_password
                 if code is not None or challenge:
@@ -77959,7 +78018,7 @@ HA_CONTENT = {
                         "enabled, nas_type, position)"),
     'realms': ('name', "concat_ws('/', name, suffix, directory, lookup, auth_mode, group_list, "
                        "check_disabled, reply, enabled, position, token_name, nested, methods, "
-                       "aliases)"),
+                       "aliases, state_off)"),
     'directories': ('name', "concat_ws('/', name, hosts, port, tls, verify, ca, base, bind_dn, "
                             "bind_pw, user_attr, nested, timeout_s, enabled, weak, mail_attr, "
                             "mobile_attr)"),
@@ -79605,6 +79664,12 @@ def cli_main(argv=None):
                 raise SystemExit('there is no client for 127.0.0.1: give the secret as the '
                                  'fifth word')
             secret = local['_secret']
+        try:
+            # The newest row before it asks (1.0.369): its own is the one after it.
+            asked_after = int((store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
+                               or {}).get('id') or 0)
+        except Exception:                               # noqa: BLE001
+            asked_after = None
         print(pal.dim('Sent Access-Request to %s:%d, User-Name = "%s", User-Password = "******"'
                       % (server, port, user)))
 
@@ -79655,6 +79720,12 @@ def cli_main(argv=None):
         told('%s%s' % (CODE_WORDS.get(got, got), (' after %d window(s) of a code' % rounds) if rounds else ''),
              got == ACCESS_ACCEPT)
         row = store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
+        if asked_after is not None and server in ('127.0.0.1', 'localhost', '::1'):
+            # Written a moment after the answer (1.0.369): waited for, 2 s at most.
+            until = time.time() + 2
+            while (not row or int(row['id']) <= asked_after) and time.time() < until:
+                time.sleep(0.1)
+                row = store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
         if row and server in ('127.0.0.1', 'localhost', '::1'):
             print(pal.dim('  every step of it: otp --request %d' % row['id']))
         return 0 if got == ACCESS_ACCEPT else 1

@@ -4380,6 +4380,22 @@ function loadRealms() {
           dc.appendChild(noI18n(el('span', '', r.directory)));
           dc.appendChild(el('span', 'muted small', ' (' + ({upn: 'UPN', sam: 'sAMAccountName'}[r.lookup] || 'by the form of the name') + ')'));
         } else dc.textContent = '–';
+        /* What of the account's state it lets through (1.0.369): said in the list, not only in the form. */
+        var lets = !r.directory ? [] : ((r.check_disabled === 0 || r.check_disabled === '0') ? ['disabled', 'expired', 'locked', 'pw_expired'] : (r.state_off || []));
+        if (lets.length) {
+          dc.appendChild(el('br'));
+          var lt = el('span', 'tag warn');
+          if (lets.length === 4) lt.appendChild(el('span', '', 'lets every account state through'));
+          else {
+            lt.appendChild(el('span', '', 'lets through:'));
+            lets.forEach(function (k, i) {
+              lt.appendChild(document.createTextNode(i ? ', ' : ' '));
+              lt.appendChild(el('span', '', {disabled: 'switched off', expired: 'run out', locked: 'locked out', pw_expired: 'password expired'}[k]));
+            });
+          }
+          lt.title = 'On RADIUS, an account in this state in the directory is not refused - written in the log each time';
+          dc.appendChild(lt);
+        }
         tr.appendChild(dc);
         var g = el('td');
         if (!r.groups.length) g.appendChild(el('span', 'muted', 'anybody it finds'));
@@ -4426,7 +4442,11 @@ function editRealm(r) {
     var dir = selectBox([['', 'none']].concat((REALMS.directories || []).map(function (d) { return [d, d]; })), r.directory);
     var lookup = selectBox(Object.keys(LOOKUP_WORDS).map(function (k) { return [k, LOOKUP_WORDS[k]]; }), r.lookup);
     var tname = selectBox([['whole', 'the whole name: novak@example.cz'], ['bare', 'the part before the @: novak']], r.token_name || 'whole');
-    var dis = switchBox(r.check_disabled);
+    /* What of the account's state refuses (1.0.369): each on its own - as it comes all of them, as
+       the one switch was. That switch off: all of them off. */
+    var stOff = (r.check_disabled === 0 || r.check_disabled === '0') ? ['disabled', 'expired', 'locked', 'pw_expired'] : (r.state_off || []);
+    var st = {};
+    ['disabled', 'expired', 'locked', 'pw_expired'].forEach(function (k) { st[k] = switchBox(stOff.indexOf(k) < 0); });
     var nested = switchBox(r.nested);
     var on = switchBox(r.enabled);
     var reply = el('textarea'); reply.value = r.reply || ''; reply.rows = 3; reply.placeholder = 'Class = VPN_USERS';
@@ -4501,7 +4521,14 @@ function editRealm(r) {
     g2.appendChild(formField('Names looked up by', lookup));
     s2._body.appendChild(g2);
     var g2b = el('div', 'formgrid');
-    g2b.appendChild(formField('Refuse an account switched off in the directory', dis));
+    g2b.appendChild(formField('Refuse an account switched off in the directory', st.disabled,
+      'Also one whose state the directory does not say. Off: let through on RADIUS - written in the log each time.'));
+    g2b.appendChild(formField('Refuse an account that has expired', st.expired,
+      'Its end date (accountExpires) has passed.'));
+    g2b.appendChild(formField('Refuse an account locked out', st.locked,
+      'Locked out after too many wrong passwords in the directory.'));
+    g2b.appendChild(formField('Refuse an account whose password has expired', st.pw_expired,
+      'With the code alone, the VPN asks the directory for the password itself and may offer to change it. With the password asked here, the directory refuses an expired password anyway.'));
     g2b.appendChild(formField('Groups inside groups count', nested,
       'A member of a group that is itself a member of one below lets in. Off: only direct members, which is what the old handler did.'));
     s2._body.appendChild(g2b);
@@ -4657,7 +4684,8 @@ function editRealm(r) {
     var send = function (b, absorb) {
       busy(b, true);
       api('realms', {action: 'save', absorb: absorb || [], realm: {id: r.id, name: name.value, suffix: suffix.value, aliases: aliases.value, auth_mode: mode.value,
-        directory: dir.value, lookup: lookup.value, token_name: tname.value, check_disabled: dis._get(),
+        directory: dir.value, lookup: lookup.value, token_name: tname.value, check_disabled: ['disabled', 'expired', 'locked', 'pw_expired'].some(function (k) { return st[k]._get(); }) ? 1 : 0,
+        state_off: ['disabled', 'expired', 'locked', 'pw_expired'].filter(function (k) { return !st[k]._get(); }),
         methods: ['totp', 'mail', 'sms'].filter(function (m) { return mcb[m].checked; }),
         nested: nested._get(), enabled: on._get(), reply: reply.value, note: nt.value,
         groups: Array.prototype.map.call(rows.children, function (x) { return x._get(); })

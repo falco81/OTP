@@ -1271,6 +1271,39 @@ def entry_unusable(entry, locked=True):
     return None
 
 
+# What of an account's state a realm may let through (1.0.369), in the order they are asked.
+ACCOUNT_STATES = ('disabled', 'expired', 'locked', 'pw_expired')
+
+
+def realm_states_off(realm):
+    """The states of an account a realm lets through on RADIUS (1.0.369): all of them with
+    check_disabled off (as before), else those in state_off - none as it comes."""
+    if not realm.get('check_disabled', 1):
+        return set(ACCOUNT_STATES)
+    said = realm.get('state_off') or ''
+    if isinstance(said, str):
+        said = said.split(',')
+    return {str(x).strip() for x in said if str(x).strip() in ACCOUNT_STATES}
+
+
+def entry_refused_by(entry, realm):
+    """Why the realm refuses the account's state now, or None (1.0.369): entry_unusable, each
+    state asked only where the realm does not let it through. Its state not readable goes with
+    "switched off" - not knowing is not taken as in use."""
+    off = realm_states_off(realm)
+    if entry.get('disabled') and 'disabled' not in off:
+        return 'it is disabled in the directory'
+    if entry.get('uac_unread') and 'disabled' not in off:
+        return 'the directory does not say whether it is in use (userAccountControl cannot be read)'
+    if entry.get('expires') and entry['expires'] < time.time() and 'expired' not in off:
+        return 'it expired %s' % stamp(entry['expires'])
+    if entry.get('locked') and 'locked' not in off:
+        return 'it is locked out in the directory'
+    if entry.get('pw_expired') and 'pw_expired' not in off:
+        return 'its password has expired in the directory'
+    return None
+
+
 def computer_account(r):
     """Whether a search result is a computer's account (1.0.101)."""
     a = {k.lower(): v for k, v in odict(r.get('attrs')).items()}

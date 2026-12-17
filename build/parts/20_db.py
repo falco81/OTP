@@ -73,7 +73,7 @@ SCHEMA = [
         id {ID}, name {K} NOT NULL UNIQUE, suffix {K}, directory {K}, lookup {K},
         auth_mode {K}, group_list {B}, check_disabled {I}, reply {T}, enabled {I},
         position {I}, note {T}, created {N}, token_name {K}, nested {I}, methods {T},
-        aliases {T})'''),
+        aliases {T}, state_off {T})'''),
     ('directories', '''CREATE TABLE IF NOT EXISTS directories (
         id {ID}, name {K} NOT NULL UNIQUE, hosts {T}, port {I}, tls {K}, verify {I},
         ca {B}, base {T}, bind_dn {T}, bind_pw {T}, user_attr {K}, nested {I},

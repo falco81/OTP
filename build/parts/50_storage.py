@@ -1556,6 +1556,8 @@ class Storage(object):
                 for k, dflt in (('nested', 1), ('check_disabled', 1)):
                     if r.get(k) is None:
                         r[k] = dflt
+                # The states it lets through (1.0.369): a list, none as it comes.
+                r['state_off'] = [x for x in str(r.get('state_off') or '').split(',') if x in ACCOUNT_STATES]
             self._cache_put('_realms', rows, gen)
         return [dict(r) for r in rows]
 
@@ -1773,8 +1775,22 @@ class Storage(object):
                 if str(g.get('group') or '').lower() not in have:
                     groups.append({'group': g['group'], 'reply': g.get('reply') or ''})
             taken.append(other)
+        # The states of the account let through (1.0.369): kept as they were where not given
+        # (the command line, a page or a file of before), none for a new realm.
+        if 'state_off' in data and data.get('state_off') is not None:
+            said = data.get('state_off')
+            if isinstance(said, str):
+                said = said.split(',')
+            if not isinstance(said, list):
+                raise ValueError('state_off is a list of %s' % ', '.join(ACCOUNT_STATES))
+            bad = [str(x) for x in said if str(x).strip() and str(x).strip() not in ACCOUNT_STATES]
+            if bad:
+                raise ValueError('state_off: %s is not one of %s' % (', '.join(bad), ', '.join(ACCOUNT_STATES)))
+            state_off = [x for x in ACCOUNT_STATES if x in {str(y).strip() for y in said}]
+        else:
+            state_off = [x for x in str((old or {}).get('state_off') or '').split(',') if x in ACCOUNT_STATES]
         row = {'name': name, 'suffix': suffix, 'directory': directory, 'lookup': lookup,
-               'auth_mode': mode, 'group_list': json.dumps(groups),
+               'auth_mode': mode, 'group_list': json.dumps(groups), 'state_off': ','.join(state_off),
                'check_disabled': _yes(data, 'check_disabled', 1),
                'nested': _yes(data, 'nested', 1),
                'reply': str(data.get('reply') or '').strip(),

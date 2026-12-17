@@ -2269,7 +2269,7 @@ HA_CONTENT = {
                         "enabled, nas_type, position)"),
     'realms': ('name', "concat_ws('/', name, suffix, directory, lookup, auth_mode, group_list, "
                        "check_disabled, reply, enabled, position, token_name, nested, methods, "
-                       "aliases)"),
+                       "aliases, state_off)"),
     'directories': ('name', "concat_ws('/', name, hosts, port, tls, verify, ca, base, bind_dn, "
                             "bind_pw, user_attr, nested, timeout_s, enabled, weak, mail_attr, "
                             "mobile_attr)"),
@@ -3915,6 +3915,12 @@ def cli_main(argv=None):
                 raise SystemExit('there is no client for 127.0.0.1: give the secret as the '
                                  'fifth word')
             secret = local['_secret']
+        try:
+            # The newest row before it asks (1.0.369): its own is the one after it.
+            asked_after = int((store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
+                               or {}).get('id') or 0)
+        except Exception:                               # noqa: BLE001
+            asked_after = None
         print(pal.dim('Sent Access-Request to %s:%d, User-Name = "%s", User-Password = "******"'
                       % (server, port, user)))
 
@@ -3965,6 +3971,12 @@ def cli_main(argv=None):
         told('%s%s' % (CODE_WORDS.get(got, got), (' after %d window(s) of a code' % rounds) if rounds else ''),
              got == ACCESS_ACCEPT)
         row = store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
+        if asked_after is not None and server in ('127.0.0.1', 'localhost', '::1'):
+            # Written a moment after the answer (1.0.369): waited for, 2 s at most.
+            until = time.time() + 2
+            while (not row or int(row['id']) <= asked_after) and time.time() < until:
+                time.sleep(0.1)
+                row = store.db.row('SELECT id FROM radius_log ORDER BY id DESC LIMIT 1')
         if row and server in ('127.0.0.1', 'localhost', '::1'):
             print(pal.dim('  every step of it: otp --request %d' % row['id']))
         return 0 if got == ACCESS_ACCEPT else 1
