@@ -421,6 +421,7 @@ def sums_tick(daemon):
                'size': int(fnum(got.get('size')))}
         if got.get('state') in ('done', 'failed'):
             PG_SUMS['at'] = -1e12
+            ALERT_WORK['at'] = -1e12                    # its health row says it now, not in a minute
             sums_put(store, row, state=got['state'], ended=fnum(got.get('ended')) or time.time(),
                      said=str(got.get('said') or '')[:400], **upd)
         elif upd['marks'] != row.get('marks') or time.time() - fnum(row.get('at')) > 3:
@@ -438,11 +439,11 @@ def _sums_go(daemon, a):
     try:
         row = sums_row(store, me)
         asked = (list(row.get('asked') or []) + [a['id']])[-20:]
-        base = {'id': a['id'], 'by': a.get('by'), 'from': a.get('from'), 'asked': asked,
+        by = '%s (pages, on %s)' % (a.get('by') or '?', a.get('from') or me)
+        base = {'id': a['id'], 'by': by, 'who': a.get('by'), 'from': a.get('from'), 'asked': asked,
                 'began': time.time(), 'marks': [], 'lines': [], 'said': ''}
         try:
-            got = root_ask('pgsums.ask', 'pgsums.ans', {'do': 'run', 'by': '%s (pages, on %s)' % (
-                a.get('by') or '?', a.get('from') or me)}, 60)
+            got = root_ask('pgsums.ask', 'pgsums.ans', {'do': 'run', 'by': by}, 60)
             sums_put(store, dict(base, state='running', job=str(got.get('job') or '')))
         except ValueError as e:
             sums_put(store, dict(base, state='failed', ended=time.time(), said=str(e)[:400]))

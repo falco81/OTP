@@ -204,11 +204,12 @@ const isApi = (name) => (u) => { try { return new URL(u).searchParams.get('api')
   }
   await db('two-off');
   ok('checksums: the card, two nodes, off', (await p.$$('#db-sums .ds-node.off')).length === 2, await txt('#db-sums'));
-  ok('...the steps, one node at a time, and the command', /sudo otp --pg-checksums on --yes/.test(await txt('#db-sums')) && (await p.$$('#db-sums .rv-steps li')).length === 2);
+  ok('...the steps, one node at a time, and the command', /otp --pg-checksums on --yes/.test(await txt('#db-sums')) && (await p.$$('#db-sums .rv-steps li')).length === 2);
+  await p.evaluate(() => { const d = document.querySelector('#db-sums details.ds-how'); if (d) d.open = true; });   // folded since 1.0.371
   const cp = await p.$('#db-sums .after-copy');
   if (cp) { await cp.click(); await p.waitForTimeout(300); }
   const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-  ok('...Copy puts the command on the clipboard', clip === 'sudo otp --pg-checksums on --yes', clip);
+  ok('...Copy puts the command on the clipboard', clip === 'otp --pg-checksums on --yes', clip);
   await shot('11-checksums-off', '#db-sums-card');
   await db('one-on');
   ok('one on, one off', (await p.$$('#db-sums .ds-node.on')).length === 1 && (await p.$$('#db-sums .ds-node.off')).length === 1);

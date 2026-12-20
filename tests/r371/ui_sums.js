@@ -77,6 +77,10 @@ const isApi = (name) => (u) => { try { return new URL(u).searchParams.get('api')
     await p.waitForTimeout(900);
   }
   async function shot(name, sel) {
+    if (process.env.PV_DUMP) {                          // the words shown, to find what is not in Czech
+      const t = await p.evaluate((s) => { const e = s ? document.querySelector(s) : document.body; return e ? e.innerText : ''; }, sel || '');
+      fs.appendFileSync(process.env.PV_DUMP, '### ' + name + '\n' + t + '\n');
+    }
     if (!SHOTS) return;
     const e = sel ? await p.$(sel) : null;
     if (e) await e.screenshot({ path: SHOTS + '/' + name + '.png' });
@@ -96,7 +100,7 @@ const isApi = (name) => (u) => { try { return new URL(u).searchParams.get('api')
   ok('two nodes off: a button on each', !!b2 && !!b1);
   ok('...the other node\'s is the one to do first', b2 && /primary/.test(await b2.getAttribute('class')) && !/primary/.test(await b1.getAttribute('class')));
   ok('...this page\'s node says here', b1 && /here|tady|zde/i.test(await b1.textContent()), b1 && await b1.textContent());
-  ok('...the command is still there, folded', !!(await p.$('#db-sums details.ds-how')) && /sudo otp --pg-checksums on --yes/.test(await txt('#db-sums details.ds-how')));
+  ok('...the command is still there, folded', !!(await p.$('#db-sums details.ds-how')) && /otp --pg-checksums on --yes/.test(await txt('#db-sums details.ds-how')));
   await shot('01-ready', '#db-sums-card');
 
   // 2. the button asks first, then sends on for otp2

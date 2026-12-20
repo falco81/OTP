@@ -40224,6 +40224,7 @@ def sums_tick(daemon):
                'size': int(fnum(got.get('size')))}
         if got.get('state') in ('done', 'failed'):
             PG_SUMS['at'] = -1e12
+            ALERT_WORK['at'] = -1e12                    # its health row says it now, not in a minute
             sums_put(store, row, state=got['state'], ended=fnum(got.get('ended')) or time.time(),
                      said=str(got.get('said') or '')[:400], **upd)
         elif upd['marks'] != row.get('marks') or time.time() - fnum(row.get('at')) > 3:
@@ -40241,11 +40242,11 @@ def _sums_go(daemon, a):
     try:
         row = sums_row(store, me)
         asked = (list(row.get('asked') or []) + [a['id']])[-20:]
-        base = {'id': a['id'], 'by': a.get('by'), 'from': a.get('from'), 'asked': asked,
+        by = '%s (pages, on %s)' % (a.get('by') or '?', a.get('from') or me)
+        base = {'id': a['id'], 'by': by, 'who': a.get('by'), 'from': a.get('from'), 'asked': asked,
                 'began': time.time(), 'marks': [], 'lines': [], 'said': ''}
         try:
-            got = root_ask('pgsums.ask', 'pgsums.ans', {'do': 'run', 'by': '%s (pages, on %s)' % (
-                a.get('by') or '?', a.get('from') or me)}, 60)
+            got = root_ask('pgsums.ask', 'pgsums.ans', {'do': 'run', 'by': by}, 60)
             sums_put(store, dict(base, state='running', job=str(got.get('job') or '')))
         except ValueError as e:
             sums_put(store, dict(base, state='failed', ended=time.time(), said=str(e)[:400]))
@@ -78620,7 +78621,7 @@ def cli_ha_resync(args, pal):
     # Root only (1.0.59): anybody else could not stop the daemon, and the
     # copy went on with it writing - the very thing that stops it for good.
     if os.geteuid() != 0:
-        raise SystemExit('otp: --ha-resync is run as root (sudo otp --ha-resync --yes)')
+        raise SystemExit('otp: --ha-resync is run as root: otp --ha-resync --yes')
     if not args.yes:
         raise SystemExit('otp: this empties this node\'s tables and copies every row from '
                          '%s - again with --yes' % CONFIG.get('ha_peer'))
@@ -78739,10 +78740,10 @@ def cli_pg_checksums(args, pal):
                 ', %d page(s) found changed by the storage' % n['failures'] if n.get('failures') else '')
             print((pal.ok_line if n.get('on') and not n.get('failures') else pal.bad_line)(line))
         if not all(n.get('on') for n in db_sums_view(store) or []):
-            print(pal.dim('  switch them on, one node at a time: sudo otp --pg-checksums on --yes'))
+            print(pal.dim('  switch them on, one node at a time: otp --pg-checksums on --yes'))
         return 0
     if os.geteuid() != 0:
-        raise SystemExit('otp: --pg-checksums on is run as root (sudo otp --pg-checksums on --yes)')
+        raise SystemExit('otp: --pg-checksums on is run as root: otp --pg-checksums on --yes')
     if db_agent_here():
         raise SystemExit('otp: PostgreSQL of this node is on its database server (%s): switch the '
                          'checksums on there, by PostgreSQL\'s own pg_checksums --enable' % db_agent_db_host())
@@ -78857,7 +78858,7 @@ def cli_pg_checksums(args, pal):
     store.add_event('ha', '%s switched the data checksums of %s on' % (who, node_name()), 'warn', who=who)
     print(pal.ok_line('the data checksums of %s are on' % node_name()))
     if ha:
-        print(pal.dim('  now the other node, on it: sudo otp --pg-checksums on --yes'))
+        print(pal.dim('  now the other node, on it: otp --pg-checksums on --yes'))
     return 0
 
 
@@ -82329,7 +82330,7 @@ def cli_who():
     normal user, 1.0.240), whose sudo it was."""
     # Run by the root helper for the pages (1.0.371): who asked there.
     asked = os.environ.get('OTP_ASKED_BY') or ''
-    if os.geteuid() == 0 and asked and re.match(r'^[\w .@()\-]{1,140}$', asked):
+    if os.geteuid() == 0 and asked and re.match(r'^[\w .,@()\-]{1,140}$', asked):
         return asked
     by = os.environ.get('SUDO_USER') or ''
     # Root when it was started (1.0.249): most commands become the otp account before they act.

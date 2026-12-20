@@ -20446,12 +20446,13 @@ function dsAgain(ms) {
 function dsAsk(n, d) {
   var list = d.checksums || [], cluster = d.cluster || list.length > 1;
   var others = list.filter(function (x) { return x.name !== n.name; }).map(function (x) { return x.name; });
-  var html = '<b>' + rvEsc(n.name) + '</b> is put out of service, otp and PostgreSQL there are stopped cleanly, ' +
+  /* One sentence to an element, so each is said in the page's language as a whole (1.0.371). */
+  var html = '<p>' + rvEsc(n.name) + ' is put out of service, otp and PostgreSQL there are stopped cleanly, ' +
     'a checksum is written into every page of its database' + (n.size ? ' (' + rvEsc(bytes(n.size)) + ')' : '') +
-    ', and both are started again. Nothing in the database changes.<br><br>';
-  html += cluster ? (rvEsc(others.join(', ')) + ' answers RADIUS meanwhile; ' + rvEsc(n.name) + ' is back in service once the replication goes both ways again - well under a minute for a database this size.')
-    : '<span class="bad">A single server: RADIUS and these pages do not answer meanwhile</span> - seconds for a database this size.';
-  if (n.me && cluster) html += '<br><br>It is the node of this page: the page goes quiet for those seconds and carries on by itself.';
+    ', and both are started again. Nothing in the database changes.</p>';
+  html += cluster ? '<p>' + rvEsc(others.join(', ')) + ' answers RADIUS meanwhile; ' + rvEsc(n.name) + ' is back in service once the replication goes both ways again - well under a minute for a database this size.</p>'
+    : '<p class="bad">A single server: RADIUS and these pages do not answer meanwhile - seconds for a database this size.</p>';
+  if (n.me && cluster) html += '<p>It is the node of this page: the page goes quiet for those seconds and carries on by itself.</p>';
   confirmThen('Switch the data checksums of ' + n.name + ' on', html, 'Switch them on', function () {
     api('dbsums', {action: 'on', node: n.name}).then(function (x) {
       toast(x.message || ('asked - ' + n.name + ' takes it up within a few seconds'), 'good');
@@ -20475,7 +20476,7 @@ function dsJob(name, j, n, d) {
     done: 'The data checksums of ' + name + ' are on', failed: 'The data checksums of ' + name + ' were not switched on'})[st] || st));
   var sub = st === 'asked' ? name + ' takes it up within a few seconds' :
     (j.by ? 'asked by ' + j.by : '');
-  if (sub) tt.appendChild(noI18n(el('span', 'muted small', sub)));
+  if (sub) tt.appendChild(el('span', 'muted small', sub));
   head.appendChild(tt);
   var t0 = (j.began || j.at || 0), t1 = (st === 'done' || st === 'failed') ? (j.ended || j.at) : Date.now() / 1000;
   if (t0) head.appendChild(el('span', 'ds-job-time', dsDur(t1 - t0)));
@@ -20618,7 +20619,7 @@ function dsDraw(card, d) {
       steps.appendChild(a2);
     }
     how.appendChild(steps);
-    var line = 'sudo otp --pg-checksums on --yes';
+    var line = 'otp --pg-checksums on --yes';
     var box = el('div', 'after-cmd');
     box.appendChild(noI18n(el('code', 'mono', line)));
     var cp = cmdButton('Copy', 'copy', 'small after-copy');

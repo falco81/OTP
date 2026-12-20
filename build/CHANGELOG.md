@@ -4,6 +4,34 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.371 — 2026-12-20
+
+### The data checksums switched on from the pages
+
+- *Settings → The database → Data checksums* has a **Switch on** button for each node that
+  has them off - the other node first, so the page stays up. The node takes the ask up and
+  its root helper runs `otp --pg-checksums on --yes` in a unit of its own; the card follows
+  it in six steps (five on one server), with the time and what the command says. The node of
+  the page itself can be switched on too: the page goes quiet a few seconds and carries on.
+- One node at a time, refused with the reason beside the button: the other node away or in
+  maintenance, the replication broken or not both ways, an upgrade or a rebuild going on,
+  PostgreSQL on a server of its own. A failure leaves the node in maintenance and says why.
+- Events say who asked, from which node, and how it ended - so the SIEM has them too.
+
+### The Data checksums card of 1.0.370 never showed
+
+- The PHP front of the admin pages lets through only the API names it lists, and `dbsums`
+  was not among them: on a real server the card asked, was told "unknown endpoint" and
+  stayed hidden. Its browser test had answered the API itself. Now listed, and a test reads
+  every `api('…')` the pages call against the front's lists and asks the installed front.
+
+### Smaller
+
+- `otp --pg-checksums` and `--ha-resync` no longer suggest `sudo otp …`: on RHEL sudo does
+  not look in /usr/local/bin. They are run as root, as `otp …`.
+- After the checksums of a node are switched on, its own row says so at once (it waited
+  up to a minute), so the other node's pages turn green within seconds.
+
 ## 1.0.370 — 2026-12-20
 
 ### A replication that is broken is found, said once, and put right from either node

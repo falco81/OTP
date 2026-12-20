@@ -87,7 +87,7 @@ Switching them on rewrites every page, with PostgreSQL stopped - a few seconds
 for a database of otp's size. As root:
 
 ```bash
-sudo otp --pg-checksums on --yes
+otp --pg-checksums on --yes
 ```
 
 - **A single server**: otp and PostgreSQL are stopped cleanly, `pg_checksums
@@ -98,6 +98,35 @@ sudo otp --pg-checksums on --yes
   start, it waits for both directions of the replication, and the node is back
   in service. Then the same on the other node. It refuses while the other node
   is not in service, or the replication is broken.
+
+### From the pages (1.0.371)
+
+A full administrator can do the same from *Settings → The database → Data
+checksums*: each node that has them off has a **Switch on** button (on the
+node of the page itself: **Switch on here**). The one to press first is blue -
+the other node, so the page stays up meanwhile.
+
+- The ask is written into the database; the node it is for takes it up within
+  a few seconds and hands it to its own root helper (`otp-web.path`), which runs
+  exactly the command above in a unit of its own (`otp-pgsums-…`), as the
+  administrator who asked.
+- The card follows it in six steps - *Out of service, PostgreSQL stopped,
+  Checksums written, PostgreSQL started, Replication back, Back in service*
+  (five on a single server) - with the time it has taken and what the command
+  says, from any node's pages.
+- Switching on the node of the page: its database is away for a few seconds;
+  the page says so and carries on by itself.
+- One node at a time, and never with an upgrade, a rebuild or anything else
+  that stops a node going on. The button says why it cannot be pressed: the
+  other node away or in maintenance, the replication broken or not going both
+  ways, PostgreSQL on a database server of its own, or the node on an older
+  version.
+- When it fails the node stays in maintenance with the reason on the card; the
+  database is as it was. Put it right, then *Settings → Maintenance* or
+  `otp --maintenance off` on that node.
+- Events: who asked, from which node (`… asked for the data checksums of otp2 to
+  be switched on`), and the end (`admin (pages, on otp1) switched the data
+  checksums of otp2 on`, or why not) - in the event log and so in the SIEM.
 - Interrupted, PostgreSQL starts with them off, as before; nothing is lost.
 - Not here: a database on its own server (the db agent's, or a remote one) -
   `pg_checksums --enable` there, by PostgreSQL's own tools.

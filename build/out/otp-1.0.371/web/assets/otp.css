@@ -4989,6 +4989,8 @@ details.ds-how > summary{cursor:pointer;font-weight:600;margin-bottom:10px}
   .ds-steps{grid-template-columns:1fr;gap:10px}
   .ds-step{flex-direction:row;text-align:left;align-items:center}
   .ds-step::before{display:none}
-  .ds-job-head{flex-wrap:wrap}
-  .ds-job-time{margin-left:50px}
+  .ds-job-head{align-items:flex-start}
+  .ds-job-title{flex:1}
+  .ds-job-ic{width:32px;height:32px}
+  .ds-job-time{padding-top:4px}
 }

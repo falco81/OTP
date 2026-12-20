@@ -5663,7 +5663,7 @@ def pgsums_part():
         out['id'] = re.sub(r'[^A-Za-z0-9]', '', str(r.get('id') or ''))[:40]
         if pgsums_running():
             raise Refused('the data checksums are being switched on already')
-        by = re.sub(r'[^\w .@()\-]', '', str(r.get('by') or 'the pages'))[:140] or 'the pages'
+        by = re.sub(r'[^\w .,@()\-]', '', str(r.get('by') or 'the pages'))[:140] or 'the pages'
         ident = out['id'] or os.urandom(6).hex()
         write_here(PGSUMS_FILE, json.dumps({'id': ident, 'state': 'starting', 'by': by, 'marks': [],
                                             'lines': [], 'began': time.time(), 'at': time.time()}))
