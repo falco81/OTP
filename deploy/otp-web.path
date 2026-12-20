@@ -12,6 +12,7 @@ PathExists=/var/lib/otp/web/console.ask
 PathExists=/var/lib/otp/web/sshkeys.ask
 PathExists=/var/lib/otp/web/users.ask
 PathExists=/var/lib/otp/web/osup.ask
+PathExists=/var/lib/otp/web/pgsums.ask
 PathExists=/var/lib/otp/web/sshd.ask
 PathExists=/var/lib/otp/web/logs.ask
 PathExists=/var/lib/otp/web/selinux.ask
