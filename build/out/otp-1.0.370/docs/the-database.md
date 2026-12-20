@@ -70,6 +70,40 @@ The tables are made by otp itself. `test/engines.sh` runs the whole flow —
 restore, a client, a realm, a token, real RADIUS packets, the logs read back,
 a copy — on each engine.
 
+## Data checksums (1.0.370)
+
+PostgreSQL can keep a checksum with every page of its files and check it on
+every read. A page the storage changed under it - a write lost or torn after a
+power cut, a write cache that said written too early - is then said as an error
+(and counted: `pg_stat_database.checksum_failures`) instead of read as it is. A
+PostgreSQL made by `initdb` without `--data-checksums`, as RHEL's
+`postgresql-setup --initdb` does, has them off.
+
+*Settings → The database → Data checksums* shows them for each node: on or off,
+the size of the database, and any page found changed. `otp --pg-checksums`
+says the same on the command line.
+
+Switching them on rewrites every page, with PostgreSQL stopped - a few seconds
+for a database of otp's size. As root:
+
+```bash
+sudo otp --pg-checksums on --yes
+```
+
+- **A single server**: otp and PostgreSQL are stopped cleanly, `pg_checksums
+  --enable` runs over the data folder, both start again. RADIUS does not answer
+  for those seconds.
+- **A cluster**: one node at a time. The node goes into maintenance (the other
+  answers RADIUS), otp and PostgreSQL stop, every page gets its checksum, both
+  start, it waits for both directions of the replication, and the node is back
+  in service. Then the same on the other node. It refuses while the other node
+  is not in service, or the replication is broken.
+- Interrupted, PostgreSQL starts with them off, as before; nothing is lost.
+- Not here: a database on its own server (the db agent's, or a remote one) -
+  `pg_checksums --enable` there, by PostgreSQL's own tools.
+
+Nothing in otp changes with them: the same rows, the same replication.
+
 ## How long things are kept
 
 `retain_radius_days` (180), `retain_otp_days` (180), `retain_events_days`

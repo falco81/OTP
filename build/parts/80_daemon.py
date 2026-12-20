@@ -2366,6 +2366,20 @@ class Daemon(object):
                     log_sparing('rbackup-tick', 'the scheduled backup: %s' % e, 'warn', every=600)
                 if CONFIG.get('ha_mode') == 'replicated':
                     try:
+                        repl_slot_probe(self.store)     # a slot not taken, or broken (1.0.370)
+                    except DbError:
+                        raise
+                    except Exception as e:      # noqa: BLE001
+                        log_sparing('repl-probe', 'looking at the replication slots: %s' % e,
+                                    'warn', every=3600)
+                    try:
+                        ha_rebuild_serve(self)          # asked by the other node (1.0.370)
+                    except DbError:
+                        raise
+                    except Exception as e:      # noqa: BLE001
+                        log_sparing('rebuild-serve', 'a rebuild asked by the other node: %s' % e,
+                                    'warn', every=600)
+                    try:
                         # Never waiting on the root helper for a request before it (1.0.255):
                         # up to 30 s here held the heartbeat back.
                         hatls_tick(self.store, ask_wait_s=0)    # the link between the databases (1.0.104)

@@ -288,7 +288,49 @@ def upgrade_plan(store):
         plan['state'] = 'cancelled'
     else:
         plan['state'] = 'running'
+    # The node whose turn it is and that never took it up (1.0.370): said why, on the pages and the
+    # command line, instead of "waiting" for good.
+    if plan['state'] == 'running':
+        try:
+            turn = next((s for s in plan['steps'] if s.get('state') != 'done'), None)
+            if turn and turn.get('state') in ('waiting', 'none', None) and not turn.get('said') and \
+                    time.time() - fnum(plan.get('at')) > UPGRADE_STUCK_S:
+                why = upgrade_stuck_why(store, turn['name'])
+                turn['said'] = why
+                plan['stuck'] = {'node': turn['name'], 'why': why,
+                                 'for_s': int(time.time() - fnum(plan.get('at')))}
+        except Exception:                               # noqa: BLE001
+            pass
     return plan
+
+
+UPGRADE_STUCK_S = int(os.environ.get('OTP_UPGRADE_STUCK_S') or 120)
+
+
+def upgrade_stuck_why(store, name):
+    """Why `name` has not taken up its part, as far as this node can tell (1.0.370)."""
+    if name == node_name():
+        return 'this node has not begun yet - it waits for the other nodes to be in service'
+    try:
+        n = next((x for x in ha_nodes(store) if x.get('name') == name), None)
+    except Exception:                                   # noqa: BLE001
+        n = None
+    if n is not None and not n.get('alive'):
+        return '%s has not been heard from for %s - it cannot begin' % (name, human_span(n.get('age') or 0))
+    if CONFIG.get('ha_mode') == 'replicated':
+        try:
+            rep = ha_repl_state(store)
+        except Exception:                               # noqa: BLE001
+            rep = {}
+        outs = rep.get('outgoing') or []
+        if any(x.get('broken') for x in outs):
+            return ('the upgrade never reached %s: the replication from %s to %s is broken - stop the '
+                    'upgrade, rebuild %s (Settings → High availability), then start it again'
+                    % (name, node_name(), name, name))
+        if any(not x.get('active') for x in outs):
+            return ('the upgrade has not reached %s: %s does not take what %s writes - see Settings → '
+                    'High availability' % (name, name, node_name()))
+    return '%s has not taken up its part yet' % name
 
 
 def upgrade_checks(store, meta, pages=False):
@@ -322,8 +364,11 @@ def upgrade_checks(store, meta, pages=False):
     if CONFIG.get('ha_mode') == 'replicated':
         rep = ha_repl_state(store)
         if not rep.get('healthy'):
-            why.append('the replication is not running both ways - see Settings - High '
-                       'availability')
+            # What does not go said (1.0.370): "not taken" counted too - a node that never gets the
+            # plan waits for it for good.
+            words = '; '.join(str(x.get('words') or '') for x in rep.get('stalled') or [])
+            why.append('the replication is not running both ways%s - see Settings - High '
+                       'availability' % ((': ' + words[:300]) if words else ''))
     plan = upgrade_plan(store)
     if plan and plan['state'] == 'running':
         why.append('an upgrade is going on already')
@@ -404,6 +449,8 @@ def upgrade_brief(store):
                      'at': fnum(plan.get('at')), 'state': plan['state'],
                      'downgrade': bool(plan.get('downgrade')), 'drain_s': UPGRADE_DRAIN_S,
                      'ended': 0 if plan['state'] == 'running' else last, 'steps': rows}
+                if plan.get('stuck'):
+                    v['stuck'] = plan['stuck']          # why a node never began (1.0.370)
     except Exception:                                   # noqa: BLE001
         v = UPG_BRIEF['v']
     UPG_BRIEF['v'] = v

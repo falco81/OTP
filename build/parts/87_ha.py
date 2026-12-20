@@ -1337,6 +1337,15 @@ def ha_conninfo(host, port, name, user, password):
         q(host), int(port), q(name), q(user), q(password), tls)
 
 
+def ha_conninfo_self(port, name, user, password):
+    """This node's own database over 127.0.0.1 (1.0.370): what the other node's subscription to it
+    is tried with from here - the account's password and the database, not the way to it."""
+    def q(v):
+        return "'%s'" % str(v).replace('\\', '\\\\').replace("'", "\\'")
+    return 'host=127.0.0.1 port=%d dbname=%s user=%s password=%s sslmode=prefer' % (
+        int(port), q(name), q(user), q(password))
+
+
 def ha_drop_sub(db, sub):
     """A subscription taken away without asking the other side for its slot
     (which may be gone with a lost node) - under its name now or before."""
@@ -1447,10 +1456,12 @@ def ha_wait_copied(db, sub, say, seconds=3600):
     raise ValueError('the copy from the other node did not finish in %d s' % seconds)
 
 
-def ha_subscribe(db, sub, conninfo, copy_data):
+def ha_subscribe(db, sub, conninfo, copy_data, probe=None):
     """A subscription made on `db`. The statement carries the password of
     the account in its conninfo, so it is kept out of PostgreSQL's log for
-    the session, and out of any error that comes back."""
+    the session, and out of any error that comes back. `probe` (1.0.370): the
+    connection tried first, when the subscription is the other node's - made
+    there, it connects from there, never from here."""
     # Tried from here first (1.0.44): the SETs below need a superuser, which
     # the otp account is not, so a CREATE SUBSCRIPTION that fails - the
     # other node unreachable, a wrong password - would be written to
@@ -1458,16 +1469,24 @@ def ha_subscribe(db, sub, conninfo, copy_data):
     # sent.
     try:
         import psycopg2
-        probe = psycopg2.connect(conninfo + ' connect_timeout=10')
-        probe.close()
+        c = psycopg2.connect((probe or conninfo) + ' connect_timeout=10')
+        c.close()
     except ImportError:
         pass
     except Exception as e:                              # noqa: BLE001
         said = scrub_secret(' '.join(str(e).split())[:400])
-        why = pg_reach_why(said)
-        raise ValueError('the other node\'s database cannot be reached from here, so the '
-                         'subscription %s was not made: %s%s'
-                         % (sub, said, '' if why == said else ' - ' + why))
+        # This node's own database tried for the other node's subscription (1.0.370): only the
+        # account's password and the database count - how this machine reaches itself does not
+        # say how the other one will.
+        if probe and not re.search(r'password authentication failed|does not exist|'
+                                   r'role .* is not permitted', said, re.I):
+            said = ''
+        if said:
+            why = pg_reach_why(said)
+            raise ValueError('the %s database cannot be reached%s, so the subscription %s was not '
+                             'made: %s%s' % ('this node\'s own' if probe else 'other node\'s',
+                                             '' if probe else ' from here', sub, said,
+                                             '' if why == said else ' - ' + why))
     for quiet in ("SET log_statement = 'none'", "SET log_min_error_statement = 'panic'"):
         try:
             db.run(quiet)
@@ -1565,7 +1584,7 @@ def _ha_rebuild(local, remote, my_slot, peer_slot, my_host, my_port, peer_host, 
         # was written in between never went over.
         say('the other node takes this one\'s rows from now on')
         ha_subscribe(remote, mine_on_peer, ha_conninfo(my_host, my_port, name, user, password),
-                     copy_data=False)
+                     copy_data=False, probe=ha_conninfo_self(my_port, name, user, password))
         if kept_once:
             # Written after the other node takes this one's rows again: they reach it too.
             sql = 'INSERT INTO token_once (k, node, ts) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
@@ -1659,9 +1678,363 @@ def ha_repl_state(store):
     healthy = bool(out['incoming']) and all(x['enabled'] and x['running'] for x in
                                             out['incoming']) and bool(out['outgoing']) and \
         all(x['wal_status'] not in ('lost',) for x in out['outgoing'])
-    out['healthy'] = healthy
+    # What goes out and is not taken (1.0.370): counted after a grace - the other node restarting is
+    # not it - and a slot PostgreSQL itself cannot read from is broken, whatever the rest says.
+    stalled = []
+    # The other node by its name in what is said (1.0.370): "rebuild 192.168.42.33" reads worse.
+    try:
+        out['peer_name'] = next((n['name'] for n in ha_nodes(store) if not n.get('me')), '') or out['peer']
+    except Exception:                                   # noqa: BLE001
+        out['peer_name'] = out['peer']
+    try:
+        now_m = time.monotonic()
+        broken = repl_broken_known(store)
+        for x in out['outgoing']:
+            nm = x.get('name') or ''
+            if x.get('active'):
+                REPL_IDLE.pop(nm, None)
+            elif not out.get('trouble'):
+                REPL_IDLE.setdefault(nm, now_m)
+            x['idle_s'] = int(now_m - REPL_IDLE[nm]) if nm in REPL_IDLE else 0
+            if broken.get(nm):
+                x['broken'] = broken[nm]
+                stalled.append({'dir': 'out', 'name': nm, 'broken': True,
+                                'words': 'what this node writes cannot be read for %s: %s'
+                                         % (out['peer_name'] or 'the other node', broken[nm].get('why') or '')})
+            elif x['idle_s'] >= REPL_IDLE_GRACE_S:
+                stalled.append({'dir': 'out', 'name': nm,
+                                'words': '%s has not taken what this node writes for %s'
+                                         % (out['peer_name'] or 'the other node', human_span(x['idle_s']))})
+        for x in out['incoming']:
+            nm = x.get('name') or ''
+            if broken.get(nm):
+                x['broken'] = broken[nm]
+            if not (x.get('enabled') and x.get('running')):
+                stalled.append({'dir': 'in', 'name': nm, 'broken': bool(broken.get(nm)),
+                                'words': ('what %s writes does not come here: %s' % (
+                                    out['peer_name'] or 'the other node', broken[nm].get('why') or ''))
+                                if broken.get(nm) else
+                                ('what %s writes does not come here (%s)' % (
+                                    out['peer_name'] or 'the other node',
+                                    'paused' if not x.get('enabled') else 'not running'))})
+    except Exception:                                   # noqa: BLE001
+        pass
+    out['stalled'] = stalled
+    out['broken'] = [x for x in stalled if x.get('broken')]
+    out['healthy'] = healthy and not stalled
     out['lost'] = any(x.get('wal_status') == 'lost' for x in out['outgoing'])
     return out
+
+
+# ---- a slot not taken, and one PostgreSQL cannot read from (1.0.370) ------------------------------
+REPL_IDLE = {}                    # slot: when it was first seen not taken (monotonic), this process
+REPL_IDLE_GRACE_S = int(os.environ.get('OTP_REPL_IDLE_GRACE_S') or 180)
+REPL_PROBE_EVERY_S = int(os.environ.get('OTP_REPL_PROBE_EVERY_S') or 600)
+REPL_PROBE = {'at': {}, 'last': 0.0}
+REPL_BROKEN = {}                  # slot: {'slot', 'at', 'why', 'publisher', 'subscriber'} - found here
+# What PostgreSQL says when the write-ahead log a slot stands in is gone or cannot be read: nothing
+# but a rebuild of the node that takes from it ends it.
+REPL_BROKEN_RE = re.compile(
+    r'could not find record (?:while sending logically-decoded data|for logical decoding)|invalid record length at|'
+    r'invalid magic number|incorrect resource manager data checksum|invalid resource manager ID|'
+    r'record with incorrect prev-link|unexpected pageaddr|contrecord is requested|'
+    r'requested WAL segment \S+ has already been removed|could not read from (?:log segment|file)|'
+    r'can no longer get changes from replication slot|cannot read from logical replication slot',
+    re.I)
+
+
+def repl_broken_known(store=None):
+    """The broken slots known here: found by this node (its own slots), or said by the other node in
+    its health row (1.0.370) - the subscription here takes from a slot there."""
+    out = {k: dict(v) for k, v in REPL_BROKEN.items()}
+    if store is None:
+        return out
+    try:
+        me = node_name()
+        for nm, b in REPL_BROKEN_FAR.items():
+            if nm not in out and time.time() - fnum(b.get('read_at')) < 900:
+                out[nm] = dict(b)
+        for r in store.db.rows("SELECT k, v FROM meta WHERE substr(k, 1, 12) = 'host:health:'"):
+            if r['k'] == 'host:health:' + me and REPL_PROBE['last']:
+                continue                # the daemon: its own word is REPL_BROKEN, fresher
+            row = json_obj(r.get('v')) or {}
+            for nm, b in (odict(row.get('repl_broken')) or {}).items():
+                if isinstance(b, dict) and nm not in out:
+                    out[nm] = dict(b)
+    except Exception:                                   # noqa: BLE001
+        pass
+    return out
+
+
+def repl_slot_probe(store, force=False):
+    """This node's slots looked at, every minute at most (the daemon's loop): one not taken for
+    REPL_IDLE_GRACE_S, with the other node alive, has its first change read - peeked, so nothing is
+    moved on - every REPL_PROBE_EVERY_S. PostgreSQL refusing it with one of REPL_BROKEN_RE makes it
+    broken; read, or taken again, makes it well. Returns REPL_BROKEN."""
+    if CONFIG.get('ha_mode') != 'replicated' or store.db.engine != 'postgres':
+        return REPL_BROKEN
+    now_m = time.monotonic()
+    if not force and now_m - REPL_PROBE['last'] < 60:
+        return REPL_BROKEN
+    REPL_PROBE['last'] = now_m
+    rows = store.db.rows("SELECT slot_name AS name, active, wal_status FROM pg_replication_slots "
+                         "WHERE slot_name LIKE 'o__!_from!_%' ESCAPE '!' "
+                         "AND database = current_database()")
+    names = set()
+    peer = (CONFIG.get('ha_peer') or '')
+    try:
+        others = [n for n in ha_nodes(store) if not n.get('me')]
+    except Exception:                                   # noqa: BLE001
+        others = []
+    alive = any(n.get('alive') for n in others)
+    peer_name = (others[0].get('name') if others else '') or peer or 'the other node'
+    for r in rows:
+        nm = r['name']
+        names.add(nm)
+        if r.get('active'):
+            REPL_IDLE.pop(nm, None)
+            if nm in REPL_BROKEN:
+                repl_broken_clear(store, nm, 'taken again')
+            continue
+        REPL_IDLE.setdefault(nm, now_m)
+        if not force and now_m - REPL_IDLE[nm] < REPL_IDLE_GRACE_S:
+            continue
+        if not force and now_m - REPL_PROBE['at'].get(nm, -1e12) < REPL_PROBE_EVERY_S:
+            continue
+        if not alive and not force:
+            continue                    # nobody there to take it: not taken is no wonder
+        REPL_PROBE['at'][nm] = now_m
+        err = ''
+        try:
+            # Read through, from where the other stands up to 64 MB on: stopped at the first change
+            # (upto_nchanges 1) it never reached the record the storage lost, and said all was well.
+            store.db.value("SELECT count(*) FROM pg_logical_slot_peek_binary_changes(?, "
+                           "(SELECT LEAST(pg_current_wal_lsn(), restart_lsn + 67108864) "
+                           "FROM pg_replication_slots WHERE slot_name = ?), NULL, "
+                           "'proto_version', '1', 'publication_names', ?)", (nm, nm, HA_PUB))
+        except Exception as e:                          # noqa: BLE001
+            err = ' '.join(str(e).split())[:400]
+        if err and REPL_BROKEN_RE.search(err):
+            repl_broken_set(store, nm, scrub_secret(err), peer_name)
+        elif not err and nm in REPL_BROKEN:
+            repl_broken_clear(store, nm, 'read again')
+    for nm in [k for k in REPL_BROKEN if k not in names]:
+        repl_broken_clear(store, nm, 'the slot is gone (made afresh)')
+    try:
+        repl_far_look(store)
+    except Exception:                                   # noqa: BLE001
+        pass
+    return REPL_BROKEN
+
+
+REPL_BROKEN_FAR = {}              # subscription: what the other node found, read from its database
+REPL_FAR = {'at': -1e12}
+
+
+def repl_far_look(store, force=False):
+    """What comes in does not go for REPL_IDLE_GRACE_S (1.0.370): the other node's health row read
+    from its own database - replication from it is what does not bring it - every 2 min at most."""
+    inc = store.db.rows('SELECT s.subname AS name, st.pid AS pid FROM pg_subscription s '
+                        'LEFT JOIN pg_stat_subscription st ON st.subid = s.oid AND st.relid IS NULL '
+                        'WHERE s.subdbid = (SELECT oid FROM pg_database WHERE datname = current_database())')
+    now_m = time.monotonic()
+    down = []
+    for r in inc:
+        k = 'in:' + r['name']
+        if r.get('pid'):
+            REPL_IDLE.pop(k, None)
+            REPL_BROKEN_FAR.pop(r['name'], None)
+        else:
+            REPL_IDLE.setdefault(k, now_m)
+            if force or now_m - REPL_IDLE[k] >= REPL_IDLE_GRACE_S:
+                down.append(r['name'])
+    if not down or (not force and now_m - REPL_FAR['at'] < 120):
+        return REPL_BROKEN_FAR
+    REPL_FAR['at'] = now_m
+    far = ha_peer_db()
+    try:
+        for r in far.rows("SELECT k, v FROM meta WHERE substr(k, 1, 12) = 'host:health:'"):
+            row = json_obj(r.get('v')) or {}
+            for nm, b in (odict(row.get('repl_broken')) or {}).items():
+                if nm in down and isinstance(b, dict):
+                    REPL_BROKEN_FAR[nm] = dict(b, read_at=time.time())
+    finally:
+        far.close()
+    for nm in list(REPL_BROKEN_FAR):
+        if nm not in down:
+            REPL_BROKEN_FAR.pop(nm, None)
+    return REPL_BROKEN_FAR
+
+
+# ---- the other node rebuilt from this one's pages (1.0.370) ------------------------------------
+REBUILD_ASK_S = 180
+
+
+def ha_rebuild_ask(store, by):
+    """The other node asked to rebuild itself from this one: written straight into its database -
+    the very replication that would bring it may be what does not go. It is taken there only when
+    what comes into it does not go (ha_rebuild_serve)."""
+    if CONFIG.get('ha_mode') != 'replicated':
+        raise ValueError('this node does not replicate')
+    others = [n for n in ha_nodes(store) if not n.get('me')]
+    if not others:
+        raise ValueError('there is no other node to rebuild')
+    peer = others[0]['name']
+    if not others[0].get('alive'):
+        raise ValueError('%s has not been heard from - it cannot rebuild itself now; when it is back, '
+                         'or on it: otp --ha-resync --yes' % peer)
+    ident = '%d-%s' % (int(time.time()), secrets.token_hex(4))
+    ask = {'by': str(by)[:100], 'from': node_name(), 'at': time.time(), 'ident': ident}
+    far = ha_peer_db()
+    try:
+        far.run('INSERT INTO meta (k, v) VALUES (?, ?)',
+                ('ha:rebuild:ask:%s:%s' % (peer, ident), json.dumps(ask)))
+    finally:
+        far.close()
+    said = {'ident': ident, 'node': peer, 'state': 'asked', 'at': time.time(), 'by': by,
+            'words': 'asked - %s takes it up within a few seconds' % peer}
+    store.set_meta('ha:rebuild:said:' + ident, json.dumps(said))
+    store.add_event('ha', '%s asked %s to rebuild itself from %s' % (by, peer, node_name()), 'warn', who=by)
+    return said
+
+
+def ha_rebuild_said(store):
+    """The latest rebuild this node asked of the other, the last hour (for the pages)."""
+    best = None
+    try:
+        for r in store.db.rows("SELECT k, v FROM meta WHERE substr(k, 1, 16) = 'ha:rebuild:said:'"):
+            one = json_obj(r.get('v')) or {}
+            if time.time() - fnum(one.get('at')) > 3600:
+                continue
+            if best is None or fnum(one.get('asked_at') or one.get('at')) > fnum(best.get('asked_at') or best.get('at')):
+                best = one
+    except Exception:                                   # noqa: BLE001
+        return None
+    return best
+
+
+def _rebuild_tell(ident, said):
+    """How the rebuild goes, written into the asking node's database (it is the other node)."""
+    try:
+        far = ha_peer_db()
+    except Exception:                                   # noqa: BLE001
+        return
+    try:
+        far.upsert('meta', 'k', {'k': 'ha:rebuild:said:' + ident, 'v': json.dumps(said, default=str)})
+    except Exception:                                   # noqa: BLE001
+        pass
+    finally:
+        try:
+            far.close()
+        except Exception:                               # noqa: BLE001
+            pass
+
+
+def ha_rebuild_serve(daemon):
+    """A rebuild the other node asked of this one: taken once, fresh, and only when what comes in
+    here does not go - a node that takes the other's rows as it should is not emptied on a word
+    from the other's database."""
+    store = daemon.store
+    me = node_name()
+    lo = 'ha:rebuild:ask:%s:' % me
+    rows = [r for r in store.db.rows('SELECT k, v FROM meta WHERE substr(k, 1, %d) = ?' % len(lo), (lo,))
+            if r['k'].startswith(lo)]
+    for r in rows:
+        store.drop_meta(r['k'])
+        ask = json_obj(r.get('v')) or {}
+        ident = str(ask.get('ident') or r['k'].rsplit(':', 1)[1])[:40]
+        base = {'ident': ident, 'node': me, 'by': ask.get('by'), 'asked_at': fnum(ask.get('at'))}
+        if time.time() - fnum(ask.get('at')) > REBUILD_ASK_S:
+            continue
+        rep = ha_repl_state(store)
+        inc = rep.get('incoming') or []
+        flowing = inc and all(x.get('enabled') and x.get('running') and not x.get('broken') for x in inc)
+        if flowing:
+            _rebuild_tell(ident, dict(base, state='refused', at=time.time(),
+                                      words='%s takes the rows of %s as it should - not rebuilt on a word '
+                                            'from there. If it is meant, rebuild it on its own pages.'
+                                            % (me, ask.get('from') or 'the other node')))
+            store.add_event('ha', 'a rebuild of %s asked by %s on %s was not done: what comes in from it '
+                                  'goes as it should' % (me, ask.get('by'), ask.get('from')), 'warn')
+            continue
+        who = '%s on %s' % (ask.get('by') or '?', ask.get('from') or 'the other node')
+        try:
+            ha_resync_job(store, who)
+        except ValueError as e:
+            _rebuild_tell(ident, dict(base, state='failed', at=time.time(), words=str(e)[:300]))
+            continue
+        _rebuild_tell(ident, dict(base, state='running', at=time.time(), words='begun on %s' % me))
+
+        def follow(ident=ident, base=base):
+            last = None
+            while True:
+                time.sleep(2)
+                j = dict(DB_JOB)
+                said = dict(base, at=time.time(),
+                            state='running' if j.get('running') else ('failed' if j.get('error') else 'done'),
+                            done=int(j.get('done') or 0), whole=int(j.get('whole') or 0),
+                            words=str(j.get('error') or j.get('says') or '')[:300])
+                if said != last:
+                    _rebuild_tell(ident, said)
+                    last = said
+                if not j.get('running'):
+                    return
+        threading.Thread(target=follow, name='rebuild-tell', daemon=True).start()
+
+
+# ---- the data checksums of PostgreSQL (1.0.370) ------------------------------------------------
+PG_SUMS = {'at': -1e12, 'v': None}
+
+
+def pg_checksums_state(store):
+    """Whether this node's PostgreSQL checks each page it reads against a checksum: a page the
+    storage changed under it is said as an error instead of read as it is. Every 10 min at most."""
+    if store.db.engine != 'postgres':
+        return None
+    if time.monotonic() - PG_SUMS['at'] < 600 and PG_SUMS['v']:
+        return PG_SUMS['v']
+    on = str(store.db.value('SHOW data_checksums') or '').strip().lower() == 'on'
+    try:
+        size = int(store.db.value('SELECT pg_database_size(current_database())') or 0)
+    except Exception:                                   # noqa: BLE001
+        size = 0
+    try:
+        fails = int(store.db.value('SELECT COALESCE(checksum_failures, 0) FROM pg_stat_database '
+                                   'WHERE datname = current_database()') or 0)
+    except Exception:                                   # noqa: BLE001
+        fails = 0
+    PG_SUMS.update(at=time.monotonic(), v={'on': on, 'size': size, 'failures': fails,
+                                           'here': not db_agent_here(), 'at': time.time()})
+    return PG_SUMS['v']
+
+
+def repl_broken_set(store, slot, why, peer_name):
+    first = slot not in REPL_BROKEN
+    REPL_BROKEN[slot] = {'slot': slot, 'at': (REPL_BROKEN.get(slot) or {}).get('at') or time.time(),
+                         'seen': time.time(), 'why': str(why)[:400], 'publisher': node_name(),
+                         'subscriber': peer_name}
+    if first:
+        log('replication to %s is broken: %s' % (peer_name, why), 'error')
+        try:
+            store.add_event('ha', 'the replication from %s to %s is broken: PostgreSQL on %s cannot '
+                                  'read its own log where %s stands (%s) - nothing comes over until '
+                                  '%s is rebuilt from %s (Settings → High availability, or on %s: '
+                                  'otp --ha-resync --yes)' % (
+                                      node_name(), peer_name, node_name(), peer_name, why[:200],
+                                      peer_name, node_name(), peer_name), 'bad')
+        except Exception:                               # noqa: BLE001
+            pass
+
+
+def repl_broken_clear(store, slot, how):
+    was = REPL_BROKEN.pop(slot, None)
+    if was:
+        log('replication to %s is well again (%s)' % (was.get('subscriber'), how), 'info')
+        try:
+            store.add_event('ha', 'the replication from %s to %s goes again (%s)' % (
+                node_name(), was.get('subscriber') or '?', how), 'info')
+        except Exception:                               # noqa: BLE001
+            pass
 
 
 def ha_peer_columns():

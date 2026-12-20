@@ -2321,6 +2321,9 @@ def ha_planned_away(store):
     return out
 
 
+REPL_ERR_EVENT_EVERY_S = int(os.environ.get('OTP_REPL_ERR_EVENT_EVERY_S') or 1800)
+
+
 def ha_watch_tick(store):
     me = node_name()
     if not CONFIG.get('ha_mode'):
@@ -2386,9 +2389,19 @@ def ha_watch_tick(store):
         was = HA_SEEN.get('err:' + name)
         HA_SEEN['err:' + name] = errs
         if was is not None and errs > was:
-            store.add_event('ha', 'replication coming in (%s): %d new error(s), %d in all - '
-                                  'Settings - High availability - the errors say what'
-                                  % (name, errs - was, errs), 'bad')
+            # Said at once, then at most every 30 min with what came meanwhile (1.0.370): an error
+            # that comes back every 5 s wrote 17 000 lines in a day and hid everything else.
+            HA_SEEN['errnew:' + name] = HA_SEEN.get('errnew:' + name, 0) + errs - was
+            if time.time() - fnum(HA_SEEN.get('errsaid:' + name)) >= REPL_ERR_EVENT_EVERY_S:
+                new = HA_SEEN.pop('errnew:' + name, 0)
+                HA_SEEN['errsaid:' + name] = time.time()
+                br = x.get('broken') or {}
+                store.add_event('ha', 'replication coming in (%s): %d new error(s), %d in all%s - '
+                                      'Settings - High availability - the errors say what'
+                                      % (name, new, errs, ('; it is broken: %s - rebuild this node from '
+                                                           'the other' % str(br.get('why') or '')[:200])
+                                         if br else (' (said again in 30 min at most while it goes on)'
+                                                     if new == 1 else '')), 'bad')
     for x in r.get('outgoing') or []:
         _ha_change(store, 'out:' + x['name'], x.get('wal_status') or '',
                    'replication going out (%s): %s' % (x['name'], {

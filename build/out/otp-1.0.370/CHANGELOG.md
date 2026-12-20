@@ -4,6 +4,48 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.370 — 2026-12-20
+
+### A replication that is broken is found, said once, and put right from either node
+
+- A node's storage that lost a write PostgreSQL had been told was safe - after a clean
+  shutdown of every VM for a switch swap, on a user's cluster - left a hole in that node's log
+  exactly where the other node stood. PostgreSQL said *could not find record while sending
+  logically-decoded data* every 5 s for a day; otp counted the replication as running, wrote
+  *1 new error(s)* to the log every 5 s, and an upgrade started over it waited for good.
+- A slot not taken for 3 min, with the other node alive, is now read through (peeked, nothing
+  moved on); the words of a lost record make it **broken**. Both nodes say so: a red card on
+  Settings → High availability with both directions drawn and what PostgreSQL said, the rows
+  (*broken - rebuild …*, *not taken for 12 min*), `otp --ha-status`, one event, one alert -
+  and the errors coming in once, then at most every 30 min with their count.
+- **Rebuild B from A…** on A's pages asks B to rebuild itself and shows how it goes. B does it
+  only when what comes into it really does not go; otherwise it refuses and says so.
+- Replication broken, or not taken for 3 min, no longer counts as healthy: an upgrade is not
+  started over it.
+- *Errors - what?* said such a line needed nothing - it ended in *could not receive data from
+  WAL stream*. It says BROKEN now, and how to put it right.
+
+### The rebuild of a node no longer stops at its last step on pg_hba.conf
+
+- `otp --ha-resync` (and the button) tried the other node's subscription to this node from
+  this node, over its own address - refused by a `pg_hba.conf` that lets in only the other
+  node, and the rebuild stopped with one direction missing. It is tried over 127.0.0.1 now,
+  where only the account's password and the database count. A `pg_hba.conf` line added for the
+  node's own address as a way round can be taken out.
+
+### An upgrade says why a node never began
+
+- After 2 min, the band and the plan say why the node whose turn it is has not begun - the
+  replication to it broken, not taken, the node not heard from - and that nothing was changed
+  yet, with the way to Settings → High availability.
+
+### Data checksums, on each node in turn
+
+- Settings → The database → *Data checksums*: on or off for each node, the size, any page the
+  storage changed. `otp --pg-checksums` says it; `sudo otp --pg-checksums on --yes` switches
+  them on - in a cluster one node at a time, in maintenance, the other answering RADIUS.
+- Nothing changes until it is run. docs/the-database.md, docs/high-availability.md.
+
 ## 1.0.369 — 2026-12-17
 
 ### A realm says which states of an account it refuses, one by one
