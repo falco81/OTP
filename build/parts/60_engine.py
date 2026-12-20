@@ -751,6 +751,7 @@ class Directory(object):
             return None
         if not nested:                  # memberOf, read with the account: nothing more asked
             return group_matches(wanted, self.groups_of(entry, False), self)
+        failed = None
         for one in wanted:
             said = str(one.get('group') if isinstance(one, dict) else one).strip()
             if not said:
@@ -766,10 +767,16 @@ class Directory(object):
                 except LdapError as e:
                     log_sparing('group-dns', 'the group %s could not be looked up in %s: %s'
                                 % (said, self.name, e), 'warn')
+                    failed = failed or LdapError('the group %s could not be looked up: %s'
+                                                 % (said, e), getattr(e, 'code', None))
                     dns = []
             for g in dns:
                 if self.in_group(entry, g):
                     return one
+        if failed:
+            # In none of those read, one not read (1.0.372): not 'in none of the groups' - an
+            # administrator was signed out everywhere for a group the directory would not look up.
+            raise failed
         return None
 
     def in_group(self, entry, group):

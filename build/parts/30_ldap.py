@@ -968,6 +968,12 @@ class Ldap(object):
                     continue
                 elif tag == 0x65:                      # searchResDone
                     code, said = self._result_of(body)
+                    if code == LDAP_NO_SUCH_OBJECT and scope != 0:
+                        # The search base itself is not there (an OU renamed, a typo): not
+                        # 'nobody is called so' - every owner would be gone from the directory
+                        # (1.0.372). An entry asked of by its own DN (scope 0) may well be gone.
+                        raise LdapError('the search base %s is not in the directory' % base[:200],
+                                        code)
                     if code not in (LDAP_OK, 4, LDAP_NO_SUCH_OBJECT):
                         if code in LDAP_SAY_FIRST:      # LDAP signing asked for (1.0.267)
                             raise LdapError(LDAP_SAYS[code], code, detail='%s (result %d)' % (said, code)

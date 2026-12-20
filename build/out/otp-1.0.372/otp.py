@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.371'
+__version__ = '1.0.372'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -6651,6 +6651,12 @@ class Ldap(object):
                     continue
                 elif tag == 0x65:                      # searchResDone
                     code, said = self._result_of(body)
+                    if code == LDAP_NO_SUCH_OBJECT and scope != 0:
+                        # The search base itself is not there (an OU renamed, a typo): not
+                        # 'nobody is called so' - every owner would be gone from the directory
+                        # (1.0.372). An entry asked of by its own DN (scope 0) may well be gone.
+                        raise LdapError('the search base %s is not in the directory' % base[:200],
+                                        code)
                     if code not in (LDAP_OK, 4, LDAP_NO_SUCH_OBJECT):
                         if code in LDAP_SAY_FIRST:      # LDAP signing asked for (1.0.267)
                             raise LdapError(LDAP_SAYS[code], code, detail='%s (result %d)' % (said, code)
@@ -11558,6 +11564,7 @@ class Directory(object):
             return None
         if not nested:                  # memberOf, read with the account: nothing more asked
             return group_matches(wanted, self.groups_of(entry, False), self)
+        failed = None
         for one in wanted:
             said = str(one.get('group') if isinstance(one, dict) else one).strip()
             if not said:
@@ -11573,10 +11580,16 @@ class Directory(object):
                 except LdapError as e:
                     log_sparing('group-dns', 'the group %s could not be looked up in %s: %s'
                                 % (said, self.name, e), 'warn')
+                    failed = failed or LdapError('the group %s could not be looked up: %s'
+                                                 % (said, e), getattr(e, 'code', None))
                     dns = []
             for g in dns:
                 if self.in_group(entry, g):
                     return one
+        if failed:
+            # In none of those read, one not read (1.0.372): not 'in none of the groups' - an
+            # administrator was signed out everywhere for a group the directory would not look up.
+            raise failed
         return None
 
     def in_group(self, entry, group):
@@ -18972,7 +18985,9 @@ class Daemon(object):
                 done['trouble'] += 1
                 continue
             try:
-                entry = ad.find_user(name, lookup)
+                # under the realm's other suffixes too, as RADIUS finds them (1.0.372): a token
+                # novak@dpmo.cz whose UPN is novak@dpmo.local was 'gone from the directory'
+                entry = Authenticator.find_person(ad, name, lookup, realm)
             except Exception:                           # noqa: BLE001
                 # Not reached: the rest of its tokens are not asked of it now
                 # - every one would wait out the same timeout.
@@ -19030,7 +19045,9 @@ class Daemon(object):
             if lookup not in ('upn', 'sam'):
                 lookup = 'upn' if '@' in name else 'sam'
             try:
-                entry = ad.find_user(name, lookup)
+                # under the realm's other suffixes too, as RADIUS finds them (1.0.372): a token
+                # novak@dpmo.cz whose UPN is novak@dpmo.local was 'gone from the directory'
+                entry = Authenticator.find_person(ad, name, lookup, realm)
             except Exception:                           # noqa: BLE001
                 dead.add(ad.name)
                 got['trouble'] += 1
@@ -19042,19 +19059,24 @@ class Daemon(object):
         return got
 
     DIR_STATE_LOCK = threading.Lock()
-    DIR_STATE_DONE = [0]        # looks ended since the start (1.0.367): "Look now" knows its own is over
+    DIR_STATE_DONE = [0]        # looks asked for, ended since the start (1.0.367, 1.0.372)
 
     def dir_states(self, by='', quiet=True, force=False):
         """Each token's owner as the directory of its realm has them now (1.0.344): gone from it,
         the account switched off, locked out, its password or the account itself expired. Kept in
         meta as dirstate:<name> {f: the flags, at}; a directory not reached keeps what was known
         (never taken for gone); a token whose realm has no directory has none."""
-        if not self.DIR_STATE_LOCK.acquire(blocking=False):
-            return None                                 # one look at a time
+        # One look at a time. A look asked for ("Look now") waits for the one running (1.0.372):
+        # given up, it left the hour's look - which skips owners looked at lately - to end the
+        # page's wait, and those were never looked at again.
+        if not (self.DIR_STATE_LOCK.acquire(timeout=3600) if force else
+                self.DIR_STATE_LOCK.acquire(blocking=False)):
+            return None
         try:
             return self._dir_states(by, quiet, force)
         finally:
-            self.DIR_STATE_DONE[0] += 1
+            if force:
+                self.DIR_STATE_DONE[0] += 1             # the looks asked for, ended (1.0.372)
             self.DIR_STATE_LOCK.release()
 
     def _dir_states(self, by, quiet, force):
@@ -19092,7 +19114,9 @@ class Daemon(object):
             # never feel it.
             time.sleep(0.1)
             try:
-                entry = ad.find_user(name, lookup)
+                # under the realm's other suffixes too, as RADIUS finds them (1.0.372): a token
+                # novak@dpmo.cz whose UPN is novak@dpmo.local was 'gone from the directory'
+                entry = Authenticator.find_person(ad, name, lookup, realm)
             except Exception:                           # noqa: BLE001
                 dead.add(ad.name)
                 got['trouble'] += 1
@@ -29034,7 +29058,8 @@ def ha_repl_state(store):
             nm = x.get('name') or ''
             if broken.get(nm):
                 x['broken'] = broken[nm]
-            if not (x.get('enabled') and x.get('running')):
+            # broken, it is stalled though its worker runs a moment every few seconds (1.0.372)
+            if broken.get(nm) or not (x.get('enabled') and x.get('running')):
                 stalled.append({'dir': 'in', 'name': nm, 'broken': bool(broken.get(nm)),
                                 'words': ('what %s writes does not come here: %s' % (
                                     out['peer_name'] or 'the other node', broken[nm].get('why') or ''))
@@ -29102,7 +29127,8 @@ def repl_slot_probe(store, force=False):
     if not force and now_m - REPL_PROBE['last'] < 60:
         return REPL_BROKEN
     REPL_PROBE['last'] = now_m
-    rows = store.db.rows("SELECT slot_name AS name, active, wal_status FROM pg_replication_slots "
+    rows = store.db.rows("SELECT slot_name AS name, active, wal_status, "
+                         "confirmed_flush_lsn::text AS flushed FROM pg_replication_slots "
                          "WHERE slot_name LIKE 'o__!_from!_%' ESCAPE '!' "
                          "AND database = current_database()")
     names = set()
@@ -29118,7 +29144,10 @@ def repl_slot_probe(store, force=False):
         names.add(nm)
         if r.get('active'):
             REPL_IDLE.pop(nm, None)
-            if nm in REPL_BROKEN:
+            # A broken slot is taken a moment every few seconds - the other node's worker tries
+            # again and fails at the same record (1.0.372): well only once it moved on from there.
+            if nm in REPL_BROKEN and str(r.get('flushed') or '') != \
+                    str(REPL_BROKEN[nm].get('flushed') or ''):
                 repl_broken_clear(store, nm, 'taken again')
             continue
         REPL_IDLE.setdefault(nm, now_m)
@@ -29140,7 +29169,7 @@ def repl_slot_probe(store, force=False):
         except Exception as e:                          # noqa: BLE001
             err = ' '.join(str(e).split())[:400]
         if err and REPL_BROKEN_RE.search(err):
-            repl_broken_set(store, nm, scrub_secret(err), peer_name)
+            repl_broken_set(store, nm, scrub_secret(err), peer_name, r.get('flushed'))
         elif not err and nm in REPL_BROKEN:
             repl_broken_clear(store, nm, 'read again')
     for nm in [k for k in REPL_BROKEN if k not in names]:
@@ -29168,7 +29197,10 @@ def repl_far_look(store, force=False):
         k = 'in:' + r['name']
         if r.get('pid'):
             REPL_IDLE.pop(k, None)
-            REPL_BROKEN_FAR.pop(r['name'], None)
+            if r['name'] in REPL_BROKEN_FAR:
+                # the worker is up a moment between its failures (1.0.372): what the other node
+                # says is read again, not dropped because a pid was there this second
+                down.append(r['name'])
         else:
             REPL_IDLE.setdefault(k, now_m)
             if force or now_m - REPL_IDLE[k] >= REPL_IDLE_GRACE_S:
@@ -29178,7 +29210,10 @@ def repl_far_look(store, force=False):
     REPL_FAR['at'] = now_m
     far = ha_peer_db()
     try:
-        for r in far.rows("SELECT k, v FROM meta WHERE substr(k, 1, 12) = 'host:health:'"):
+        far_rows = far.rows("SELECT k, v FROM meta WHERE substr(k, 1, 12) = 'host:health:'")
+        for nm in down:
+            REPL_BROKEN_FAR.pop(nm, None)               # as the other node says it now
+        for r in far_rows:
             row = json_obj(r.get('v')) or {}
             for nm, b in (odict(row.get('repl_broken')) or {}).items():
                 if nm in down and isinstance(b, dict):
@@ -29270,6 +29305,10 @@ def ha_rebuild_serve(daemon):
         ident = str(ask.get('ident') or r['k'].rsplit(':', 1)[1])[:40]
         base = {'ident': ident, 'node': me, 'by': ask.get('by'), 'asked_at': fnum(ask.get('at'))}
         if time.time() - fnum(ask.get('at')) > REBUILD_ASK_S:
+            # answered all the same (1.0.372): the page said "asked" for an hour
+            _rebuild_tell(ident, dict(base, state='failed', at=time.time(),
+                                      words='the ask came too late (the clocks of the nodes differ by '
+                                            'minutes?) - ask again, or on %s: otp --ha-resync --yes' % me))
             continue
         rep = ha_repl_state(store)
         inc = rep.get('incoming') or []
@@ -29333,11 +29372,14 @@ def pg_checksums_state(store):
     return PG_SUMS['v']
 
 
-def repl_broken_set(store, slot, why, peer_name):
+def repl_broken_set(store, slot, why, peer_name, flushed=None):
     first = slot not in REPL_BROKEN
-    REPL_BROKEN[slot] = {'slot': slot, 'at': (REPL_BROKEN.get(slot) or {}).get('at') or time.time(),
+    was = REPL_BROKEN.get(slot) or {}
+    REPL_BROKEN[slot] = {'slot': slot, 'at': was.get('at') or time.time(),
                          'seen': time.time(), 'why': str(why)[:400], 'publisher': node_name(),
-                         'subscriber': peer_name}
+                         'subscriber': peer_name,
+                         # where the other node stood when it was found: taken past it is well
+                         'flushed': was.get('flushed') if was else (flushed or '')}
     if first:
         log('replication to %s is broken: %s' % (peer_name, why), 'error')
         try:
@@ -30098,12 +30140,16 @@ def upgrade_plan(store):
     if plan['state'] == 'running':
         try:
             turn = next((s for s in plan['steps'] if s.get('state') != 'done'), None)
+            # from when its turn came (1.0.372): from the plan's start, the second node was
+            # 'stuck' the moment the first was done
+            since = max([fnum(plan.get('at'))] + [fnum(s.get('at')) for s in plan['steps']
+                                                   if s.get('state') == 'done'])
             if turn and turn.get('state') in ('waiting', 'none', None) and not turn.get('said') and \
-                    time.time() - fnum(plan.get('at')) > UPGRADE_STUCK_S:
+                    time.time() - since > UPGRADE_STUCK_S:
                 why = upgrade_stuck_why(store, turn['name'])
                 turn['said'] = why
                 plan['stuck'] = {'node': turn['name'], 'why': why,
-                                 'for_s': int(time.time() - fnum(plan.get('at')))}
+                                 'for_s': int(time.time() - since)}
         except Exception:                               # noqa: BLE001
             pass
     return plan
@@ -40105,6 +40151,7 @@ def rootkey_again(store, scope, by):
 # run as root by that node's root helper in a unit of its own - it stops otp and PostgreSQL there, so
 # the daemon that asked for it may be gone a moment and pick it up again when it is back.
 SUMS_ASK_S = 600
+SUMS_MAX_S = 6 * 3600              # a job never runs longer (the helper's own cap)
 SUMS_MARKS = ('maint', 'stopped', 'written', 'started', 'repl', 'back')
 SUMS = {'busy': False}
 
@@ -40135,7 +40182,8 @@ def sums_busy(store):
     """The node whose checksums are being switched on now, or asked to be, or ''."""
     for n in host_nodes(store):
         r = sums_row(store, n)
-        if r.get('state') == 'running' and time.time() - fnum(r.get('at')) < 1800:
+        # from its start, not its last word (1.0.372): a job killed went on saying 'running'
+        if r.get('state') == 'running' and time.time() - fnum(r.get('began') or r.get('at')) < SUMS_MAX_S:
             return n
         if sums_asks(store, n):
             return n
@@ -40214,6 +40262,17 @@ def sums_tick(daemon):
     row = sums_row(store, me)
     if row.get('state') == 'running':
         got = _sums_read()
+        began = fnum(row.get('began'))
+        if began and (began < boot_time() or time.time() - began > SUMS_MAX_S):
+            # its unit cannot outlive a restart, nor run this long (1.0.372): it held the cluster
+            # 'busy' (no upgrade, no update) and the node in maintenance for good
+            sums_put(store, row, state='failed', ended=time.time(),
+                     said='the work on %s ended without a word (the machine restarted, or it was '
+                          'stopped) - %s may still be in maintenance: otp --pg-checksums, then '
+                          'otp --maintenance off' % (me, me))
+            store.add_event('settings', 'the data checksums of %s: the work ended without a word '
+                                        '(restarted or stopped)' % me, 'bad')
+            return
         if got.get('id') != row.get('job'):
             if time.time() - fnum(row.get('began')) > 900:
                 sums_put(store, row, state='failed', ended=time.time(),
@@ -40248,7 +40307,9 @@ def _sums_go(daemon, a):
         try:
             got = root_ask('pgsums.ask', 'pgsums.ans', {'do': 'run', 'by': by}, 60)
             sums_put(store, dict(base, state='running', job=str(got.get('job') or '')))
-        except ValueError as e:
+        except (ValueError, OSError) as e:
+            # OSError too (1.0.372): the helper's folder not there, and the same ask went out
+            # again every few seconds for ten minutes
             sums_put(store, dict(base, state='failed', ended=time.time(), said=str(e)[:400]))
             store.add_event('settings', 'the data checksums of %s could not be switched on: %s' % (me, e), 'bad')
     except Exception as e:                              # noqa: BLE001
@@ -40262,11 +40323,15 @@ def sums_jobs(store):
     out = {}
     for n in host_nodes(store):
         r = sums_row(store, n)
-        if sums_asks(store, n):
-            r = {'state': 'asked', 'at': time.time()}
+        asks = sums_asks(store, n)
+        if asks:
+            a = asks[0]
+            # the ask's own time and who asked: the page counts from it (was: now, so 0 s)
+            r = {'state': 'asked', 'at': fnum(a.get('at')) or time.time(), 'by': a.get('by'),
+                 'from': a.get('from')}
         if r and time.time() - fnum(r.get('ended') or r.get('at')) < 86400:
             out[n] = {k: r.get(k) for k in ('state', 'by', 'from', 'began', 'ended', 'marks', 'lines',
-                                            'said', 'size', 'at')}
+                                            'said', 'size', 'size_words', 'at')}
     return out
 
 
@@ -43444,13 +43509,17 @@ def _rv_self_check(peer, prow, now):
     return None
 
 
-def _rv_peer_check(peer, ptl, now):
+def _rv_peer_check(peer, ptl, now, at=0.0):
     """Whether the OTHER node went back, by what this node saw of it before. Returns a fork
-    verdict, or None; moves `seen` on when the chain goes on as it should."""
+    verdict, or None; moves `seen` on when the chain goes on as it should. `at`: when it wrote
+    that beat - one not newer than the beat seen is an old copy (replication behind, its own
+    database not reached), never a fork (1.0.372)."""
     seen = REVERT['seen'].get(peer)
     if not isinstance(seen, dict) or seen.get('g') != ptl['g']:
-        REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h']}
+        REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h'], 'at': at}
         REVERT['fork'].pop(peer, None)          # a new chain there: rebuilt, or set aside
+        return None
+    if at and fnum(seen.get('at')) and at <= fnum(seen.get('at')):
         return None
     ss = int(fnum(seen.get('s')))
     if ptl['s'] == ss:
@@ -43463,7 +43532,7 @@ def _rv_peer_check(peer, ptl, now):
     if bad:
         return {'sig': 'fork:%s:%d' % (ptl['g'], ss), 'from_s': ss,
                 'to_s': ptl['s']}
-    REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h']}
+    REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h'], 'at': at}
     return None
 
 
@@ -43494,7 +43563,10 @@ def _revert_check(store):
         best = None
         for r in rows:
             t = _rv_tl_of(r)
-            if t and (best is None or t['g'] != best[1]['g'] or t['s'] > best[1]['s']):
+            # the newest by its own beat's time (1.0.372): a copy kept a minute could be taken
+            # for the newer of two chains, and its count behind for a fork
+            if t and (best is None or fnum(r.get('at')) > fnum(best[0].get('at')) or
+                      (fnum(r.get('at')) == fnum(best[0].get('at')) and t['s'] > best[1]['s'])):
                 best = (r, t)
         if best is None:
             continue                                    # a version before 1.0.360 there
@@ -43519,7 +43591,7 @@ def _revert_check(store):
             REVERT['fork'].pop(peer, None)              # rebuilt since, or set aside there
             f = None
         if not f:
-            v = _rv_peer_check(peer, ptl, now)
+            v = _rv_peer_check(peer, ptl, now, fnum(prow.get('at')))
             key = 'peer:' + peer
             if v is None:
                 REVERT['cand'].pop(key, None)
@@ -48735,6 +48807,8 @@ def _run(store, now, problems, jira, force):
                 continue
             cc = cfg['categories'].get(r['category']) or {}
             rep = int(cc.get('repeat_h') or 0) or int(cfg.get('repeat_h') or 0)
+            if maint:
+                continue
             if rep and now - float(t.get('said_at') or t.get('made_at') or now) >= rep * 3600 and \
                     not t.get('human_closed'):
                 words = '%s\n%s: %s' % (
@@ -48746,20 +48820,26 @@ def _run(store, now, problems, jira, force):
                     _log(store, 'trial', 'would comment %s: still there' % t['ticket'], r['key'],
                          t['ticket'], r['category'], r['level'])
                 else:
-                    if _human_closed(J(), cfg, t):
-                        t['human_closed'] = True
-                        _log(store, 'left', '%s was closed in Jira while it lasts - left '
-                             'closed until it is over' % t['ticket'], r['key'], t['ticket'],
-                             r['category'], r['level'], t.get('url', ''))
-                    else:
-                        J().comment(t['ticket'], words, t.get('how') or cfg['how'])
-                        if cfg.get('attach_log', True) and cfg.get('attach_comments'):
-                            _attach(store, cfg, J(), t['ticket'], t.get('how') or cfg['how'],
-                                    dict(problems[r['key']], key=r['key'], category=r['category'],
-                                         since=r['since']), lang)
-                        _log(store, 'comment', 'still there', r['key'], t['ticket'],
-                             r['category'], r['level'], t.get('url', ''))
-                        res['commented'] += 1
+                    try:
+                        if cfg.get('leave_human_closed', True) and _human_closed(J(), cfg, t):
+                            t['human_closed'] = True
+                            _log(store, 'left', '%s was closed in Jira while it lasts - left '
+                                 'closed until it is over' % t['ticket'], r['key'], t['ticket'],
+                                 r['category'], r['level'], t.get('url', ''))
+                        else:
+                            J().comment(t['ticket'], words, t.get('how') or cfg['how'])
+                            if cfg.get('attach_log', True) and cfg.get('attach_comments'):
+                                _attach(store, cfg, J(), t['ticket'], t.get('how') or cfg['how'],
+                                        dict(problems[r['key']], key=r['key'],
+                                             category=r['category'], since=r['since']), lang)
+                            _log(store, 'comment', 'still there', r['key'], t['ticket'],
+                                 r['category'], r['level'], t.get('url', ''))
+                            res['commented'] += 1
+                    except JiraError as e:
+                        if not _soft(e):
+                            raise
+                        _log(store, 'error', 'the comment on %s was refused: %s' % (t['ticket'], e),
+                             r['key'], t['ticket'], r['category'], r['level'], t.get('url', ''))
                 t['said_at'] = now
         # 2. tickets whose problem is over: after G minutes gone, comment and transition
         gone_after = int(cfg.get('resolve_after_min') or 0) * 60
@@ -48767,6 +48847,13 @@ def _run(store, now, problems, jira, force):
         for k in list(st['tickets']):
             t = st['tickets'][k]
             if k in problems:
+                continue
+            if maint:
+                # a node in maintenance or being upgraded: what it hid is not over
+                t.pop('gone_at', None)
+                continue
+            if trial and t.get('ticket') != 'TRIAL':
+                # a real ticket of the live days: the trial says nothing to it and keeps it
                 continue
             t.setdefault('gone_at', now)
             if now - float(t['gone_at']) < gone_after:
@@ -48776,7 +48863,13 @@ def _run(store, now, problems, jira, force):
                 continue
             cat = t.get('category') or category_of(k)
             cc = cfg['categories'].get(cat) or {}
-            _close(store, cfg, J, t, k, cc.get('resolve', True), lang, trial, res, now)
+            try:
+                _close(store, cfg, J, t, k, cc.get('resolve', True), lang, trial, res, now)
+            except JiraError as e:
+                if not _soft(e):
+                    raise
+                _log(store, 'error', 'closing %s was refused: %s - forgotten here' % (
+                    t['ticket'], e), k, t['ticket'], cat, t.get('level', ''), t.get('url', ''))
             st['tickets'].pop(k, None)
             st['closed'][k] = {'ticket': t['ticket'], 'url': t.get('url', ''),
                                'closed_at': now, 'how': t.get('how')}
@@ -48786,9 +48879,18 @@ def _run(store, now, problems, jira, force):
             if left:
                 continue
             t = st['tickets'][keys[0]]
-            _close(store, cfg, J, t, 'storm', True, lang, trial, res, now)
+            try:
+                _close(store, cfg, J, t, 'storm', True, lang, trial, res, now)
+            except JiraError as e:
+                if not _soft(e):
+                    raise
+                _log(store, 'error', 'closing %s was refused: %s - forgotten here' % (
+                    t['ticket'], e), 'storm', t['ticket'])
             for k in keys:
                 st['tickets'].pop(k, None)
+                # a problem of the storm back soon goes to the same ticket, as any other
+                st['closed'][k] = {'ticket': t['ticket'], 'url': t.get('url', ''),
+                                   'closed_at': now, 'how': t.get('how')}
         # 3. new tickets: the limits, the quiet hours, the storm
         due = [r for r in rows if r['verdict'] == 'make']
         if maint:
@@ -48821,9 +48923,16 @@ def _run(store, now, problems, jira, force):
                     r.update(verdict='ticket', ticket=got['key'], why='in the storm ticket')
             due = [r for r in due if r not in fresh]
             left, _h, _d = _budget(cfg, st, now, trial)
+        refused = st.setdefault('refused', {})
+        for k in [k for k, v in refused.items() if now - float(v or 0) >= REFUSED_WAIT_S]:
+            refused.pop(k, None)
         for r in due:
             if left <= 0:
                 r.update(verdict='held', why='the limit of new tickets is reached - it waits')
+                res['held'] += 1
+                continue
+            if r['key'] in refused:
+                r.update(verdict='held', why='Jira refused its ticket - tried again within an hour')
                 res['held'] += 1
                 continue
             back = st['closed'].get(r['key'])
@@ -48833,6 +48942,13 @@ def _run(store, now, problems, jira, force):
                 if trial:
                     _log(store, 'trial', 'would comment (back) %s' % back['ticket'], r['key'],
                          back['ticket'], r['category'], r['level'])
+                    # noted for the trial only: the real ticket stays among the closed
+                    st['tickets'][r['key']] = {'ticket': 'TRIAL', 'url': '', 'made_at': now,
+                                               'said_at': now, 'how': cfg['how'],
+                                               'category': r['category'], 'level': r['level'],
+                                               'title': r['title']}
+                    r.update(verdict='ticket', ticket=back['ticket'])
+                    continue
                 else:
                     try:
                         J().comment(back['ticket'], '%s\n%s' % (
@@ -48881,7 +48997,17 @@ def _run(store, now, problems, jira, force):
                          r['key'], have, r['category'], r['level'], J().browse(have))
                     r.update(verdict='ticket', ticket=have)
                     continue
-            got = _make(store, cfg, J, tk, r, trial, res, now, st, lang)
+            try:
+                got = _make(store, cfg, J, tk, r, trial, res, now, st, lang)
+            except JiraError as e:
+                if not _soft(e):
+                    raise
+                refused[r['key']] = now
+                _log(store, 'error', 'Jira refused the ticket: %s - tried again within an hour' % e,
+                     r['key'], '', r['category'], r['level'])
+                r.update(verdict='held', why='Jira refused its ticket: %s' % str(e)[:200])
+                res['held'] += 1
+                continue
             if got:
                 st['tickets'][r['key']] = {'ticket': got['key'], 'url': got['url'],
                                            'made_at': now, 'said_at': now, 'how': cfg['how'],
@@ -48904,9 +49030,27 @@ def _run(store, now, problems, jira, force):
         if fails == 1 or fails % 6 == 0:
             store.add_event('helpdesk', 'the helpdesk (Jira) could not be reached or refused: %s'
                             % str(e)[:300], 'warn')
+    except Exception as e:                              # noqa: BLE001
+        # not Jira's word (an answer not as expected, the database a moment): what this turn did
+        # is kept below all the same, and the next turn waits as after an error
+        fails = int(st.get('fails') or 0) + 1
+        st['fails'] = fails
+        st['back_until'] = now + min(3600, 300 * (2 ** min(fails - 1, 4)))
+        st['last_error'] = 'the turn failed: %s' % str(e)[:300]
+        res['error'] = st['last_error']
+        E.log_sparing('helpdesk-turn', 'the helpdesk: a turn failed: %r' % e, 'warn', every=3600)
     st['checked'] = now
     _save_state(store, st)
     return res
+
+
+REFUSED_WAIT_S = 3600
+
+
+def _soft(e):
+    """Jira refused this one ticket (a 4xx of its own): the turn goes on with the others. Not
+    reached, the token refused (401) or too many asked (429): the whole turn waits."""
+    return 400 <= int(e.status or 0) < 500 and e.status not in (401, 429)
 
 
 def _human_closed(j, cfg, t):
@@ -48975,7 +49119,8 @@ def _close(store, cfg, J, t, key, resolve, lang, trial, res, now):
         say_in(cfg, 'Since'), time.strftime('%Y-%m-%d %H:%M', time.localtime(
             float(t.get('gone_at') or now))))
     try:
-        if t.get('human_closed') or _human_closed(J(), cfg, t):
+        if t.get('human_closed') or (cfg.get('leave_human_closed', True) and
+                                     _human_closed(J(), cfg, t)):
             _log(store, 'over', 'over - the ticket was closed in Jira already', key, t['ticket'],
                  t.get('category', ''), t.get('level', ''), t.get('url', ''))
             return
@@ -49253,10 +49398,15 @@ def mute(store, key, until, by):
 
 def forget(store, key, by):
     """A problem's ticket forgotten here (Jira untouched): the next turn may make a new one."""
-    st = state(store)
-    t = st['tickets'].pop(key, None)
-    st['closed'].pop(key, None)
-    _save_state(store, st)
+    if not _LOCK.acquire(timeout=60):
+        raise ValueError('a turn of the helpdesk is running - try again in a minute')
+    try:
+        st = state(store)
+        t = st['tickets'].pop(key, None)
+        st['closed'].pop(key, None)
+        _save_state(store, st)
+    finally:
+        _LOCK.release()
     if t:
         _log(store, 'forget', 'forgotten here by %s (Jira untouched)' % by, key, t.get('ticket', ''))
     return bool(t)
@@ -54692,11 +54842,18 @@ def admin_said_ok(ad, who, entry, groups=True):
     """What a sign-in the directory took earns (1.0.368): with `groups`, every group as before
     (the role read from them); without, the role asked of its groups alone - the same role
     (admin_role_of, as the look every few minutes since 1.0.364) - and 'groups' None."""
-    if groups:
-        have = ad.groups_of(entry, True)
-        role, listed = admin_role_for(have, ad), sorted({cn for _, cn in have}, key=str.lower)
-    else:
-        role, listed = admin_role_of(ad, entry), None
+    try:
+        if groups:
+            have = ad.groups_of(entry, True)
+            role, listed = admin_role_for(have, ad), sorted({cn for _, cn in have}, key=str.lower)
+        else:
+            role, listed = admin_role_of(ad, entry), None
+    except LdapUnreachable as e:
+        # After the password (1.0.372): a 500 and no event, where it is the directory gone
+        raise ApiError(503, 'the directory cannot be reached', str(e))
+    except LdapError as e:
+        return {'ok': False, 'said': 'the groups could not be read: %s' % e, 'dn': entry['dn'],
+                'directory': ad.name}
     return {'ok': True, 'name': who, 'role': role, 'dn': entry['dn'],
             'display': entry.get('display') or '', 'directory': ad.name, 'entry': entry,
             'groups': listed}
@@ -66921,6 +67078,11 @@ def _hd_over(H, store, over):
         got['token'] = str(tok)
     else:
         got.pop('token', None)
+        # the kept token goes only where it is kept for: another address, typed again
+        now = H.config(store)
+        if str(got.get('url') or '').rstrip('/') != str(now.get('url') or '').rstrip('/'):
+            raise ApiError(400, 'another address of Jira: type the token again - the one kept '
+                                'is not sent elsewhere')
     return got
 
 
@@ -66954,6 +67116,10 @@ def _helpdesk_do(h):
             return {'ok': True, 'ticket': got, 'message': 'the test ticket %s was raised'
                     % got['key']}
         if act == 'run':
+            if not alerts_lead(h.store):
+                # the turns run on the node that leads: a turn here could raise its tickets twice
+                raise ApiError(409, 'the turns run on the node that leads (the one sending the '
+                                    'alerts) - run it there')
             got = H.run(h.store, force=True)
             h.store.add_event('helpdesk', 'a turn of the helpdesk (Jira) was run by %s: %s' % (
                 who, got.get('error') or '%d raised, %d commented, %d closed, %d held%s' % (
@@ -78838,6 +79004,12 @@ def cli_pg_checksums(args, pal):
         store.add_event('ha', '%s could not switch the data checksums of %s on: %s' % (
             who, node_name(), failed or 'PostgreSQL says off'), 'bad', who=who)
         print(pal.bad_line('the data checksums are not on: %s' % (failed or 'PostgreSQL says off')))
+        if not ha and not was_maint:
+            # A single server (1.0.372): its database answers as it did - left in maintenance,
+            # nobody's RADIUS would be answered at all.
+            maintenance_set(store, False, by=who)
+            print(pal.dim('  %s is back in service as it was (the checksums still off)' % node_name()))
+            return 1
         print(pal.dim('  %s stays in maintenance - put right, then: otp --maintenance off' % node_name()))
         return 1
     if ha:

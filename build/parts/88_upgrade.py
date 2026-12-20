@@ -293,12 +293,16 @@ def upgrade_plan(store):
     if plan['state'] == 'running':
         try:
             turn = next((s for s in plan['steps'] if s.get('state') != 'done'), None)
+            # from when its turn came (1.0.372): from the plan's start, the second node was
+            # 'stuck' the moment the first was done
+            since = max([fnum(plan.get('at'))] + [fnum(s.get('at')) for s in plan['steps']
+                                                   if s.get('state') == 'done'])
             if turn and turn.get('state') in ('waiting', 'none', None) and not turn.get('said') and \
-                    time.time() - fnum(plan.get('at')) > UPGRADE_STUCK_S:
+                    time.time() - since > UPGRADE_STUCK_S:
                 why = upgrade_stuck_why(store, turn['name'])
                 turn['said'] = why
                 plan['stuck'] = {'node': turn['name'], 'why': why,
-                                 'for_s': int(time.time() - fnum(plan.get('at')))}
+                                 'for_s': int(time.time() - since)}
         except Exception:                               # noqa: BLE001
             pass
     return plan

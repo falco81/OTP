@@ -2366,6 +2366,12 @@ def cli_pg_checksums(args, pal):
         store.add_event('ha', '%s could not switch the data checksums of %s on: %s' % (
             who, node_name(), failed or 'PostgreSQL says off'), 'bad', who=who)
         print(pal.bad_line('the data checksums are not on: %s' % (failed or 'PostgreSQL says off')))
+        if not ha and not was_maint:
+            # A single server (1.0.372): its database answers as it did - left in maintenance,
+            # nobody's RADIUS would be answered at all.
+            maintenance_set(store, False, by=who)
+            print(pal.dim('  %s is back in service as it was (the checksums still off)' % node_name()))
+            return 1
         print(pal.dim('  %s stays in maintenance - put right, then: otp --maintenance off' % node_name()))
         return 1
     if ha:

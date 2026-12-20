@@ -158,6 +158,9 @@ try:
     ok('the directory gone: raised (503 above), never a role', False)
 except m.LdapUnreachable:
     ok('the directory gone: LdapUnreachable (503 above), never a role', True)
+except m.ApiError as e:
+    # 1.0.372: said as the 503 itself, where it escaped the sign-in as a 500
+    ok('the directory gone: a 503, never a role', getattr(e, 'status', None) == 503, getattr(e, 'status', None))
 
 # ---- 2. the list of every group, after the sign-in -------------------------------------------
 store = m.Storage(m.open_db())

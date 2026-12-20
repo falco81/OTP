@@ -1709,7 +1709,8 @@ def ha_repl_state(store):
             nm = x.get('name') or ''
             if broken.get(nm):
                 x['broken'] = broken[nm]
-            if not (x.get('enabled') and x.get('running')):
+            # broken, it is stalled though its worker runs a moment every few seconds (1.0.372)
+            if broken.get(nm) or not (x.get('enabled') and x.get('running')):
                 stalled.append({'dir': 'in', 'name': nm, 'broken': bool(broken.get(nm)),
                                 'words': ('what %s writes does not come here: %s' % (
                                     out['peer_name'] or 'the other node', broken[nm].get('why') or ''))
@@ -1777,7 +1778,8 @@ def repl_slot_probe(store, force=False):
     if not force and now_m - REPL_PROBE['last'] < 60:
         return REPL_BROKEN
     REPL_PROBE['last'] = now_m
-    rows = store.db.rows("SELECT slot_name AS name, active, wal_status FROM pg_replication_slots "
+    rows = store.db.rows("SELECT slot_name AS name, active, wal_status, "
+                         "confirmed_flush_lsn::text AS flushed FROM pg_replication_slots "
                          "WHERE slot_name LIKE 'o__!_from!_%' ESCAPE '!' "
                          "AND database = current_database()")
     names = set()
@@ -1793,7 +1795,10 @@ def repl_slot_probe(store, force=False):
         names.add(nm)
         if r.get('active'):
             REPL_IDLE.pop(nm, None)
-            if nm in REPL_BROKEN:
+            # A broken slot is taken a moment every few seconds - the other node's worker tries
+            # again and fails at the same record (1.0.372): well only once it moved on from there.
+            if nm in REPL_BROKEN and str(r.get('flushed') or '') != \
+                    str(REPL_BROKEN[nm].get('flushed') or ''):
                 repl_broken_clear(store, nm, 'taken again')
             continue
         REPL_IDLE.setdefault(nm, now_m)
@@ -1815,7 +1820,7 @@ def repl_slot_probe(store, force=False):
         except Exception as e:                          # noqa: BLE001
             err = ' '.join(str(e).split())[:400]
         if err and REPL_BROKEN_RE.search(err):
-            repl_broken_set(store, nm, scrub_secret(err), peer_name)
+            repl_broken_set(store, nm, scrub_secret(err), peer_name, r.get('flushed'))
         elif not err and nm in REPL_BROKEN:
             repl_broken_clear(store, nm, 'read again')
     for nm in [k for k in REPL_BROKEN if k not in names]:
@@ -1843,7 +1848,10 @@ def repl_far_look(store, force=False):
         k = 'in:' + r['name']
         if r.get('pid'):
             REPL_IDLE.pop(k, None)
-            REPL_BROKEN_FAR.pop(r['name'], None)
+            if r['name'] in REPL_BROKEN_FAR:
+                # the worker is up a moment between its failures (1.0.372): what the other node
+                # says is read again, not dropped because a pid was there this second
+                down.append(r['name'])
         else:
             REPL_IDLE.setdefault(k, now_m)
             if force or now_m - REPL_IDLE[k] >= REPL_IDLE_GRACE_S:
@@ -1853,7 +1861,10 @@ def repl_far_look(store, force=False):
     REPL_FAR['at'] = now_m
     far = ha_peer_db()
     try:
-        for r in far.rows("SELECT k, v FROM meta WHERE substr(k, 1, 12) = 'host:health:'"):
+        far_rows = far.rows("SELECT k, v FROM meta WHERE substr(k, 1, 12) = 'host:health:'")
+        for nm in down:
+            REPL_BROKEN_FAR.pop(nm, None)               # as the other node says it now
+        for r in far_rows:
             row = json_obj(r.get('v')) or {}
             for nm, b in (odict(row.get('repl_broken')) or {}).items():
                 if nm in down and isinstance(b, dict):
@@ -1945,6 +1956,10 @@ def ha_rebuild_serve(daemon):
         ident = str(ask.get('ident') or r['k'].rsplit(':', 1)[1])[:40]
         base = {'ident': ident, 'node': me, 'by': ask.get('by'), 'asked_at': fnum(ask.get('at'))}
         if time.time() - fnum(ask.get('at')) > REBUILD_ASK_S:
+            # answered all the same (1.0.372): the page said "asked" for an hour
+            _rebuild_tell(ident, dict(base, state='failed', at=time.time(),
+                                      words='the ask came too late (the clocks of the nodes differ by '
+                                            'minutes?) - ask again, or on %s: otp --ha-resync --yes' % me))
             continue
         rep = ha_repl_state(store)
         inc = rep.get('incoming') or []
@@ -2008,11 +2023,14 @@ def pg_checksums_state(store):
     return PG_SUMS['v']
 
 
-def repl_broken_set(store, slot, why, peer_name):
+def repl_broken_set(store, slot, why, peer_name, flushed=None):
     first = slot not in REPL_BROKEN
-    REPL_BROKEN[slot] = {'slot': slot, 'at': (REPL_BROKEN.get(slot) or {}).get('at') or time.time(),
+    was = REPL_BROKEN.get(slot) or {}
+    REPL_BROKEN[slot] = {'slot': slot, 'at': was.get('at') or time.time(),
                          'seen': time.time(), 'why': str(why)[:400], 'publisher': node_name(),
-                         'subscriber': peer_name}
+                         'subscriber': peer_name,
+                         # where the other node stood when it was found: taken past it is well
+                         'flushed': was.get('flushed') if was else (flushed or '')}
     if first:
         log('replication to %s is broken: %s' % (peer_name, why), 'error')
         try:

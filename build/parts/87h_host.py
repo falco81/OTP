@@ -302,6 +302,7 @@ def rootkey_again(store, scope, by):
 # run as root by that node's root helper in a unit of its own - it stops otp and PostgreSQL there, so
 # the daemon that asked for it may be gone a moment and pick it up again when it is back.
 SUMS_ASK_S = 600
+SUMS_MAX_S = 6 * 3600              # a job never runs longer (the helper's own cap)
 SUMS_MARKS = ('maint', 'stopped', 'written', 'started', 'repl', 'back')
 SUMS = {'busy': False}
 
@@ -332,7 +333,8 @@ def sums_busy(store):
     """The node whose checksums are being switched on now, or asked to be, or ''."""
     for n in host_nodes(store):
         r = sums_row(store, n)
-        if r.get('state') == 'running' and time.time() - fnum(r.get('at')) < 1800:
+        # from its start, not its last word (1.0.372): a job killed went on saying 'running'
+        if r.get('state') == 'running' and time.time() - fnum(r.get('began') or r.get('at')) < SUMS_MAX_S:
             return n
         if sums_asks(store, n):
             return n
@@ -411,6 +413,17 @@ def sums_tick(daemon):
     row = sums_row(store, me)
     if row.get('state') == 'running':
         got = _sums_read()
+        began = fnum(row.get('began'))
+        if began and (began < boot_time() or time.time() - began > SUMS_MAX_S):
+            # its unit cannot outlive a restart, nor run this long (1.0.372): it held the cluster
+            # 'busy' (no upgrade, no update) and the node in maintenance for good
+            sums_put(store, row, state='failed', ended=time.time(),
+                     said='the work on %s ended without a word (the machine restarted, or it was '
+                          'stopped) - %s may still be in maintenance: otp --pg-checksums, then '
+                          'otp --maintenance off' % (me, me))
+            store.add_event('settings', 'the data checksums of %s: the work ended without a word '
+                                        '(restarted or stopped)' % me, 'bad')
+            return
         if got.get('id') != row.get('job'):
             if time.time() - fnum(row.get('began')) > 900:
                 sums_put(store, row, state='failed', ended=time.time(),
@@ -445,7 +458,9 @@ def _sums_go(daemon, a):
         try:
             got = root_ask('pgsums.ask', 'pgsums.ans', {'do': 'run', 'by': by}, 60)
             sums_put(store, dict(base, state='running', job=str(got.get('job') or '')))
-        except ValueError as e:
+        except (ValueError, OSError) as e:
+            # OSError too (1.0.372): the helper's folder not there, and the same ask went out
+            # again every few seconds for ten minutes
             sums_put(store, dict(base, state='failed', ended=time.time(), said=str(e)[:400]))
             store.add_event('settings', 'the data checksums of %s could not be switched on: %s' % (me, e), 'bad')
     except Exception as e:                              # noqa: BLE001
@@ -459,11 +474,15 @@ def sums_jobs(store):
     out = {}
     for n in host_nodes(store):
         r = sums_row(store, n)
-        if sums_asks(store, n):
-            r = {'state': 'asked', 'at': time.time()}
+        asks = sums_asks(store, n)
+        if asks:
+            a = asks[0]
+            # the ask's own time and who asked: the page counts from it (was: now, so 0 s)
+            r = {'state': 'asked', 'at': fnum(a.get('at')) or time.time(), 'by': a.get('by'),
+                 'from': a.get('from')}
         if r and time.time() - fnum(r.get('ended') or r.get('at')) < 86400:
             out[n] = {k: r.get(k) for k in ('state', 'by', 'from', 'began', 'ended', 'marks', 'lines',
-                                            'said', 'size', 'at')}
+                                            'said', 'size', 'size_words', 'at')}
     return out
 
 

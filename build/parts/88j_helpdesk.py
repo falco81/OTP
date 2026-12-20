@@ -1456,6 +1456,8 @@ def _run(store, now, problems, jira, force):
                 continue
             cc = cfg['categories'].get(r['category']) or {}
             rep = int(cc.get('repeat_h') or 0) or int(cfg.get('repeat_h') or 0)
+            if maint:
+                continue
             if rep and now - float(t.get('said_at') or t.get('made_at') or now) >= rep * 3600 and \
                     not t.get('human_closed'):
                 words = '%s\n%s: %s' % (
@@ -1467,20 +1469,26 @@ def _run(store, now, problems, jira, force):
                     _log(store, 'trial', 'would comment %s: still there' % t['ticket'], r['key'],
                          t['ticket'], r['category'], r['level'])
                 else:
-                    if _human_closed(J(), cfg, t):
-                        t['human_closed'] = True
-                        _log(store, 'left', '%s was closed in Jira while it lasts - left '
-                             'closed until it is over' % t['ticket'], r['key'], t['ticket'],
-                             r['category'], r['level'], t.get('url', ''))
-                    else:
-                        J().comment(t['ticket'], words, t.get('how') or cfg['how'])
-                        if cfg.get('attach_log', True) and cfg.get('attach_comments'):
-                            _attach(store, cfg, J(), t['ticket'], t.get('how') or cfg['how'],
-                                    dict(problems[r['key']], key=r['key'], category=r['category'],
-                                         since=r['since']), lang)
-                        _log(store, 'comment', 'still there', r['key'], t['ticket'],
-                             r['category'], r['level'], t.get('url', ''))
-                        res['commented'] += 1
+                    try:
+                        if cfg.get('leave_human_closed', True) and _human_closed(J(), cfg, t):
+                            t['human_closed'] = True
+                            _log(store, 'left', '%s was closed in Jira while it lasts - left '
+                                 'closed until it is over' % t['ticket'], r['key'], t['ticket'],
+                                 r['category'], r['level'], t.get('url', ''))
+                        else:
+                            J().comment(t['ticket'], words, t.get('how') or cfg['how'])
+                            if cfg.get('attach_log', True) and cfg.get('attach_comments'):
+                                _attach(store, cfg, J(), t['ticket'], t.get('how') or cfg['how'],
+                                        dict(problems[r['key']], key=r['key'],
+                                             category=r['category'], since=r['since']), lang)
+                            _log(store, 'comment', 'still there', r['key'], t['ticket'],
+                                 r['category'], r['level'], t.get('url', ''))
+                            res['commented'] += 1
+                    except JiraError as e:
+                        if not _soft(e):
+                            raise
+                        _log(store, 'error', 'the comment on %s was refused: %s' % (t['ticket'], e),
+                             r['key'], t['ticket'], r['category'], r['level'], t.get('url', ''))
                 t['said_at'] = now
         # 2. tickets whose problem is over: after G minutes gone, comment and transition
         gone_after = int(cfg.get('resolve_after_min') or 0) * 60
@@ -1488,6 +1496,13 @@ def _run(store, now, problems, jira, force):
         for k in list(st['tickets']):
             t = st['tickets'][k]
             if k in problems:
+                continue
+            if maint:
+                # a node in maintenance or being upgraded: what it hid is not over
+                t.pop('gone_at', None)
+                continue
+            if trial and t.get('ticket') != 'TRIAL':
+                # a real ticket of the live days: the trial says nothing to it and keeps it
                 continue
             t.setdefault('gone_at', now)
             if now - float(t['gone_at']) < gone_after:
@@ -1497,7 +1512,13 @@ def _run(store, now, problems, jira, force):
                 continue
             cat = t.get('category') or category_of(k)
             cc = cfg['categories'].get(cat) or {}
-            _close(store, cfg, J, t, k, cc.get('resolve', True), lang, trial, res, now)
+            try:
+                _close(store, cfg, J, t, k, cc.get('resolve', True), lang, trial, res, now)
+            except JiraError as e:
+                if not _soft(e):
+                    raise
+                _log(store, 'error', 'closing %s was refused: %s - forgotten here' % (
+                    t['ticket'], e), k, t['ticket'], cat, t.get('level', ''), t.get('url', ''))
             st['tickets'].pop(k, None)
             st['closed'][k] = {'ticket': t['ticket'], 'url': t.get('url', ''),
                                'closed_at': now, 'how': t.get('how')}
@@ -1507,9 +1528,18 @@ def _run(store, now, problems, jira, force):
             if left:
                 continue
             t = st['tickets'][keys[0]]
-            _close(store, cfg, J, t, 'storm', True, lang, trial, res, now)
+            try:
+                _close(store, cfg, J, t, 'storm', True, lang, trial, res, now)
+            except JiraError as e:
+                if not _soft(e):
+                    raise
+                _log(store, 'error', 'closing %s was refused: %s - forgotten here' % (
+                    t['ticket'], e), 'storm', t['ticket'])
             for k in keys:
                 st['tickets'].pop(k, None)
+                # a problem of the storm back soon goes to the same ticket, as any other
+                st['closed'][k] = {'ticket': t['ticket'], 'url': t.get('url', ''),
+                                   'closed_at': now, 'how': t.get('how')}
         # 3. new tickets: the limits, the quiet hours, the storm
         due = [r for r in rows if r['verdict'] == 'make']
         if maint:
@@ -1542,9 +1572,16 @@ def _run(store, now, problems, jira, force):
                     r.update(verdict='ticket', ticket=got['key'], why='in the storm ticket')
             due = [r for r in due if r not in fresh]
             left, _h, _d = _budget(cfg, st, now, trial)
+        refused = st.setdefault('refused', {})
+        for k in [k for k, v in refused.items() if now - float(v or 0) >= REFUSED_WAIT_S]:
+            refused.pop(k, None)
         for r in due:
             if left <= 0:
                 r.update(verdict='held', why='the limit of new tickets is reached - it waits')
+                res['held'] += 1
+                continue
+            if r['key'] in refused:
+                r.update(verdict='held', why='Jira refused its ticket - tried again within an hour')
                 res['held'] += 1
                 continue
             back = st['closed'].get(r['key'])
@@ -1554,6 +1591,13 @@ def _run(store, now, problems, jira, force):
                 if trial:
                     _log(store, 'trial', 'would comment (back) %s' % back['ticket'], r['key'],
                          back['ticket'], r['category'], r['level'])
+                    # noted for the trial only: the real ticket stays among the closed
+                    st['tickets'][r['key']] = {'ticket': 'TRIAL', 'url': '', 'made_at': now,
+                                               'said_at': now, 'how': cfg['how'],
+                                               'category': r['category'], 'level': r['level'],
+                                               'title': r['title']}
+                    r.update(verdict='ticket', ticket=back['ticket'])
+                    continue
                 else:
                     try:
                         J().comment(back['ticket'], '%s\n%s' % (
@@ -1602,7 +1646,17 @@ def _run(store, now, problems, jira, force):
                          r['key'], have, r['category'], r['level'], J().browse(have))
                     r.update(verdict='ticket', ticket=have)
                     continue
-            got = _make(store, cfg, J, tk, r, trial, res, now, st, lang)
+            try:
+                got = _make(store, cfg, J, tk, r, trial, res, now, st, lang)
+            except JiraError as e:
+                if not _soft(e):
+                    raise
+                refused[r['key']] = now
+                _log(store, 'error', 'Jira refused the ticket: %s - tried again within an hour' % e,
+                     r['key'], '', r['category'], r['level'])
+                r.update(verdict='held', why='Jira refused its ticket: %s' % str(e)[:200])
+                res['held'] += 1
+                continue
             if got:
                 st['tickets'][r['key']] = {'ticket': got['key'], 'url': got['url'],
                                            'made_at': now, 'said_at': now, 'how': cfg['how'],
@@ -1625,9 +1679,27 @@ def _run(store, now, problems, jira, force):
         if fails == 1 or fails % 6 == 0:
             store.add_event('helpdesk', 'the helpdesk (Jira) could not be reached or refused: %s'
                             % str(e)[:300], 'warn')
+    except Exception as e:                              # noqa: BLE001
+        # not Jira's word (an answer not as expected, the database a moment): what this turn did
+        # is kept below all the same, and the next turn waits as after an error
+        fails = int(st.get('fails') or 0) + 1
+        st['fails'] = fails
+        st['back_until'] = now + min(3600, 300 * (2 ** min(fails - 1, 4)))
+        st['last_error'] = 'the turn failed: %s' % str(e)[:300]
+        res['error'] = st['last_error']
+        E.log_sparing('helpdesk-turn', 'the helpdesk: a turn failed: %r' % e, 'warn', every=3600)
     st['checked'] = now
     _save_state(store, st)
     return res
+
+
+REFUSED_WAIT_S = 3600
+
+
+def _soft(e):
+    """Jira refused this one ticket (a 4xx of its own): the turn goes on with the others. Not
+    reached, the token refused (401) or too many asked (429): the whole turn waits."""
+    return 400 <= int(e.status or 0) < 500 and e.status not in (401, 429)
 
 
 def _human_closed(j, cfg, t):
@@ -1696,7 +1768,8 @@ def _close(store, cfg, J, t, key, resolve, lang, trial, res, now):
         say_in(cfg, 'Since'), time.strftime('%Y-%m-%d %H:%M', time.localtime(
             float(t.get('gone_at') or now))))
     try:
-        if t.get('human_closed') or _human_closed(J(), cfg, t):
+        if t.get('human_closed') or (cfg.get('leave_human_closed', True) and
+                                     _human_closed(J(), cfg, t)):
             _log(store, 'over', 'over - the ticket was closed in Jira already', key, t['ticket'],
                  t.get('category', ''), t.get('level', ''), t.get('url', ''))
             return
@@ -1974,10 +2047,15 @@ def mute(store, key, until, by):
 
 def forget(store, key, by):
     """A problem's ticket forgotten here (Jira untouched): the next turn may make a new one."""
-    st = state(store)
-    t = st['tickets'].pop(key, None)
-    st['closed'].pop(key, None)
-    _save_state(store, st)
+    if not _LOCK.acquire(timeout=60):
+        raise ValueError('a turn of the helpdesk is running - try again in a minute')
+    try:
+        st = state(store)
+        t = st['tickets'].pop(key, None)
+        st['closed'].pop(key, None)
+        _save_state(store, st)
+    finally:
+        _LOCK.release()
     if t:
         _log(store, 'forget', 'forgotten here by %s (Jira untouched)' % by, key, t.get('ticket', ''))
     return bool(t)

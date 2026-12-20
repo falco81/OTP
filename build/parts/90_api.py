@@ -1680,11 +1680,18 @@ def admin_said_ok(ad, who, entry, groups=True):
     """What a sign-in the directory took earns (1.0.368): with `groups`, every group as before
     (the role read from them); without, the role asked of its groups alone - the same role
     (admin_role_of, as the look every few minutes since 1.0.364) - and 'groups' None."""
-    if groups:
-        have = ad.groups_of(entry, True)
-        role, listed = admin_role_for(have, ad), sorted({cn for _, cn in have}, key=str.lower)
-    else:
-        role, listed = admin_role_of(ad, entry), None
+    try:
+        if groups:
+            have = ad.groups_of(entry, True)
+            role, listed = admin_role_for(have, ad), sorted({cn for _, cn in have}, key=str.lower)
+        else:
+            role, listed = admin_role_of(ad, entry), None
+    except LdapUnreachable as e:
+        # After the password (1.0.372): a 500 and no event, where it is the directory gone
+        raise ApiError(503, 'the directory cannot be reached', str(e))
+    except LdapError as e:
+        return {'ok': False, 'said': 'the groups could not be read: %s' % e, 'dn': entry['dn'],
+                'directory': ad.name}
     return {'ok': True, 'name': who, 'role': role, 'dn': entry['dn'],
             'display': entry.get('display') or '', 'directory': ad.name, 'entry': entry,
             'groups': listed}

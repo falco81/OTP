@@ -204,13 +204,17 @@ def _rv_self_check(peer, prow, now):
     return None
 
 
-def _rv_peer_check(peer, ptl, now):
+def _rv_peer_check(peer, ptl, now, at=0.0):
     """Whether the OTHER node went back, by what this node saw of it before. Returns a fork
-    verdict, or None; moves `seen` on when the chain goes on as it should."""
+    verdict, or None; moves `seen` on when the chain goes on as it should. `at`: when it wrote
+    that beat - one not newer than the beat seen is an old copy (replication behind, its own
+    database not reached), never a fork (1.0.372)."""
     seen = REVERT['seen'].get(peer)
     if not isinstance(seen, dict) or seen.get('g') != ptl['g']:
-        REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h']}
+        REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h'], 'at': at}
         REVERT['fork'].pop(peer, None)          # a new chain there: rebuilt, or set aside
+        return None
+    if at and fnum(seen.get('at')) and at <= fnum(seen.get('at')):
         return None
     ss = int(fnum(seen.get('s')))
     if ptl['s'] == ss:
@@ -223,7 +227,7 @@ def _rv_peer_check(peer, ptl, now):
     if bad:
         return {'sig': 'fork:%s:%d' % (ptl['g'], ss), 'from_s': ss,
                 'to_s': ptl['s']}
-    REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h']}
+    REVERT['seen'][peer] = {'g': ptl['g'], 's': ptl['s'], 'h': ptl['h'], 'at': at}
     return None
 
 
@@ -254,7 +258,10 @@ def _revert_check(store):
         best = None
         for r in rows:
             t = _rv_tl_of(r)
-            if t and (best is None or t['g'] != best[1]['g'] or t['s'] > best[1]['s']):
+            # the newest by its own beat's time (1.0.372): a copy kept a minute could be taken
+            # for the newer of two chains, and its count behind for a fork
+            if t and (best is None or fnum(r.get('at')) > fnum(best[0].get('at')) or
+                      (fnum(r.get('at')) == fnum(best[0].get('at')) and t['s'] > best[1]['s'])):
                 best = (r, t)
         if best is None:
             continue                                    # a version before 1.0.360 there
@@ -279,7 +286,7 @@ def _revert_check(store):
             REVERT['fork'].pop(peer, None)              # rebuilt since, or set aside there
             f = None
         if not f:
-            v = _rv_peer_check(peer, ptl, now)
+            v = _rv_peer_check(peer, ptl, now, fnum(prow.get('at')))
             key = 'peer:' + peer
             if v is None:
                 REVERT['cand'].pop(key, None)

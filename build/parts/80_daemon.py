@@ -1346,7 +1346,9 @@ class Daemon(object):
                 done['trouble'] += 1
                 continue
             try:
-                entry = ad.find_user(name, lookup)
+                # under the realm's other suffixes too, as RADIUS finds them (1.0.372): a token
+                # novak@dpmo.cz whose UPN is novak@dpmo.local was 'gone from the directory'
+                entry = Authenticator.find_person(ad, name, lookup, realm)
             except Exception:                           # noqa: BLE001
                 # Not reached: the rest of its tokens are not asked of it now
                 # - every one would wait out the same timeout.
@@ -1404,7 +1406,9 @@ class Daemon(object):
             if lookup not in ('upn', 'sam'):
                 lookup = 'upn' if '@' in name else 'sam'
             try:
-                entry = ad.find_user(name, lookup)
+                # under the realm's other suffixes too, as RADIUS finds them (1.0.372): a token
+                # novak@dpmo.cz whose UPN is novak@dpmo.local was 'gone from the directory'
+                entry = Authenticator.find_person(ad, name, lookup, realm)
             except Exception:                           # noqa: BLE001
                 dead.add(ad.name)
                 got['trouble'] += 1
@@ -1416,19 +1420,24 @@ class Daemon(object):
         return got
 
     DIR_STATE_LOCK = threading.Lock()
-    DIR_STATE_DONE = [0]        # looks ended since the start (1.0.367): "Look now" knows its own is over
+    DIR_STATE_DONE = [0]        # looks asked for, ended since the start (1.0.367, 1.0.372)
 
     def dir_states(self, by='', quiet=True, force=False):
         """Each token's owner as the directory of its realm has them now (1.0.344): gone from it,
         the account switched off, locked out, its password or the account itself expired. Kept in
         meta as dirstate:<name> {f: the flags, at}; a directory not reached keeps what was known
         (never taken for gone); a token whose realm has no directory has none."""
-        if not self.DIR_STATE_LOCK.acquire(blocking=False):
-            return None                                 # one look at a time
+        # One look at a time. A look asked for ("Look now") waits for the one running (1.0.372):
+        # given up, it left the hour's look - which skips owners looked at lately - to end the
+        # page's wait, and those were never looked at again.
+        if not (self.DIR_STATE_LOCK.acquire(timeout=3600) if force else
+                self.DIR_STATE_LOCK.acquire(blocking=False)):
+            return None
         try:
             return self._dir_states(by, quiet, force)
         finally:
-            self.DIR_STATE_DONE[0] += 1
+            if force:
+                self.DIR_STATE_DONE[0] += 1             # the looks asked for, ended (1.0.372)
             self.DIR_STATE_LOCK.release()
 
     def _dir_states(self, by, quiet, force):
@@ -1466,7 +1475,9 @@ class Daemon(object):
             # never feel it.
             time.sleep(0.1)
             try:
-                entry = ad.find_user(name, lookup)
+                # under the realm's other suffixes too, as RADIUS finds them (1.0.372): a token
+                # novak@dpmo.cz whose UPN is novak@dpmo.local was 'gone from the directory'
+                entry = Authenticator.find_person(ad, name, lookup, realm)
             except Exception:                           # noqa: BLE001
                 dead.add(ad.name)
                 got['trouble'] += 1

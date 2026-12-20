@@ -8801,9 +8801,14 @@ function searchButtons(input, go, selects, times, more) {
     var busy = !!input.value.trim() || (selects || []).some(function (id) {
       var sel = typeof id === 'string' ? $(id) : id;
       return sel && sel.options && sel.options.length && sel.value !== sel.options[0].value;
-    }) || !!(more && more.busy && more.busy());
+    }) || !!(more && more.busy && more.busy()) || (times || []).some(function (id) {
+      /* a time range other than its own default is a filter too (1.0.372) */
+      var tp = $(id);
+      return !!(tp && tp._state && tp._start && JSON.stringify(tp._state()) !== JSON.stringify(tp._start));
+    });
     clearB.classList.toggle('on', busy);
   };
+  (times || []).forEach(function (id) { var tp = $(id); if (tp) tp.addEventListener('tpchange', paint); });
   input.addEventListener('input', paint);
   (selects || []).forEach(function (id) { var sel = typeof id === 'string' ? $(id) : id; if (sel) sel.addEventListener('change', paint); });
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.defaultPrevented) go(); });
@@ -20441,7 +20446,7 @@ function dsDur(s) {
 }
 function dsAgain(ms) {
   clearTimeout(DS.timer);
-  DS.timer = setTimeout(function () { if ($('db-sums-card') && document.body.contains($('db-sums-card'))) loadDbSums(); }, ms);
+  DS.timer = setTimeout(function () { if (paneLive('db')) loadDbSums(); }, ms);   /* only while the pane is open (1.0.372) */
 }
 function dsAsk(n, d) {
   var list = d.checksums || [], cluster = d.cluster || list.length > 1;
@@ -20551,6 +20556,8 @@ function loadDbSums() {
       dsAgain(2000);
       return;
     }
+    /* One answer lost (a node a moment away): what was shown stays, asked again (1.0.372). */
+    if (DS.d) { dsAgain(10000); return; }
     card.hidden = true;
   });
 }
@@ -24348,8 +24355,10 @@ function tkDirWatch(fresh, before) {
          (1.0.367): a look of a few owners was over before the first ask, and the page waited 12 s.
          A node without the count: "not busy" after a few seconds, as before. */
       var counted = typeof before === 'number' && typeof d.dir_done === 'number';
-      if (!d.dir_busy && (counted ? d.dir_done > before
-                                  : (w.seen || Date.now() - w.from > 12000))) {
+      /* Not for ever (1.0.372): answered by the other node of a cluster, its count is its own. */
+      if ((!d.dir_busy && (counted ? d.dir_done > before
+                                   : (w.seen || Date.now() - w.from > 12000))) ||
+          (!d.dir_busy && Date.now() - w.from > 1800000)) {
         TK_DIRW = null;
         tkDirLookBack();
         if (fresh) toast('The owners\' accounts were looked at', 'good');
@@ -25742,6 +25751,7 @@ function pvwOpen(role, from) {
     busy(again, true);
     api('preview', {action: 'again', pv: PVW.pv}).then(function () {
       busy(again, false);
+      if (!PVW) return;                     /* the window closed meanwhile (1.0.372) */
       pvwLoad(PVW.role);
     }).catch(function (e) { busy(again, false); oops(e); });
   };

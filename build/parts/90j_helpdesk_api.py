@@ -28,6 +28,11 @@ def _hd_over(H, store, over):
         got['token'] = str(tok)
     else:
         got.pop('token', None)
+        # the kept token goes only where it is kept for: another address, typed again
+        now = H.config(store)
+        if str(got.get('url') or '').rstrip('/') != str(now.get('url') or '').rstrip('/'):
+            raise ApiError(400, 'another address of Jira: type the token again - the one kept '
+                                'is not sent elsewhere')
     return got
 
 
@@ -61,6 +66,10 @@ def _helpdesk_do(h):
             return {'ok': True, 'ticket': got, 'message': 'the test ticket %s was raised'
                     % got['key']}
         if act == 'run':
+            if not alerts_lead(h.store):
+                # the turns run on the node that leads: a turn here could raise its tickets twice
+                raise ApiError(409, 'the turns run on the node that leads (the one sending the '
+                                    'alerts) - run it there')
             got = H.run(h.store, force=True)
             h.store.add_event('helpdesk', 'a turn of the helpdesk (Jira) was run by %s: %s' % (
                 who, got.get('error') or '%d raised, %d commented, %d closed, %d held%s' % (
