@@ -2,7 +2,7 @@
 (the user's rebuild that stopped on "no pg_hba.conf entry for host <this node>"), the words that
 make a slot broken, why an upgrade waits, pg_checksums found, the defaults."""
 import os, sys, re, types
-OTP_DIR = os.environ.get('OTP_DIR') or '/home/claude/build/out/otp-1.0.370'
+OTP_DIR = os.environ.get('OTP_DIR') or ('/home/claude/build/out/otp-' + (sys.argv[1] if len(sys.argv) > 1 and sys.argv[1][:2] == '1.' else '1.0.370'))
 sys.path.insert(0, OTP_DIR)
 sys.argv = ['x']
 import otp  # noqa: E402
