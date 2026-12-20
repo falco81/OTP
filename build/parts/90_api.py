@@ -8245,8 +8245,35 @@ def db_sums_view(store):
 @route('GET', '/api/dbsums')
 def _db_sums(h):
     h.me()
-    return {'checksums': db_sums_view(h.store), 'mode': CONFIG.get('ha_mode') or '',
-            'engine': h.store.db.engine}
+    view = db_sums_view(h.store)
+    out = {'checksums': view, 'mode': CONFIG.get('ha_mode') or '', 'engine': h.store.db.engine}
+    # Switched on from the pages (1.0.371): what each node's last run said, and why not where not.
+    if h.store.db.engine == 'postgres':
+        try:
+            out['jobs'] = sums_jobs(h.store)
+            alive = host_alive(h.store)
+            for n in view or []:
+                n['alive'] = alive.get(n.get('name'), False)
+                n['maint'] = bool((maintenance_row(h.store, n.get('name')) or {}).get('on'))
+                n['why_not'] = sums_why_not(h.store, n.get('name'), view)
+            out['cluster'] = len(host_nodes(h.store)) > 1
+        except Exception as e:                          # noqa: BLE001
+            out['jobs_error'] = str(e)[:200]
+    return out
+
+
+@route('POST', '/api/dbsums')
+def _db_sums_do(h):
+    s = h.me('fulladmin')
+    b = h.body()
+    if str(b.get('action') or '') != 'on':
+        raise ApiError(400, 'on only')
+    name = str(b.get('node') or node_name())[:100]
+    try:
+        a = sums_ask(h.store, name, s['name'])
+    except ValueError as e:
+        raise ApiError(409, str(e))
+    return {'message': 'asked - %s takes it up within a few seconds' % name, 'id': a['id'], 'node': name}
 
 
 def _hatls_view_safe(store):

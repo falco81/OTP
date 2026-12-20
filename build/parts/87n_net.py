@@ -374,6 +374,11 @@ def cluster_busy(store, skip=()):
             return 'otp is being upgraded'
         if 'power' not in skip and power_busy(store):
             return 'a restart or a power-off is under way'
+        # The checksums of a node being switched on (1.0.371): its PostgreSQL stops a moment.
+        if 'sums' not in skip:
+            n = sums_busy(store)
+            if n:
+                return 'the data checksums of %s are being switched on' % n
     except Exception:                                   # noqa: BLE001
         return ''
     return ''

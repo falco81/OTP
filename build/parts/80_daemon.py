@@ -2499,6 +2499,10 @@ class Daemon(object):
                 except Exception as e:          # noqa: BLE001
                     log_sparing('after-tick', 'after the update: %s' % e, 'warn', every=600)
                 try:
+                    sums_tick(self)             # the data checksums asked on the pages (1.0.371)
+                except Exception as e:          # noqa: BLE001
+                    log_sparing('sums-tick', 'the data checksums: %s' % e, 'warn', every=600)
+                try:
                     osup_tick(self)             # the updates of the system (1.0.158)
                 except Exception as e:          # noqa: BLE001
                     log_sparing('osup-tick', 'the update of the system: %s' % e, 'warn',

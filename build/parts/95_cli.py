@@ -2370,12 +2370,16 @@ def cli_pg_checksums(args, pal):
         return 1
     if ha:
         # Replication back before the node is back (it reconnects within seconds).
+        back = False
         for _ in range(30):
             st = ha_repl_state(store)
             if st.get('incoming') and all(x.get('running') for x in st['incoming']) and \
                     st.get('outgoing') and all(x.get('active') for x in st['outgoing']):
+                back = True
                 break
             time.sleep(2)
+        print(pal.dim('  the replication goes both ways again' if back else
+                      '  the replication is not back yet - it catches up by itself'))
     if not was_maint:
         maintenance_set(store, False, by=who)
         print(pal.ok_line('%s: back in service' % node_name()))
@@ -5852,6 +5856,10 @@ CLI_STARTED_ROOT = os.geteuid() == 0
 def cli_who():
     """Who did it, for the events: the command line - and, run through sudo (the console of a
     normal user, 1.0.240), whose sudo it was."""
+    # Run by the root helper for the pages (1.0.371): who asked there.
+    asked = os.environ.get('OTP_ASKED_BY') or ''
+    if os.geteuid() == 0 and asked and re.match(r'^[\w .@()\-]{1,140}$', asked):
+        return asked
     by = os.environ.get('SUDO_USER') or ''
     # Root when it was started (1.0.249): most commands become the otp account before they act.
     if CLI_STARTED_ROOT and by and by != 'root' and re.match(r'^[A-Za-z_][A-Za-z0-9_.-]{0,31}$', by):
