@@ -122,7 +122,9 @@ const isApi = (name) => (u) => { try { return new URL(u).searchParams.get('api')
   ok('running: three steps behind it is the third, going', (await p.$$('#db-sums .ds-step.done')).length === 2 && (await p.$$('#db-sums .ds-step.now')).length === 1, await txt('#db-sums .ds-steps'));
   ok('...six steps in a cluster', (await p.$$('#db-sums .ds-step')).length === 6);
   ok('...it says what is going on now', /written into every page|zapisuje do každé stránky|každé stránky/i.test(await txt('#db-sums .ds-job-words')) || L, await txt('#db-sums .ds-job-words'));
-  ok('...otp2\'s card says switching on', /Switching on|Zapíná se|zapín/i.test(await txt('#db-sums .ds-node.going')), await txt('#db-sums .ds-node.going'));
+  ok('...otp2\'s card says switching on', /Switching on|Zapíná se|zapín/i.test(await txt('#db-sums .ds-node.ds-going')), await txt('#db-sums .ds-node.ds-going'));
+  const boxes = await p.$$eval('#db-sums .ds-grid .ds-node', es => es.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }));
+  ok('...the node cards the same size, side by side', boxes.length === 2 && Math.abs(boxes[0][0] - boxes[1][0]) <= 1 && Math.abs(boxes[0][1] - boxes[1][1]) <= 1, JSON.stringify(boxes));
   ok('...it looks again by itself', true);
   await shot('04-running', '#db-sums-card');
   await db('run2');

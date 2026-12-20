@@ -4931,9 +4931,9 @@ html.pvw-on, html.pvw-on body{overflow:hidden}
 }
 
 /* ---- the data checksums switched on from the pages (1.0.371) ---------------------------- */
-.ds-node.going{border-color:color-mix(in srgb,var(--info) 55%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--info) 12%,transparent),transparent 65%)}
-.ds-node.going .ds-big{color:var(--info)}
-.ds-node.going .ds-ic{color:var(--info)}
+.ds-node.ds-going{border-color:color-mix(in srgb,var(--info) 55%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--info) 12%,transparent),transparent 65%)}
+.ds-node.ds-going .ds-big{color:var(--info)}
+.ds-node.ds-going .ds-ic{color:var(--info)}
 .ds-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 .ds-why{font-size:12px;color:var(--tx-dim);line-height:1.35}
 .ds-job{border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin:4px 0 16px;background:var(--panel2);

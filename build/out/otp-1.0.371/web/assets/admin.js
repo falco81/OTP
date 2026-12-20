@@ -20578,7 +20578,7 @@ function dsDraw(card, d) {
   var next = list.filter(function (n) { return !n.on && !n.unknown && n.why_not === ''; })
     .sort(function (x, y) { return (x.me ? 1 : 0) - (y.me ? 1 : 0); })[0];
   list.forEach(function (n) {
-    var c = el('div', 'ds-node ' + (n.unknown ? 'unknown' : (n.failures ? 'bad' : (n.on ? 'on' : 'off'))) + (going === n.name ? ' going' : ''));
+    var c = el('div', 'ds-node ' + (n.unknown ? 'unknown' : (n.failures ? 'bad' : (n.on ? 'on' : 'off'))) + (going === n.name ? ' ds-going' : ''));
     var top = el('div', 'ds-top');
     top.appendChild(rvIcon(n.on ? 'shield' : 'db', 18, 'ds-ic'));
     top.appendChild(noI18n(el('b', '', n.name || '')));
