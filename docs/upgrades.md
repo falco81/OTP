@@ -179,6 +179,17 @@ refused - put it in on the command line if you trust it. The first version
 with this (1.0.37) has to be put in on the command line once: that installs the
 units and the key.
 
+### A node that never begins (1.0.370)
+
+A node takes its turn from the plan, which reaches it by replication. When the
+replication to it does not go, it never sees the plan, and its row said
+*waiting* for good. After 2 min (`OTP_UPGRADE_STUCK_S`) the band and the plan
+say why, as far as this node can tell - the replication to it broken, not
+taken, the node not heard from - and that nothing was changed on any node yet.
+Stop it (*Stop it*, or `otp --upgrade-cancel`), put the cause right
+([high-availability.md](high-availability.md)), and start it again. An upgrade
+is not started at all while the replication is broken or not taken.
+
 ## Going back to an older version (1.0.143)
 
 Only to a version it is safe to go back to, and never by putting a database

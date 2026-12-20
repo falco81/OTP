@@ -184,6 +184,72 @@ rebuild replaces everything on the node where it runs. What was written there
 and never reached the other node survives only in the safety copy the rebuild
 makes first.
 
+## A replication that is broken, or waits (1.0.370)
+
+Replication is retried by PostgreSQL every 5 s for ever. Most of what stops it
+goes by itself (a restart, a network cut). One thing does not:
+
+- **Broken.** The storage of a node lost a write PostgreSQL had been told was
+  safe - a host or a disk array switched off with its write cache not yet
+  written, even after a clean shutdown of the machine. The log of that node then
+  has a hole exactly where the other node stands, and its PostgreSQL says, every
+  5 s: `could not find record while sending logically-decoded data: invalid
+  record length at …: expected at least 24, got 0` (the other node: `could not
+  receive data from WAL stream: ERROR: …`). Nothing comes over in that
+  direction until the node that reads is rebuilt; the other direction goes on,
+  so the node that writes has everything.
+- **Waiting.** What a node writes has not been taken by the other for 3 min
+  (`OTP_REPL_IDLE_GRACE_S`): it is kept for it and goes over once it is taken
+  again.
+
+How it is found: a slot not taken for 3 min, with the other node alive, is read
+through (peeked - nothing is moved on) up to 64 MB from where the other node
+stands, at most every 10 min (`OTP_REPL_PROBE_EVERY_S`). PostgreSQL refusing it
+with one of the words above makes it broken; read again, or taken again, makes
+it well. The node that reads learns it from the other node's health row, read
+from that node's database.
+
+What it says:
+
+- Settings → High availability: a red card *Nothing comes over from A to B* -
+  both directions drawn, what PostgreSQL said, and **Rebuild B from A…**. On A's
+  pages that button asks B to rebuild itself (written straight into B's
+  database: replication is what does not go). B does it only when what comes
+  into it really does not go - otherwise it refuses, and says so. Its progress
+  shows on A's card. On B's pages it is the usual *Rebuild this node from A*.
+- The replication rows say *broken - rebuild …* or *not taken for 12 min*;
+  *Errors - what?* says BROKEN for these words, no longer "nothing to do".
+- `otp --ha-status` on either node: `the replication from A to B is BROKEN`, and
+  the commands to run on B.
+- One event and one alert (and, if the Jira helpdesk is on, one ticket for
+  *replication not running*) - not a line every 5 s. The errors coming in are
+  said once, then at most every 30 min with their count
+  (`OTP_REPL_ERR_EVENT_EVERY_S`).
+- Replication counts as not healthy while broken or waiting: an upgrade is not
+  started over it, `/healthz?check=all` and the monitoring say it.
+
+By hand, on the node that reads (B):
+
+```bash
+otp --maintenance on --why "rebuild from the other node"
+otp --ha-resync --yes
+otp --maintenance off
+```
+
+Then `otp --ha-status` on both (`taken`, a few bytes behind) and `otp
+--ha-compare` (*both nodes hold the same rows*). And look at the storage: the
+battery of a RAID controller, a disk array or NAS that may say written before it
+is. Data checksums ([the-database.md](the-database.md)) tell you if a table was
+hit too.
+
+Before 1.0.370 the rebuild's last step tried the other node's subscription to
+this node from this node, over this node's own address - refused by a
+`pg_hba.conf` that lets only the other node in (`no pg_hba.conf entry for host
+"<this node>"`), and the rebuild stopped there with one direction missing. It
+is tried over 127.0.0.1 now, where only the account's password and the
+database count. A line added to `pg_hba.conf` for this node's own address as a
+way round can be taken out again.
+
 ## Building it - shared (both nodes open one PostgreSQL)
 
 1. **Move the database to PostgreSQL first**, as in step 1 above.
