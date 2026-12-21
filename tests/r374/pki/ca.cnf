@@ -1,0 +1,16 @@
+[ca]
+default_ca=x
+[x]
+database=index.txt
+new_certs_dir=.
+default_md=sha256
+policy=p
+default_crl_days=7
+[p]
+commonName=supplied
+[v3ca]
+basicConstraints=critical,CA:TRUE
+keyUsage=critical,keyCertSign,cRLSign
+[v3leaf]
+basicConstraints=critical,CA:FALSE
+extendedKeyUsage=clientAuth
