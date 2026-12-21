@@ -4,6 +4,61 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.372 — 2026-12-21
+
+Round 1 of a bug hunt over what came lately: the helpdesk (Jira), high availability, the directory
+and the pages.
+
+**Fixed (the directory)**
+- The owners' accounts looked at in the background (the flags on the tokens, the directory report,
+  `otp --not-in-directory`) were asked for under the realm's main suffix alone. A token
+  `novak@firm.cz` whose account's UPN is `novak@firm.local` (the realm's alias) was *gone from the
+  directory*, and `--not-in-directory --delete-tokens` would have taken it. They are found as RADIUS
+  finds them now: under each suffix of the realm.
+- A search base the directory does not have (an OU renamed, a typo) answered as "nobody is called
+  so": every owner gone from the directory. It is an error now, said as one.
+- *Look now* could end with the hour's look instead of its own, and owners looked at lately were
+  then never looked at. A look asked for waits for the one running and is counted alone.
+- A group whose name the directory would not look up was taken for "not a member": an administrator
+  was signed out everywhere for it. It is an error now (the sign-in kept, asked again in a minute).
+- The directory failing while an administrator's role was read after the password answered 500
+  without an event; it answers 503 ("the directory cannot be reached") or refuses saying why.
+
+**Fixed (the helpdesk, Jira)**
+- One ticket Jira refused (a comment not allowed, a request type refused) stopped every turn for
+  good: no ticket closed, none raised. That ticket alone is set aside now (a new one tried again
+  within an hour); the turn goes on.
+- Switched to the trial (or a turn by hand while off), real tickets whose problem was over were
+  forgotten without being closed. The trial keeps them, untouched.
+- A node in maintenance hides some problems: their tickets were closed as over (and reopened after).
+  Nothing is over, or commented, during maintenance now.
+- *Run a turn now* on the node that does not lead could raise the same tickets twice. It is refused
+  there (and the button off).
+- An answer of Jira not as expected lost what the turn had done (tickets raised again).
+- *A ticket closed in Jira* switched off did nothing; it is obeyed.
+- A problem of a storm's ticket back soon got a new ticket; it goes to the storm's ticket.
+- *Try the connection* and the pickers sent the kept token to an address typed in the form; another
+  address needs the token typed again.
+- *Save* went on with the previous *Other fields* while the JSON typed was not valid.
+
+**Fixed (high availability)**
+- A broken replication slot is taken a moment every few seconds by the other node's worker: it was
+  cleared ("goes again") and found again over and over. It stays broken until taken past the place
+  it stood; what comes in counts as stalled while it is broken.
+- The snapshot check could take an old copy of the other node's heartbeat for a fork ("went back to
+  a snapshot") when replication lagged and its database did not answer a moment.
+- A data checksums job killed by a restart said "running" for good, and held upgrades, system updates
+  and power actions of the whole cluster. It ends as failed.
+- A single server whose `--pg-checksums on` failed stayed in maintenance (RADIUS answered nobody).
+- A rebuild ask too old was dropped without a word; the page said "asked" for an hour.
+- The second node's turn of an upgrade was "stuck" the moment the first was done.
+
+**Fixed (the pages)**
+- The data checksums card asked the server every 2 s on every page after a switching on; and one
+  lost answer hid the card. Its timer of an ask showed 0 s; the size never showed.
+- *Clear* stayed white with a time range chosen alone.
+- Closing the role preview during *Start again* showed an error.
+
 ## 1.0.371 — 2026-12-20
 
 ### The data checksums switched on from the pages

@@ -392,6 +392,10 @@
       row.lastChild.disabled = true;
       row.lastChild.title = tr('Switched off: a turn sends nothing. Switch on the trial or live and save first.');
     }
+    else if (HD.d && HD.d.lead === false) {
+      row.lastChild.disabled = true;
+      row.lastChild.title = tr('The turns run on the node that leads (the one sending the alerts) - run it there.');
+    }
     row.appendChild(btn('Raise a test ticket', 'flag', 'ghost', function () {
       if (dirty()) { toast('Save the settings first', 'warn'); return; }
       confirmThen(tr('Raise a test ticket'), htmlText(tr('A real ticket is raised in Jira now, saying it is a test from otp - whatever the trial and the limits. It can be closed at once.')), 'Raise it', function () {
@@ -509,7 +513,7 @@
     row.appendChild(field('A label of the problem', sw(c.key_label, function (v) { c.key_label = v; }), 'otp-… on each ticket: the same problem is never raised twice, even after the state was lost.'));
     row.appendChild(field('Set the priority', sw(c.priority_field, function (v) { c.priority_field = v; }), 'Off where the screen has no priority.'));
     c2._b.appendChild(row);
-    var ef = el('textarea', 'hd-ta mono');
+    var ef = el('textarea', 'hd-ta mono hd-extra');
     ef.rows = 3;
     ef.placeholder = '{"customfield_10010": {"id": "10200"}}';
     ef.value = c.extra_fields && Object.keys(c.extra_fields).length ? JSON.stringify(c.extra_fields, null, 1) : '';
@@ -1101,6 +1105,8 @@
 
   /* ---- Save (from the save bar) --------------------------------------------------------------- */
   function saveNow() {
+    var bad = document.querySelector('.hd-extra.bad');
+    if (bad) { toast('Other fields (JSON): not valid JSON - put it right first', 'bad'); bad.focus(); return Promise.resolve(false); }
     var out = clone(HD.cfg);
     delete out.token_set;
     delete out.ca_set;

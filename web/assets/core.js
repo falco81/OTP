@@ -2205,6 +2205,7 @@ function timePicker(id, opts) {
     try { localStorage.setItem(keep, JSON.stringify(st)); } catch (e) { /* not kept */ }
     paint();
     if (typeof wrap.onchange === 'function' && !wrap._quiet) wrap.onchange();
+    try { wrap.dispatchEvent(new Event('tpchange')); } catch (e) { /* an old browser */ }   /* Clear lit by it (1.0.372) */
   }
   function paint() {
     clear(main);
@@ -2327,6 +2328,7 @@ function timePicker(id, opts) {
   };
   wrap._range = function () { var r = tpRange(st); return {from: Math.floor(r.from), to: Math.ceil(r.to), words: tpWords(st)}; };
   wrap._set = function (s) { st = s; fire(); };
+  wrap._state = function () { return st; };
   wrap._start = (opts && opts.start) || {k: 'rel', s: 86400};      /* its own default (1.0.252) */
   Object.defineProperty(wrap, 'value', {get: function () {
     var r = tpRange(st);
