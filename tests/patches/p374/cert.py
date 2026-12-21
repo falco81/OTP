@@ -1,5 +1,5 @@
 """1.0.374 round 3: certificates - an authority above that names a CRL held to it with OCSP off even
-when another one above names none; a failed CRL address not waited for again for a minute;
+when another one above names none;
 an authority that no longer reads can be taken away."""
 import os
 P = os.environ.get('PARTS', '/home/claude/build/parts').rstrip('/') + '/'

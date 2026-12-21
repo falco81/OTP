@@ -199,9 +199,10 @@ for kind, fn in (('snmp', '_snmp_do'), ('split_arbiter', '_split_post'), ('clock
 
 # ---- 3 the certificate and Kerberos sign-ins tried; their refusals by name ------------------------
 i = top_id()
-c, x = route('POST', '/api/certlogin', 'readonly', {'action': 'check', 'cert': 'not a certificate'})
+# A token administrator (1.0.373): the check asks the whois switch, a reader is refused.
+c, x = route('POST', '/api/certlogin', 'tokenadmin', {'action': 'check', 'cert': 'not a certificate'})
 ok('3 Try my certificate: answered as before', c == 200 and x.get('ok') is False and x.get('said'), (c, x))
-ok('3 ...written: who tested, what it said', any(has(e, 'sign-ins', 'adm-readonly', 'adm-readonly tested a certificate: not taken')
+ok('3 ...written: who tested, what it said', any(has(e, 'sign-ins', 'adm-tokenadmin', 'adm-tokenadmin tested a certificate: not taken')
                                                   for e in since(i)), since(i))
 
 
