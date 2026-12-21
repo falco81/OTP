@@ -2066,7 +2066,7 @@ class Storage(object):
         return self.db.row('SELECT * FROM tokens WHERE name = ?', (norm_name(name),))
 
     def tokens(self, q='', state='', limit=100, offset=0, sort='name', desc=False, extra=None,
-               kind=''):
+               kind='', blind=()):
         where, args = [], []
         if kind in ('totp', 'mail', 'sms'):
             # How the codes come (1.0.85): an app token has no kind written.
@@ -2076,10 +2076,13 @@ class Storage(object):
             where.append(extra[0])
             args += list(extra[1])
         if q:
-            where.append("(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(note) LIKE ? ESCAPE '!' OR LOWER(display) LIKE ? ESCAPE '!' OR LOWER(COALESCE(dest, '')) LIKE ? ESCAPE '!')")
+            # A note or an address the role does not see is not searched either (1.0.373).
+            cols = ['name', 'display'] + [c for c in ('note', "COALESCE(dest, '')") if
+                                          c.split('(')[-1].split(',')[0] not in blind]
+            where.append('(' + ' OR '.join("LOWER(%s) LIKE ? ESCAPE '!'" % c for c in cols) + ')')
             like = '%' + like_pattern(str(q).lower()) + '%'
-            args += [like, like, like, like]
-            digits = phone_digits(q)
+            args += [like] * len(cols)
+            digits = phone_digits(q) if 'dest' not in blind else ''
             if digits:
                 # 603 364 754 finds +420603364754 (1.0.93).
                 where[-1] = where[-1][:-1] + " OR %s LIKE ? ESCAPE '!')" % DEST_DIGITS_SQL

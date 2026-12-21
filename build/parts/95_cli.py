@@ -645,7 +645,7 @@ def build_parser():
     g.add_argument('--tokens', action='store_true', help='who has a token')
     g.add_argument('--token', metavar='NAME', help='one token, and what it has been doing')
     g.add_argument('--events', action='store_true', help='this daemon’s own events')
-    g.add_argument('--limit', type=int, default=40, metavar='N', help='how many rows [40]')
+    g.add_argument('--limit', type=cli_count, default=40, metavar='N', help='how many rows [40]')
     g.add_argument('--hours', type=float, default=24, metavar='N', help='the last N hours [24]')
     g.add_argument('--search', metavar='TEXT', default='', help='only rows holding this')
     g = p.add_argument_group('TOKENS')
@@ -1334,6 +1334,17 @@ def nginx_trusted_proxies(cidrs, pal):
     cli_note('settings', '%s set the load balancers nginx of %s trusts on the command line: %s' % (
         cli_who(), node_name(), ', '.join(cidrs) or 'none'), 'warn')           # 1.0.357
     return True
+
+
+def cli_count(text):
+    """A number of rows: 0 or more (1.0.373)."""
+    try:
+        n = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError('%s is not a whole number' % text)
+    if n < 0:
+        raise argparse.ArgumentTypeError('%d is below 0' % n)
+    return n
 
 
 def cli_ha(args, pal):
@@ -2496,7 +2507,7 @@ def cli_ha_compare(store, pal, as_json=False):
         for t in TABLES:
             if t == 'meta':
                 q = ("SELECT COUNT(*) FROM meta WHERE " + ' AND '.join(
-                    "k NOT LIKE '%s%%'" % p for p in META_TRANSIENT))
+                    "k NOT LIKE '%s%%' ESCAPE '!'" % like_pattern(p) for p in META_TRANSIENT))
                 here_n, there_n = store.db.value(q), far.value(q)
                 here_m = there_m = None
             else:
@@ -3871,7 +3882,8 @@ def cli_main(argv=None):
                     if entry and entry.get('many'):
                         entry = None
                     try:
-                        clash = Authenticator.alias_clash(ad, norm_name(args.enroll), main, entry or {})
+                        clash = Authenticator.alias_clash(ad, norm_name(args.enroll), main, entry or {},
+                                                          realm=r_of)
                     except LdapError as e:
                         clash = ''
                         print('  the directory could not say whether %s is another account (%s) - '
@@ -4076,6 +4088,7 @@ def cli_main(argv=None):
         print(pal.ok_line('the wrong codes of %s are forgotten' % norm_name(args.unlock)))
         return 0
 
+    import_missed = 0
     if args.import_totpcgi:
         if not Path(args.import_totpcgi).is_dir():
             raise SystemExit('otp: %s is not a folder of .totp files' % args.import_totpcgi)
@@ -4092,6 +4105,9 @@ def cli_main(argv=None):
         store.add_event('import', 'totpcgi files imported from %s: %s' % (
             args.import_totpcgi, dict(n)), who=who)
         args.fill_names = True
+        # Some not taken: the names filled all the same, and 1 at the end (1.0.373) - a script
+        # carried on as if every token had come over.
+        import_missed = n.get('not', 0)
 
     if args.import_legacy:
         got = import_legacy(store, args.import_legacy, 'import', args.replace,
@@ -4108,6 +4124,9 @@ def cli_main(argv=None):
                           'directory to ask, %d could not be asked'
                           % (got['filled'], got['not_found'], got['no_directory'],
                              got['trouble'])))
+        if import_missed:
+            print(pal.warn_line('%d file(s) were not imported' % import_missed))
+            return 1
         return 0
 
     if args.radtest:

@@ -331,8 +331,8 @@ def snmp_mib(daemon, agent):
     for i, (k, p) in enumerate(sorted(probs.items()), 1):
         rows += [(B + (5, 3, 1, 1, i), 'int', i), (B + (5, 3, 1, 2, i), 'str', k),
                  (B + (5, 3, 1, 3, i), 'str', p.get('level') or ''),
-                 (B + (5, 3, 1, 4, i), 'str', str(p.get('title') or '')[:255]),
-                 (B + (5, 3, 1, 5, i), 'str', str(p.get('said') or '')[:255])]
+                 (B + (5, 3, 1, 4, i), 'str', snmp_cut(p.get('title'))),
+                 (B + (5, 3, 1, 5, i), 'str', snmp_cut(p.get('said')))]
     try:
         i = 0
         for t in tls_targets(store) if db_ok else []:
@@ -1031,8 +1031,8 @@ def snmp_traps_tick(daemon, cur):
         if (not was.get('sent') and now - since >= delay) or \
                 (was.get('sent') and was.get('level') == 'warn' and p.get('level') == 'bad'):
             got = ag.trap(1, [('str', k), ('str', p.get('level') or ''),
-                              ('str', str(p.get('title') or '')[:255]),
-                              ('str', str(p.get('said') or '')[:255]), ('str', node_name())])
+                              ('str', snmp_cut(p.get('title'))),
+                              ('str', snmp_cut(p.get('said'))), ('str', node_name())])
             was.update(sent=any(v == 'sent' for v in got.values()), level=p.get('level'))
             changed = True
     # Held while the cluster is worked on, as the mails hold them (1.0.249): a "right again"
@@ -1046,13 +1046,28 @@ def snmp_traps_tick(daemon, cur):
                 changed = True
             if now - fnum(known[k].get('missing_since')) < delay:
                 continue
-        p = known.pop(k)
+        p = known[k]
         changed = True
         if p.get('sent'):
-            ag.trap(2, [('str', k), ('str', 'ok'), ('str', 'right again'), ('str', ''),
-                        ('str', node_name())])
+            got = ag.trap(2, [('str', k), ('str', 'ok'), ('str', 'right again'), ('str', ''),
+                              ('str', node_name())]) or {}
+            if got and not all(v == 'sent' for v in got.values()) and \
+                    int(p.get('clear_tries') or 0) < SNMP_CLEAR_TRIES:
+                # Not gone (1.0.373): the manager kept the alarm for good - sent again next time.
+                p['clear_tries'] = int(p.get('clear_tries') or 0) + 1
+                continue
+        known.pop(k, None)
     if changed:
         store.set_meta('snmp:trapped', json.dumps(known))
+
+
+SNMP_CLEAR_TRIES = 60
+
+
+def snmp_cut(s, n=255):
+    """A DisplayString: 255 bytes at most (1.0.373) - 255 letters of Czech were up to 510 bytes, and a
+    strict manager threw the trap away."""
+    return str(s or '').encode('utf-8')[:n].decode('utf-8', 'ignore')
 
 
 def snmp_view(store):

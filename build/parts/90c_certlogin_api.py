@@ -451,7 +451,10 @@ def _certlogin_do(h):
     act = str(b.get('action') or '')
     if act == 'check':
         # "Try my certificate": who it would sign in, and as what - nothing opened.
+        # Any certificate can be pasted, and certificates are no secret: what the
+        # directory says of its person is the whois switch's (1.0.373).
         s = h.me()
+        rbac_need(h, s, 'see.whois')
         # Tried, and what it said, in the events (1.0.357).
 
         def told(words, ok=False):

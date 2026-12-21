@@ -473,11 +473,12 @@ def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None, 
                 if r['k'] == k:
                     continue
                 try:
-                    got = [float(x) for x in json.loads(r['v'] or '[]') if t - float(x) < keep]
+                    # not `got` (1.0.373): that is the caller's list, where its own time is told
+                    there = [float(x) for x in json.loads(r['v'] or '[]') if t - float(x) < keep]
                 except (ValueError, TypeError):
                     continue
-                others += len(got)
-                theirs += got
+                others += len(there)
+                theirs += there
             if streak:
                 if len(node_key_streak(theirs + times, streak, t)) >= limit:
                     return False

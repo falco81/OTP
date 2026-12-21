@@ -354,9 +354,15 @@ def _peek_copy(path):
             'key': bool(head.get('key')), 'machine': head.get('machine')}, ''
 
 
+def sqlite_ro_uri(path):
+    """An SQLite file opened read-only by its own name (1.0.373): # ? and % in a path were
+    read as a URI's own - the file not found, or another one opened."""
+    return Path(str(path)).resolve().as_uri() + '?mode=ro'
+
+
 def _peek_sqlite(path):
     try:
-        con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        con = sqlite3.connect(sqlite_ro_uri(path), uri=True)
     except sqlite3.Error as e:
         return None, 'that file could not be opened: %s' % e
     try:
@@ -613,7 +619,7 @@ def copy_token_sample(path, kind, n=5):
     out = []
     if kind == 'sqlite':
         import sqlite3
-        con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        con = sqlite3.connect(sqlite_ro_uri(path), uri=True)
         try:
             for name, sec in con.execute("SELECT name, secret FROM tokens WHERE secret IS NOT NULL "
                                          "AND secret <> '' ORDER BY id LIMIT %d" % int(n)):

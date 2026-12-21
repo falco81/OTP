@@ -153,7 +153,9 @@ def _kerberos_do(h):
         told('%s would sign in as %s' % (principal, said.get('role')) if said.get('role') else
              '%s: none of the groups given a role here holds it' % principal, bool(said.get('role')))
         return {'ok': bool(said.get('role')), 'principal': principal, 'name': user,
-                'role': said.get('role') or '', 'groups': said.get('groups') or [],
+                'role': said.get('role') or '',
+                # Every group of the person, to a full administrator only (1.0.373).
+                'groups': (said.get('groups') or []) if s.get('role') == 'fulladmin' else [],
                 'said': '' if said.get('role') else 'none of the groups given a role here holds it',
                 'mfa': bool(CONFIG.get('admin_2fa'))}
     s = h.me('fulladmin')

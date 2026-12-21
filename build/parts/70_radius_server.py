@@ -282,13 +282,28 @@ class Authenticator(object):
         return d.refuse('LDAP server(s) have gone away')
 
     @staticmethod
-    def alias_clash(ad, typed, tname, entry, raise_gone=False):
+    def alias_clash(ad, typed, tname, entry, raise_gone=False, realm=None):
         """Words when the token `tname` - the typed name under the realm's main suffix
         (1.0.117) - is another account's userPrincipalName than the one signing in, else ''
         (1.0.224): xavier@corpnet.example (Yvonne's UPN) took the token xavier@corpnet.cz,
         Xavier's, and Yvonne signed in as Xavier with her own phone."""
-        if not tname or norm_name(tname) == norm_name(typed):
+        if not tname:
             return ''
+        # Every spelling of the token's name under the realm's suffixes (1.0.373): with nobody
+        # holding novak@dpmo.cz, novak@dpmo.local and novak@legacy.cz - two people - both came to
+        # the token novak@dpmo.cz, and either signed in as the other with their own phone.
+        names = [tname]
+        if realm and '@' in str(tname) and realm.get('aliases') and realm.get('token_name') != 'bare':
+            names = realm_names(tname, realm)
+        names = [n for n in names if norm_name(n) != norm_name(typed)]
+        for n in names:
+            said = Authenticator._alias_clash_one(ad, typed, n, entry, raise_gone)
+            if said:
+                return said
+        return ''
+
+    @staticmethod
+    def _alias_clash_one(ad, typed, tname, entry, raise_gone):
         try:
             # Kept under the bare name: that is an account name to a realm of plain names.
             other = ad.find_user(tname, 'upn' if '@' in str(tname) else 'sam')
@@ -651,7 +666,7 @@ class Authenticator(object):
                                 % (ad.name, d.user))
             d.step('found %s' % entry['dn'], True, entry.get('display') or '', t)
             try:
-                clash = self.alias_clash(ad, d.user, d.token_name, entry, raise_gone=True)
+                clash = self.alias_clash(ad, d.user, d.token_name, entry, raise_gone=True, realm=realm)
             except LdapError as e:
                 return self.ldap_gone(d, e)
             if clash:

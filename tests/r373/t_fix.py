@@ -80,7 +80,7 @@ ok('4 the trash: view.open asked, its rows stripped as one token is',
    "rbac_need(h, s, 'view.open')" in body and 'rbac_strip(r, hide)' in body)
 ok('4 a person looked up in the directory: the whois switch', SRC.count("'see.whois')      # a person in the directory (1.0.373)") == 1)
 ok('4 "Try my certificate": the whois switch; a ticket\'s groups to a full administrator only',
-   "rbac_need(h, s, 'see.whois')\n        try:\n            f, said = cert_who" in SRC and
+   "what the\n        # directory says of its person is the whois switch's (1.0.373).\n        s = h.me()\n        rbac_need(h, s, 'see.whois')" in SRC and
    "if s.get('role') == 'fulladmin' else []" in SRC)
 
 # 5. SQLite file with # ? % in its path
@@ -121,12 +121,14 @@ ok('6 ...said by the command, no traceback', r.returncode == 2 and 'below 0' in 
    'Traceback' not in r.stderr, r.stderr[-300:])
 
 # 7. import with files not taken: exit 1
+# The command line runs as the service's account: the state is its.
+subprocess.run(['chown', '-R', 'otp:otp', D])
 imp = os.path.join(D, 'imp')
 os.makedirs(imp)
-open(os.path.join(imp, 'bad.totp'), 'w').write('nothing a token is made of\n')
+open(os.path.join(imp, 'bad.totp'), 'w').write('JBSWY3DPEHPK3PXP\n" OTP_DIGITS x\n')
 r = subprocess.run([sys.executable, V + '/otp.py', '--import-totpcgi', imp], capture_output=True,
                    text=True, env=env, timeout=120)
-ok('7 an import where a file was not taken ends with 1', r.returncode == 1 and 'not imported' in r.stdout,
+ok('7 an import where a file was not taken ends with 1', r.returncode == 1 and 'not taken' in r.stdout and 'not imported' in r.stdout,
    (r.returncode, r.stdout[-300:], r.stderr[-300:]))
 
 # 8. LIKE's _ in the prefixes of this node's own rows

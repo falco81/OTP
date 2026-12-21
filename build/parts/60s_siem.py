@@ -53,6 +53,8 @@ def _sd_val(text):
     return str(text).replace('\\', '\\\\').replace('"', '\\"').replace(']', '\\]')
 
 
+SIEM_HELD = 5000             # lines kept per collector while it is away (1.0.373)
+
 class Siem(object):
     def __init__(self):
         self.q = queue.Queue(maxsize=20000)
@@ -63,6 +65,7 @@ class Siem(object):
         self.trouble = {}
         self.down = {}
         self.dropped = 0
+        self.held = {}              # key: the lines of a collector away a moment (1.0.373)
         self.last_sent = 0.0
         self.stop_flag = False
         self.ctx = None
@@ -224,13 +227,14 @@ class Siem(object):
             else:
                 until = self.down.get(key, 0.0)
                 if time.time() < until:
-                    # Counted (1.0.206): thrown away without a word, the metrics
-                    # said nothing was lost while events and sign-ins were.
-                    self.dropped += 1
+                    # Kept, not thrown away (1.0.373): a collector restarting a few seconds lost
+                    # 30 s of sign-ins. Thrown away (and counted) only beyond SIEM_HELD lines.
+                    self._hold(key, raw)
                     return 'not reachable - tried again at %s' % time.strftime(
                         '%H:%M:%S', time.localtime(until))
-                # RFC 5425 / 6587: a length and a space before each message.
-                data = b'%d ' % len(raw) + raw
+                # RFC 5425 / 6587: a length and a space before each message - those kept first.
+                held = list(self.held.get(key) or [])
+                data = b''.join(b'%d ' % len(x) + x for x in held + [raw])
                 for attempt in (1, 2):
                     sock = self.conns.get(target)
                     if sock is not None and not _conn_alive(sock):
@@ -260,6 +264,9 @@ class Siem(object):
                         self.conns.pop(target, None)
                         if attempt == 2:
                             raise
+                if held:
+                    self.held.pop(key, None)
+                    self.sent[key] += len(held)
             self.sent[key] += 1
             self.last_sent = time.time()
             self.trouble.pop(key, None)
@@ -271,7 +278,16 @@ class Siem(object):
             if proto != 'udp':
                 self.down[key] = time.time() + 30
                 self.conns.pop(target, None)
+                if raw not in (self.held.get(key) or []):
+                    self._hold(key, raw)
             return said
+
+    def _hold(self, key, raw):
+        q = self.held.setdefault(key, [])
+        q.append(raw)
+        if len(q) > SIEM_HELD:
+            del q[:len(q) - SIEM_HELD]
+            self.dropped += 1
 
     def state(self):
         return {'on': bool(CONFIG.get('siem')), 'host': self.host(),

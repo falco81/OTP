@@ -85,7 +85,29 @@ RBAC_ROUTE = {
 }
 # What the search box over a list offers is that list's to see.
 RBAC_LIST = {'radius': 'see.requests', 'activity': 'see.requests', 'events': 'see.events',
-             'enrolment': 'see.enrolment'}
+             'enrolment': 'see.enrolment', 'otp': 'see.requests', 'mailq': 'see.mailq'}
+# The columns of a token behind each view switch (1.0.373): not searched by a role not shown them.
+RBAC_VIEW_COLS = {'view.note': ('note',), 'view.dest': ('dest',),
+                  'view.used': ('last_from', 'last_how', 'last_client')}
+
+
+def rbac_blind(store, role):
+    """The token columns a role neither sees nor searches (1.0.373)."""
+    out = []
+    for k in rbac_hidden(store, role):
+        out += list(RBAC_VIEW_COLS.get(k, ()))
+    return tuple(out)
+
+
+def rbac_query_blind(lq, blind):
+    """Words saying a field of a search is one the role does not see, or ''."""
+    if not lq or not blind:
+        return ''
+    for t in lq.tokens:
+        m = lq._field(t)
+        if m and lq.fields[m.group(2).lower()][0] in blind:
+            return 'your role does not see %s: it cannot be searched by' % m.group(2).lower()
+    return ''
 # One thing done to a token, and the switch it needs. What is not here asks nothing more.
 TOKEN_ACT_PERM = {
     'enroll': 'tok.create', 'confirm': 'tok.create', 'drop_staged': 'tok.create',
@@ -2366,6 +2388,9 @@ def _suggest(h):
         raise ApiError(400, 'no such list')
     rbac_need(h, s, RBAC_LIST.get(name))          # a list the role may not see (1.0.345)
     field = h.arg('field').lower()
+    if name == 'tokens' and field and (LIST_FIELDS['tokens'].get(field) or ('', ''))[0] in \
+            rbac_blind(h.store, s.get('role')):
+        raise ApiError(403, 'your role does not see %s' % field[:40])     # (1.0.373)
     if not field:
         said = LIST_FIELD_SAYS.get(name) or LIST_FIELD_SAYS.get('radius')
         return {'fields': [list(f) for f in said]}
@@ -2589,19 +2614,21 @@ def _tokens_picks(h):
 def _tokens(h):
     s = h.me()
     lq, bad = list_query('tokens', h.arg('q'))
+    blind = rbac_blind(h.store, s.get('role'))
+    bad = bad or rbac_query_blind(lq, blind)
     if bad:
         return {'rows': [], 'total': 0, 'q_error': bad, 'counts': h.store.token_counts()}
     lq_extra = token_with_pick(lq, h.arg('pick'))
     if h.arg('names_only') == '1':
         # Every token the filter finds, by name (1.0.344): what is chosen with "every one".
         rows, total = h.store.tokens(q=lq.words, extra=lq_extra, state=h.arg('state'),
-                                     limit=100000, kind=h.arg('kind'))
+                                     limit=100000, kind=h.arg('kind'), blind=blind)
         return {'names': [{'name': r['name'], 'state': r['state'], 'kind': r['kind'],
                            'display': r.get('display') or ''} for r in rows], 'total': total}
     rows, total = h.store.tokens(q=lq.words, extra=lq_extra, state=h.arg('state'),
                                  limit=h.num('limit', 100, 1, 5000), offset=h.num('offset', 0),
                                  sort=h.arg('sort', 'name'), desc=h.arg('desc') == '1',
-                                 kind=h.arg('kind'))
+                                 kind=h.arg('kind'), blind=blind)
     states = {}
     if rows:
         # Each owner's account as last looked at (1.0.344), for the flags in the list.
@@ -2903,7 +2930,7 @@ def _token_do(h):
                     entry = None
                 # A name the directory does not know under the alias too (1.0.249): made under the
                 # main suffix, the token was that account's when there is one.
-                clash = Authenticator.alias_clash(ad, name, main, entry or {})
+                clash = Authenticator.alias_clash(ad, name, main, entry or {}, realm=r_of)
                 if clash:
                     raise ApiError(409, clash)
             name = main
@@ -4158,6 +4185,7 @@ def _dirs_do(h):
                                                         len(groups)), who=me_)
         return {'groups': groups, 'capped': len(groups) >= 5000}
     if act == 'lookup':
+        rbac_need(h, h.me('tokenadmin'), 'see.whois')      # a person in the directory (1.0.373)
         who = str(b.get('user') or '').strip()
         how = str(b.get('how') or ('upn' if '@' in who else 'sam'))
         t = time.time()
@@ -6847,7 +6875,7 @@ def portal_open(h, full, realm, ad, entry, key, lang, sso=False):
                            'administrator')
     tname, _how = Authenticator.token_for(h.store, full, realm)
     try:
-        clash = Authenticator.alias_clash(ad, full, tname, entry, raise_gone=True)
+        clash = Authenticator.alias_clash(ad, full, tname, entry, raise_gone=True, realm=realm)
     except LdapError:
         raise ApiError(503, 'the directory cannot be reached just now')
     if clash:
@@ -7299,15 +7327,18 @@ def _tokens_bulk(h):
 
 @route('GET', '/api/tokens/trash')
 def _tokens_trash(h):
-    h.me()
+    s = h.me()
+    rbac_need(h, s, 'view.open')                   # as one token is (1.0.373)
     try:
         token_trash_tidy(h.store)
     except Exception:                                   # noqa: BLE001
         pass
     rows = token_trash_list(h.store)
+    hide = rbac_hidden(h.store, s.get('role'))
+    rows = [rbac_strip(r, hide) for r in rows]
     q = str(h.arg('q') or '').strip().lower()
     if q:
-        rows = [r for r in rows if q in ('%s %s %s %s' % (r['name'], r['display'], r['note'],
+        rows = [r for r in rows if q in ('%s %s %s %s' % (r['name'], r['display'], r.get('note') or '',
                                                           r['by'])).lower()]
     return {'rows': rows, 'days': token_trash_days(), 'total': len(rows)}
 

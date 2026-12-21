@@ -1902,8 +1902,8 @@ def alerts_tick(daemon):
             if CONFIG.get('snmp') and CONFIG.get('snmp_traps'):
                 # SNMPv3 traps (1.0.182): what the alerts see, apart from the mails.
                 try:
-                    snmp_traps_tick(daemon, cur if cur is not None else
-                                    alert_problems(store, 'en'))
+                    # in English always (1.0.373): the mails' language changed the traps'
+                    snmp_traps_tick(daemon, alert_problems(store, 'en'))
                 except Exception as e:              # noqa: BLE001
                     log_sparing('snmp-traps', 'SNMPv3 traps: %s' % e, 'warn', every=900)
             try:

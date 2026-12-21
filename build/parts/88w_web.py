@@ -2392,6 +2392,9 @@ def ha_watch_tick(store):
             # Said at once, then at most every 30 min with what came meanwhile (1.0.370): an error
             # that comes back every 5 s wrote 17 000 lines in a day and hid everything else.
             HA_SEEN['errnew:' + name] = HA_SEEN.get('errnew:' + name, 0) + errs - was
+        # ...and what came last said too, once its 30 min are over (1.0.373): a burst that then
+        # stopped was said as "1 new error" and the rest never.
+        if HA_SEEN.get('errnew:' + name):
             if time.time() - fnum(HA_SEEN.get('errsaid:' + name)) >= REPL_ERR_EVENT_EVERY_S:
                 new = HA_SEEN.pop('errnew:' + name, 0)
                 HA_SEEN['errsaid:' + name] = time.time()

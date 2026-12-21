@@ -1624,7 +1624,8 @@ def _load_tables(db, src, keep_logs, say, gzip, live=False):
                     # the copy's - and in a cluster the delete would reach
                     # the other node too.
                     db.run('DELETE FROM meta WHERE ' + ' AND '.join(
-                        "k NOT LIKE '%s%%'" % p.replace("'", "") for p in META_TRANSIENT))
+                        "k NOT LIKE '%s%%' ESCAPE '!'" % like_pattern(p.replace("'", ""))
+                        for p in META_TRANSIENT))
                 elif not (live and table in LOAD_LIVE_ADD):
                     db.run('DELETE FROM %s' % table)
                 have = set(c.lower() for c in db.columns(table))

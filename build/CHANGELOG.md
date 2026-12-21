@@ -4,6 +4,47 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.373 — 2026-12-21
+
+Round 2 of the bug hunt: roles, the realm's suffixes, alerts and what goes out, the command line, the
+root helper.
+
+**Fixed (security)**
+- A realm with alias suffixes: two people of one name under two aliases (novak@dpmo.local and
+  novak@legacy.cz) both came to one token (novak@dpmo.cz) when nobody held that name - either signed
+  in as the other with their own phone, and one's wrong codes locked the other out. Every spelling of
+  the token's name under the realm's suffixes is asked now; two accounts behind it are refused, said
+  why, on RADIUS, the enrolment pages, the pages and the command line. A realm whose people are one
+  account each signs in under either spelling as before.
+- A role that does not see a token's note, its address or where it was used searched by them all the
+  same (the word search, `note:`, `to:`, `from:`...): not any more. The Log of codes and the
+  outgoing mail are suggested only to who sees them; the trash asks "open a token" and shows a token
+  as one is shown; a person looked up in the directory and "Try my certificate" ask the whois switch;
+  a Kerberos ticket's groups go to a full administrator only.
+
+**Fixed (alerts and what goes out)**
+- In a cluster, the cap of wrong directory passwords per person kept the time of another node's row
+  instead of its own (the 1.0.350 fix undone).
+- SNMP: texts cut to 255 bytes, not letters (Czech was up to 510 bytes, and a strict manager threw the
+  trap away); a "right again" trap that did not go is sent again; traps in English always.
+- SIEM: a collector away for a moment (a restart) lost 30 s of events and sign-ins - they are kept
+  (5000 lines a collector) and sent first when it is back.
+- Replication errors that came in a burst and then stopped are said once the 30 min are over, not
+  only when a new one comes.
+
+**Fixed (the command line and the database files)**
+- `--backup-info` and `--restore` of an SQLite file whose path has `#`, `?` or `%`: it was not found,
+  or another file was opened.
+- `--limit` below 0 printed everything on SQLite and a traceback on PostgreSQL and MariaDB: refused.
+- `--import-totpcgi` ends with 1 when a file was not taken (it said 0, and a script carried on).
+- This node's own rows (`db_job:`...) are told apart exactly in a restore and in `--ha-compare` (`_`
+  was any letter to LIKE).
+
+**Fixed (the root helper)**
+- A change of sshd on trial: its timer, the helper after a restart and an asked change put files back
+  one at a time; a reload that failed when putting back is said; `dnf needs-restarting` missing or
+  hung no longer fails an update that was done.
+
 ## 1.0.372 — 2026-12-21
 
 Round 1 of a bug hunt over what came lately: the helpdesk (Jira), high availability, the directory
