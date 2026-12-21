@@ -4,6 +4,29 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.374 — 2026-12-21
+
+Round 3 of the bug hunt: certificate sign-in, ACME, the clock, the text console.
+
+**Fixed (security)**
+- Certificate sign-in with OCSP off and only the user's own authority checked: a revoked certificate
+  of a chain with an intermediate authority was let in when only the issuing authority had a
+  revocation list (CDP). Each authority with a list is checked on its own now - a revoked certificate
+  is refused; a valid one signs in as before.
+
+**Fixed**
+- Settings → Certificate sign-in: an authority that no longer reads as a certificate could not be
+  taken away (its key differed between the list and the removal).
+- ACME with DNS by hand: the order's lease was shorter than the time the page lets you take for the
+  TXT record, so the other node could begin the same order meanwhile.
+- ACME: only the certificate itself is asked for as PEM (`Accept: application/pem-certificate-chain`);
+  the other requests of an order ask for JSON as the CA expects.
+- The clock guard: this node's row is dated when it is written, not when the look began; time
+  servers that stopped answering are asked every 30 s, not at every 5 s step.
+- The text console (`otp --console`): PgUp/PgDn and the other keys of more than three bytes were read
+  as Esc and a letter; a byte outside UTF-8 (a Latin-2 terminal) no longer waits for ever; a reload of
+  the Settings screen that came back empty ended the console on the next key - the list is kept.
+
 ## 1.0.373 — 2026-12-21
 
 Round 2 of the bug hunt: roles, the realm's suffixes, alerts and what goes out, the command line, the

@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.373'
+__version__ = '1.0.374'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -34990,7 +34990,7 @@ class Acme(object):
         s, _ = integer(i)
         return r + s
 
-    def post(self, url, payload, use_jwk=False):
+    def post(self, url, payload, use_jwk=False, pem=False):
         anew = False
         for attempt in (1, 2, 3):
             if not self.nonce:
@@ -35006,8 +35006,9 @@ class Acme(object):
             self.nonce = None
             body, headers, status = self._req(url, json.dumps(
                 {'protected': p64, 'payload': b64, 'signature': sig}).encode('utf-8'),
-                accept='application/json' if 'cert' not in url else
-                'application/pem-certificate-chain')
+                # By what is asked, not by the address (1.0.374): a CA at certs.corp.local was
+                # asked for PEM at every step, and one that holds to Accept said 406.
+                accept='application/pem-certificate-chain' if pem else 'application/json')
             if status == 400 and b'badNonce' in body and attempt == 1:
                 continue
             if status >= 400:
@@ -35203,7 +35204,7 @@ class Acme(object):
         o, _ = self.post_json(got['finalize'], {'csr': _b64u(der)})
         if o.get('status') != 'valid':
             o = self._poll(order_url, ('valid',), 'the order', 120)
-        body, _ = self.post(o['certificate'], None)
+        body, _ = self.post(o['certificate'], None, pem=True)
         return key, body.decode('utf-8')
 
 
@@ -35658,7 +35659,7 @@ def acme_start(store, which, by):
                     % (n, held['node'] if held.get('by') != 'cli' else
                        '%s (otp --acme-order)' % held['node']), 'warn')
                 return
-            store.set_meta(lease, json.dumps({'node': node_name(), 'until': time.time() + 1800}))
+            store.set_meta(lease, json.dumps({'node': node_name(), 'until': time.time() + acme_lease_s()}))
             acme_order(store, t, n, by, acme_progress)
         except AcmeError as e:
             log('ACME: %s' % e, 'warn')
@@ -36115,6 +36116,12 @@ def _dns_desec(rr, txt):
 
 
 ACME_MANUAL_WAIT = float(os.environ.get('OTP_ACME_MANUAL_WAIT') or 3600)
+
+
+def acme_lease_s():
+    """How long an order holds the cluster (1.0.374): 30 min, or the manual DNS step's wait and
+    10 min more - an order waiting an hour for its record was ordered again on the other node."""
+    return max(1800.0, ACME_MANUAL_WAIT + 600)
 
 
 def _dns_manual(store, rr, txt, say):
@@ -43192,6 +43199,7 @@ def clock_step(store, now=None, ref=None, skew=None, dir_ok=None, peer=None):
     # stepped back 5 min, nothing was written nor the directory asked for 5 min, and the last row
     # ("aside", dated ahead) was read as fresh by the other node all that while.
     mark = time.monotonic() if now is None else now
+    given = now is not None
     now = time.time() if now is None else now
     if not clock_engaged():
         if CLOCK['role'] != 'serve':
@@ -43206,8 +43214,12 @@ def clock_step(store, now=None, ref=None, skew=None, dir_ok=None, peer=None):
     if ref is not None:
         CLOCK.update(ref=None if ref == 'none' else ref, ref_at=now, ref_src='test', ref_err='')
         clock_ref_noted()
-    elif time.monotonic() - CLOCK['ref_mono'] > CLOCK_REF_EVERY_S or not CLOCK['ref_mono'] or \
-            clock_stepped() or CLOCK.pop('measure_now', False):
+    elif (time.monotonic() - CLOCK['ref_mono'] > CLOCK_REF_EVERY_S or not CLOCK['ref_mono'] or
+          clock_stepped() or CLOCK.pop('measure_now', False)) and \
+            not (CLOCK['ref_err'] and CLOCK['ref'] is not None and not clock_stepped() and
+                 0 <= time.monotonic() - CLOCK.get('ref_tried', -1e12) < CLOCK_REF_RETRY_S):
+        # Servers that did not answer just now, the last measurement kept: asked again in
+        # 30 s (1.0.374), not at every step - 3 s a server each 5 s step held the row back.
         servers = clock_ref_servers(store=store)
         got, med = clock_ref_check(servers) if servers else ([], None)
         if med is None and servers and CLOCK['ref'] is not None and not clock_stepped() and \
@@ -43268,9 +43280,15 @@ def clock_step(store, now=None, ref=None, skew=None, dir_ok=None, peer=None):
         CLOCK['written'] = now
         CLOCK['written_mark'] = mark
         try:
-            store.set_meta('clock:state:' + node_name(), json.dumps(clock_state_here(now)))
+            # Dated when written (1.0.374): dated when the look began, after 15 s of servers
+            # that did not answer it was 35 s old before the next - stale to the other node.
+            store.set_meta('clock:state:' + node_name(),
+                           json.dumps(clock_state_here(now if given else time.time())))
         except Exception:                               # noqa: BLE001
             pass
+
+
+CLOCK_REF_RETRY_S = 30.0
 
 
 def clock_state_here(now=None):
@@ -46056,7 +46074,7 @@ def cert_ca_add(store, raw, by):
     if not pems:
         raise ValueError('no certificate in it (PEM, DER or PKCS#7 .p7b)')
     have = cert_cas(store)
-    seen = {cert_facts(p)['sha256'] for p in have}
+    seen = {cert_ca_key(p) for p in have}
     added = []
     for p in pems:
         f = cert_facts(p)
@@ -46078,9 +46096,18 @@ def cert_ca_add(store, raw, by):
     return added
 
 
+def cert_ca_key(pem):
+    """An authority's key on the card: its certificate's SHA-256 - or, for one that no longer
+    reads, that of its text (1.0.374), so that it can still be taken away."""
+    try:
+        return cert_facts(pem)['sha256']
+    except CertError:
+        return 'pem-' + hashlib.sha256(str(pem).strip().encode('utf-8')).hexdigest()
+
+
 def cert_ca_drop(store, sha, by):
     have = cert_cas(store)
-    keep = [p for p in have if cert_facts(p)['sha256'] != str(sha or '').lower()]
+    keep = [p for p in have if cert_ca_key(p) != str(sha or '').lower()]
     if len(keep) == len(have):
         raise ValueError('there is no such authority')
     if keep:
@@ -46930,6 +46957,7 @@ def cert_revocation(store, f, pem, work):
             return []
         pems, deltas = crls_of(f, 'the certificate')
         every = True
+        held = []
         for c in chain:
             if c['subject'] != c['issuer'] and not c.get('cdp'):
                 every = False
@@ -46940,7 +46968,17 @@ def cert_revocation(store, f, pem, work):
                 more, d = crls_of(c, 'the authority %s' % c['subject'])
                 pems += more
                 deltas = deltas or d
+                held.append((c, more, d))
         cert_verify(lp, _crl_file(work, pems), deltas, every)
+        if not every:
+            # openssl's -crl_check looks at the certificate alone (1.0.374): with one authority
+            # above naming no CRL, an issuing authority revoked by its own issuer still signed
+            # people in. Each that names one is held to it on its own, as OCSP's way does.
+            for c, more, d in held:
+                cf = os.path.join(work, 'ca-%s.pem' % (c.get('sha256') or 'x')[:16])
+                with open(cf, 'w') as fh:
+                    fh.write(str(c.get('pem') or '').strip() + '\n')
+                cert_verify(cf, _crl_file(work, more), d, every=False)
         return ['crl']
     own = ocsp_url_set()
     items = [(f, pem, 'the certificate', True)]
@@ -47295,7 +47333,8 @@ def cert_view(store):
             f = cert_facts(p)
             cas.append({k: f[k] for k in ('subject', 'issuer', 'not_after', 'sha256')})
         except CertError as e:
-            cas.append({'subject': '?', 'issuer': '', 'not_after': '', 'sha256': '', 'err': str(e)})
+            cas.append({'subject': '?', 'issuer': '', 'not_after': '', 'sha256': cert_ca_key(p),
+                        'err': str(e)})
     nodes = []
     alive = host_alive(store)
     for n in host_nodes(store):
@@ -73208,16 +73247,34 @@ class Console(object):
                 # TCSANOW: what was typed ahead is kept, not thrown away.
                 import termios
                 tty.setcbreak(fd, termios.TCSANOW)
-            r, _w, _x = select.select([fd], [], [], wait)
-            if not r:
-                return None
-            ch = os.read(fd, 1)
+            back = getattr(self, '_back', b'')
+            if back:
+                # Read past a byte that was not UTF-8 (1.0.374): its key now.
+                self._back = b''
+                ch = back
+            else:
+                r, _w, _x = select.select([fd], [], [], wait)
+                if not r:
+                    return None
+                ch = os.read(fd, 1)
             if ch == b'\x1b':
                 # Alone, Esc; followed at once by more, a key's sequence.
                 r, _w, _x = select.select([fd], [], [], 0.05)
                 if not r:
                     return 'esc'
-                rest = os.read(fd, 8)
+                # One sequence, not eight bytes (1.0.374): three PgDn held came in one read,
+                # the key lost and '[6~' typed into the filter. Read to its end and no further.
+                rest = os.read(fd, 1)
+                while len(rest) < 8:
+                    last = rest[-1:]
+                    if len(rest) >= 2 and (last.isalpha() or last == b'~'):
+                        break
+                    if len(rest) == 1 and rest not in (b'[', b'O'):
+                        break
+                    r, _w, _x = select.select([fd], [], [], 0.05)
+                    if not r:
+                        break
+                    rest += os.read(fd, 1)
                 full = {b'[5~': 'pgup', b'[6~': 'pgdn', b'[1~': 'home', b'[4~': 'end',
                         b'[7~': 'home', b'[8~': 'end', b'[H': 'home', b'[F': 'end',
                         b'OH': 'home', b'OF': 'end'}.get(rest)
@@ -73238,14 +73295,23 @@ class Console(object):
             try:
                 return ch.decode('utf-8')
             except UnicodeDecodeError:
+                # The rest of a letter, if it comes at once (1.0.374): a byte of Latin-2 waited
+                # for ever here, and ate the Enter after it.
                 more = ch
                 while len(more) < 4:
-                    more += os.read(fd, 1)
+                    r, _w, _x = select.select([fd], [], [], 0.05)
+                    if not r:
+                        return None
+                    nxt = os.read(fd, 1)
+                    if not nxt or not (0x80 <= nxt[0] <= 0xbf):
+                        self._back = nxt or b''       # the next key's, not eaten
+                        return None
+                    more += nxt
                     try:
                         return more.decode('utf-8')
                     except UnicodeDecodeError:
                         continue
-                return ''
+                return None
         finally:
             self._restore(was)
 
@@ -74961,7 +75027,9 @@ class Console(object):
                     said, said_bad = done
                     if not said_bad:
                         cur = rows[sel][1]['key']
-                        rows = self._settings_rows()
+                        # Not read again (1.0.374): the old ones kept - an empty list ended the
+                        # whole console on the next key.
+                        rows = self._settings_rows() or rows
                         sel = next((i for i, r in enumerate(rows)
                                     if r[0] == 'set' and r[1]['key'] == cur), sel)
 
@@ -78702,7 +78770,7 @@ def cli_acme_order_one(store, t, name, who, say):
         # This node's daemon too: it does not ask its own lease, the command line has to.
         raise ValueError('%s is being ordered on %s already - try again after %s' % (
             name, held['node'], time.strftime('%H:%M', time.localtime(fnum(held.get('until'))))))
-    mine = {'node': node_name(), 'until': time.time() + 1800,
+    mine = {'node': node_name(), 'until': time.time() + acme_lease_s(),
             'by': 'cli', 'id': secrets.token_hex(8)}
     store.set_meta(lease, json.dumps(mine))
     try:
