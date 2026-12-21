@@ -1968,7 +1968,7 @@ def cli_acme_order_one(store, t, name, who, say):
         # This node's daemon too: it does not ask its own lease, the command line has to.
         raise ValueError('%s is being ordered on %s already - try again after %s' % (
             name, held['node'], time.strftime('%H:%M', time.localtime(fnum(held.get('until'))))))
-    mine = {'node': node_name(), 'until': time.time() + 1800,
+    mine = {'node': node_name(), 'until': time.time() + acme_lease_s(),
             'by': 'cli', 'id': secrets.token_hex(8)}
     store.set_meta(lease, json.dumps(mine))
     try:

@@ -236,7 +236,7 @@ class Acme(object):
         s, _ = integer(i)
         return r + s
 
-    def post(self, url, payload, use_jwk=False):
+    def post(self, url, payload, use_jwk=False, pem=False):
         anew = False
         for attempt in (1, 2, 3):
             if not self.nonce:
@@ -252,8 +252,9 @@ class Acme(object):
             self.nonce = None
             body, headers, status = self._req(url, json.dumps(
                 {'protected': p64, 'payload': b64, 'signature': sig}).encode('utf-8'),
-                accept='application/json' if 'cert' not in url else
-                'application/pem-certificate-chain')
+                # By what is asked, not by the address (1.0.374): a CA at certs.corp.local was
+                # asked for PEM at every step, and one that holds to Accept said 406.
+                accept='application/pem-certificate-chain' if pem else 'application/json')
             if status == 400 and b'badNonce' in body and attempt == 1:
                 continue
             if status >= 400:
@@ -449,7 +450,7 @@ class Acme(object):
         o, _ = self.post_json(got['finalize'], {'csr': _b64u(der)})
         if o.get('status') != 'valid':
             o = self._poll(order_url, ('valid',), 'the order', 120)
-        body, _ = self.post(o['certificate'], None)
+        body, _ = self.post(o['certificate'], None, pem=True)
         return key, body.decode('utf-8')
 
 
@@ -904,7 +905,7 @@ def acme_start(store, which, by):
                     % (n, held['node'] if held.get('by') != 'cli' else
                        '%s (otp --acme-order)' % held['node']), 'warn')
                 return
-            store.set_meta(lease, json.dumps({'node': node_name(), 'until': time.time() + 1800}))
+            store.set_meta(lease, json.dumps({'node': node_name(), 'until': time.time() + acme_lease_s()}))
             acme_order(store, t, n, by, acme_progress)
         except AcmeError as e:
             log('ACME: %s' % e, 'warn')
@@ -1361,6 +1362,12 @@ def _dns_desec(rr, txt):
 
 
 ACME_MANUAL_WAIT = float(os.environ.get('OTP_ACME_MANUAL_WAIT') or 3600)
+
+
+def acme_lease_s():
+    """How long an order holds the cluster (1.0.374): 30 min, or the manual DNS step's wait and
+    10 min more - an order waiting an hour for its record was ordered again on the other node."""
+    return max(1800.0, ACME_MANUAL_WAIT + 600)
 
 
 def _dns_manual(store, rr, txt, say):

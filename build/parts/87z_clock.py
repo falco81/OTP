@@ -396,6 +396,7 @@ def clock_step(store, now=None, ref=None, skew=None, dir_ok=None, peer=None):
     # stepped back 5 min, nothing was written nor the directory asked for 5 min, and the last row
     # ("aside", dated ahead) was read as fresh by the other node all that while.
     mark = time.monotonic() if now is None else now
+    given = now is not None
     now = time.time() if now is None else now
     if not clock_engaged():
         if CLOCK['role'] != 'serve':
@@ -410,8 +411,12 @@ def clock_step(store, now=None, ref=None, skew=None, dir_ok=None, peer=None):
     if ref is not None:
         CLOCK.update(ref=None if ref == 'none' else ref, ref_at=now, ref_src='test', ref_err='')
         clock_ref_noted()
-    elif time.monotonic() - CLOCK['ref_mono'] > CLOCK_REF_EVERY_S or not CLOCK['ref_mono'] or \
-            clock_stepped() or CLOCK.pop('measure_now', False):
+    elif (time.monotonic() - CLOCK['ref_mono'] > CLOCK_REF_EVERY_S or not CLOCK['ref_mono'] or
+          clock_stepped() or CLOCK.pop('measure_now', False)) and \
+            not (CLOCK['ref_err'] and CLOCK['ref'] is not None and not clock_stepped() and
+                 0 <= time.monotonic() - CLOCK.get('ref_tried', -1e12) < CLOCK_REF_RETRY_S):
+        # Servers that did not answer just now, the last measurement kept: asked again in
+        # 30 s (1.0.374), not at every step - 3 s a server each 5 s step held the row back.
         servers = clock_ref_servers(store=store)
         got, med = clock_ref_check(servers) if servers else ([], None)
         if med is None and servers and CLOCK['ref'] is not None and not clock_stepped() and \
@@ -472,9 +477,15 @@ def clock_step(store, now=None, ref=None, skew=None, dir_ok=None, peer=None):
         CLOCK['written'] = now
         CLOCK['written_mark'] = mark
         try:
-            store.set_meta('clock:state:' + node_name(), json.dumps(clock_state_here(now)))
+            # Dated when written (1.0.374): dated when the look began, after 15 s of servers
+            # that did not answer it was 35 s old before the next - stale to the other node.
+            store.set_meta('clock:state:' + node_name(),
+                           json.dumps(clock_state_here(now if given else time.time())))
         except Exception:                               # noqa: BLE001
             pass
+
+
+CLOCK_REF_RETRY_S = 30.0
 
 
 def clock_state_here(now=None):

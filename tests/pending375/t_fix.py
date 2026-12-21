@@ -52,5 +52,9 @@ ok('4 --upgrade without the pages puts otp\'s SELinux module in', i >= 0 and 'se
 r = subprocess.run(['bash', '-n', V + '/install.sh'], capture_output=True, text=True)
 ok('4 ...install.sh reads as bash', r.returncode == 0, r.stderr)
 
+JS = open(os.path.join(V, 'web', 'assets', 'admin.js')).read()
+i = JS.find('function editRealm(r)')
+ok('5 the realm form keeps the realm\'s own directory among the choices (not "none" when the list is late)',
+   i >= 0 and 'dirList.push(r.directory)' in JS[i:i + 3000])
 print('ALL %d / %d' % (sum(R), len(R)))
 sys.exit(0 if all(R) else 1)

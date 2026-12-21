@@ -128,7 +128,8 @@ def json_obj(text, kind=dict):
 
 g = {'json': json, 'time': time, 'secrets': secrets, 'json_obj': json_obj,
      'fnum': lambda x, d=0.0: float(x or d), 'node_name': lambda: 'n1',
-     'acme_dns_scope': Scope, 'acme_order': fake_order}
+     'acme_dns_scope': Scope, 'acme_order': fake_order,
+     'acme_lease_s': lambda: 600}   # 1.0.374: the lease covers the DNS wait
 funcs(os.path.join(PARTS, '95_cli.py'), ['cli_acme_order_one'], g)
 st = Store()
 got = g['cli_acme_order_one'](st, 'node:n1', 'otp.example', 'cli', print)
