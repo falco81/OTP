@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.375'
+__version__ = '1.0.376'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -19539,7 +19539,12 @@ class Daemon(object):
             # Kept as rows off too (1.0.238): "switched off" is what takes otp's lines out of
             # nginx again - a 0 equal to the default was dropped, and read as "never switched
             # on", the balancer's lines stayed.
-            if v == FILE_CONFIG.get(k, DEFAULTS[k]) and k not in KEPT_OFF_KEYS:
+            # Dropped only when it is the default and no node has the setting in its own
+            # config.json (1.0.376): equal to this node's file value it was dropped, "saved" was
+            # said, and the other node went on with its own file's value or the default.
+            if (v == DEFAULTS[k] and k not in KEPT_OFF_KEYS
+                    and not any(node_file_has(self.store, n, k)
+                                for n in set(self.cluster_nodes() + [node_name()]))):
                 self.store.drop_setting(k)
             else:
                 self.store.save_setting(k, v, by)
@@ -23350,6 +23355,44 @@ class _AddrSMTPS(_Deadline, smtplib.SMTP_SSL):
 
 
 # ---- one conversation with one server ---------------------------------------------
+def smtp_ascii_name(name):
+    """`name` as SMTP can carry it (1.0.376): IDNA for a name with letters outside ASCII."""
+    name = str(name or '')
+    try:
+        name.encode('ascii')
+        return name
+    except UnicodeError:
+        pass
+    try:
+        return name.encode('idna').decode('ascii')
+    except UnicodeError:
+        return 'localhost'
+
+
+def smtp_auth_utf8(conn, mech, user, pw):
+    """PLAIN or LOGIN with an account or a password outside ASCII, in UTF-8 (1.0.376):
+    smtplib encodes them in ASCII and failed every message. Raises SMTPAuthenticationError
+    as smtplib does."""
+    b64 = lambda v: base64.b64encode(v.encode('utf-8')).decode('ascii')
+    if mech == 'PLAIN':
+        code, said = conn.docmd('AUTH', 'PLAIN ' + b64('\0%s\0%s' % (user, pw)))
+    else:
+        code, said = conn.docmd('AUTH', 'LOGIN ' + b64(user))
+        if code == 334:
+            code, said = conn.docmd(b64(pw))
+    if code not in (235, 503):
+        raise smtplib.SMTPAuthenticationError(code, said)
+
+
+def _smtp_ascii(*vals):
+    try:
+        for v in vals:
+            str(v or '').encode('ascii')
+        return True
+    except UnicodeError:
+        return False
+
+
 def _xoauth2(user, token):
     return lambda challenge=None: 'user=%s\x01auth=Bearer %s\x01\x01' % (user, token)
 
@@ -23359,6 +23402,9 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
     """Send one message through one server, writing down every step."""
     timeout = float(timeout or CONFIG.get('smtp_timeout_s') or 20)
     helo = str(helo or CONFIG.get('mail_helo') or socket.getfqdn() or 'localhost')
+    # A name with letters outside ASCII greeted in its IDNA form (1.0.376): smtplib sends the
+    # line in ASCII, and every message failed before the greeting with "'ascii' codec".
+    helo = smtp_ascii_name(helo)
     ctx = mail_tls(store, verify)
     if direct and security == 'starttls-if':
         # TLS where offered, going straight to somebody's MX (1.0.59): their
@@ -23474,7 +23520,12 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
             pw = unseal_secret(CONFIG.get('smtp_password') or '') or ''
             offered = (conn.esmtp_features.get('auth') or '').upper().split()
             try:
-                if auth == 'auto':
+                if auth in ('auto', 'plain', 'login') and not _smtp_ascii(user, pw):
+                    mech = auth.upper()
+                    if auth == 'auto':
+                        mech = 'PLAIN' if 'PLAIN' in offered or 'LOGIN' not in offered else 'LOGIN'
+                    smtp_auth_utf8(conn, mech, user, pw)
+                elif auth == 'auto':
                     conn.login(user, pw)
                 elif auth == 'xoauth2':
                     conn.auth('XOAUTH2', _xoauth2(user, pw), initial_response_ok=True)
@@ -23503,6 +23554,14 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
                                     'machine\'s address that relays with no signing in, and Signing in '
                                     'none here' % ' '.join(offered), steps)
                 raise MailError('signing in failed: %s' % e, steps)
+            except UnicodeError:
+                # CRAM-MD5 or XOAUTH2 with letters outside ASCII (1.0.376): said, not a crash
+                # past every handler with no step written.
+                step('sign in as %s (%s)' % (user, auth.upper()), False,
+                     'the account or the password holds letters outside ASCII')
+                raise MailError('the account or the password holds letters outside ASCII, which '
+                                '%s cannot send - choose Signing in PLAIN or LOGIN' % auth.upper(),
+                                steps, permanent=True)
         if msg is not None:
             refused = conn.send_message(msg, to_addrs=list(to))
             if refused:
@@ -24042,7 +24101,23 @@ def mail_deliver(store, msg, to, kind='other', name='', by='', purpose='', expir
     return mailq_attempt(store, qid, msg=msg, raise_err=True, claimed=True)
 
 
+MAILQ_FLYING = set()            # qids this process is sending now (1.0.376)
+MAILQ_FLYING_LOCK = threading.Lock()
+
+
 def mailq_attempt(store, qid, msg=None, raise_err=False, claimed=False):
+    """One try of one queued mail; while it runs, the queue's tick of this node never takes it
+    back as stuck (1.0.376): a slow relay past 10 min had it sent a second time."""
+    with MAILQ_FLYING_LOCK:
+        MAILQ_FLYING.add(qid)
+    try:
+        return _mailq_attempt(store, qid, msg, raise_err, claimed)
+    finally:
+        with MAILQ_FLYING_LOCK:
+            MAILQ_FLYING.discard(qid)
+
+
+def _mailq_attempt(store, qid, msg=None, raise_err=False, claimed=False):
     rec, raw = mailq_read(store, qid)
     if not rec:
         return None
@@ -24223,6 +24298,8 @@ def mailq_tick(store):
             # up - taken back sooner, a code went out a second time while the first still did.
             stuck = 600 if rec.get('kind') not in ('code', 'verify') else \
                 4 * int(CONFIG.get('smtp_timeout_s') or 20) + 90
+            if state == 'sending' and qid in MAILQ_FLYING:
+                continue                # still being sent here (1.0.376)
             if state == 'sending' and now - fnum(rec.get('last_try')) > stuck and \
                     (mine or rec.get('node') not in alive):
                 # Left half way by a node that stopped: tried again - as it is now (1.0.307).
@@ -51310,10 +51387,18 @@ def _alerts_evaluate(store, force=False):
         # A mail about something new names what else is still wrong too.
         others = [p for p in cur.values() if p['key'] not in said and p['sent']] \
             if new or gone else []
-        msg = alert_mail(new, still + others, gone, events, to, lang,
-                         left=len([p for p in cur.values() if p['sent'] or p['key'] in said]))
+        # A mail that cannot be built (1.0.376) - no From address set - is a mail not sent: its
+        # "over" notices and events kept for the next, as when the sending fails. They were
+        # taken as said and lost, the exception past every put-back.
+        try:
+            msg = alert_mail(new, still + others, gone, events, to, lang,
+                             left=len([p for p in cur.values() if p['sent'] or p['key'] in said]))
+        except Exception as e:                          # noqa: BLE001
+            log('the alert mail could not be made: %s' % e, 'warn')
+            msg = None
         entry = alert_send(store, msg, to, 'alert', sorted(said) +
-                           ['over:' + str(p.get('key') or '') for p in gone])
+                           ['over:' + str(p.get('key') or '') for p in gone]) \
+            if msg is not None else {'ok': False}
         if entry['ok'] or entry.get('queued') == 'waiting':
             st = _alert_state(store)
             for k in said | {p['key'] for p in others}:

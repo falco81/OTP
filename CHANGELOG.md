@@ -4,6 +4,33 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.376 — 2026-12-21
+
+Round 5 of the bug hunt: settings in a cluster, outgoing mail, alerts, the helpdesk and roles on the
+pages.
+
+**Fixed**
+- A cluster-wide setting saved with the same value this node has in its own `config.json` was not
+  kept for the other node (the page and the event said "saved"): with report or mail switched on that
+  way, the other node had them off. It is kept now; the default with no node's file having the setting
+  is left out as before.
+- Mail: an SMTP password or account with letters outside ASCII (`heslo-žluť`) failed every mail with
+  "'ascii' codec" - signing in by PLAIN, LOGIN or Automatic sends them in UTF-8 now; CRAM-MD5 and
+  XOAUTH2 say why they cannot. A greeting name outside ASCII (`mail_helo`) is sent in its IDNA form.
+- Mail: a slow relay (more than 10 min for one mail with a long timeout) had the mail taken back as
+  stuck and sent a second time by the same node. A mail this node is still sending is left alone.
+- Alerts: an alert mail that could not be made (no From address) lost its "over" notices and events;
+  they are kept for the next mail, as when the sending fails.
+- Settings → Helpdesk (Jira): "Try the connection" and "Run a turn now" said "HTTP 200" instead of the
+  steps and what went wrong; Settings → Kerberos said the same of the directory's answer.
+- A role without "A person in the directory" had the person icons (tokens, accounts), My account →
+  In the directory and "Try my certificate" active - each press refused. They follow the switch now.
+- Helpdesk: an "Other fields (JSON)" not valid, left for another tab, was saved as the value before;
+  a number box shows the value it saves (1 typed where 3 is the least said 1, saved 3).
+- ACME, SELinux, SSH keys and SSH server pages asked the server every 2 s without waiting for the
+  answer before: on a busy daemon up to ten questions at once. One at a time now, none while the tab
+  is hidden.
+
 ## 1.0.375 — 2026-12-21
 
 Round 4 of the bug hunt: the rolling upgrade, the portal, the balancer's sign-in, install.sh.

@@ -669,7 +669,7 @@ function showMe() {
       : (ME.role === 'tokenadmin' ? 'Look at every page and look after people’s tokens: make, replace, switch off, take away. No setting and no account.'
          : 'Look at every page. Nothing can be changed from this account; how your own tables are laid out is yours to change.')));
     body.appendChild(may);
-    if (ME.source === 'directory' && TOKADMIN) {     /* whois is a token administrator's (1.0.146) */
+    if (ME.source === 'directory' && TOKADMIN && MAY('see.whois')) {     /* whois is a token administrator's (1.0.146), as the role allows (1.0.376) */
       var dsec = el('div', 'me-sec');
       dsec.appendChild(el('h3', '', 'In the directory'));
       var dbody = el('div', 'muted', 'asking the directory…');
@@ -1655,7 +1655,7 @@ function tokenTools(name, r) {
   var tools = el('td', 'rowtools');
   /* The directory is asked for a token administrator, as the API (1.0.256):
      a reader's press ended in a refusal. */
-  if (TOKADMIN) {
+  if (TOKADMIN && MAY('see.whois')) {     /* the role's switch, as the API (1.0.376) */
     var who = iconButton('person', 'In the directory: who it is, whether the account is switched off, its groups');
     who.onclick = function (ev) { ev.stopPropagation(); whoisPeek(name, 'token'); };
     tools.appendChild(who);
@@ -5875,7 +5875,7 @@ function loadUsers() {
       var info = iconButton('person', u.source === 'directory'
         ? 'In the directory: who it is, whether the account is switched off, its groups'
         : 'An account kept here, not in a directory');
-      if (u.source === 'directory' && TOKADMIN) info.onclick = function (ev) { ev.stopPropagation(); whoisPeek(u.name, 'account'); };
+      if (u.source === 'directory' && TOKADMIN && MAY('see.whois')) info.onclick = function (ev) { ev.stopPropagation(); whoisPeek(u.name, 'account'); };
       else {
         info.disabled = true;
         /* The directory is asked for a token administrator (1.0.256), as the API. */
@@ -17700,7 +17700,9 @@ function skPoll(on) {
   if (on && !SK.poll) {
     SK.poll = setInterval(function () {
       if (TAB !== 'settings' || PANE !== 'sshkeys') { skPoll(false); return; }
-      api('sshkeys').then(function (d) { SK.d = d; drawSshKeys(true); if (!skPending() && Date.now() >= (SK.until || 0)) skPoll(false); }).catch(function () {});
+      if (SK.polling || document.hidden) return;    /* one at a time (1.0.376) */
+      SK.polling = true;
+      api('sshkeys').then(function (d) { SK.d = d; drawSshKeys(true); if (!skPending() && Date.now() >= (SK.until || 0)) skPoll(false); }).catch(function () {}).then(function () { SK.polling = false; });
     }, 2000);
   }
   if (!on && SK.poll) { clearInterval(SK.poll); SK.poll = null; }
@@ -19160,7 +19162,9 @@ function sdPoll(on) {
   if (on && !SD.poll) {
     SD.poll = setInterval(function () {
       if (TAB !== 'settings' || PANE !== 'sshd') { sdPoll(false); return; }
-      api('sshd').then(function (d) { SD.d = d; drawSshd(true); if (!sdBusy(d)) sdPoll(false); }).catch(function () {});
+      if (SD.polling || document.hidden) return;    /* one at a time (1.0.376) */
+      SD.polling = true;
+      api('sshd').then(function (d) { SD.d = d; drawSshd(true); if (!sdBusy(d)) sdPoll(false); }).catch(function () {}).then(function () { SD.polling = false; });
     }, 3000);
   }
   if (!on && SD.poll) { clearInterval(SD.poll); SD.poll = null; }
@@ -20021,7 +20025,9 @@ function loadAcme() {
 function acPoll(on) {
   if (on && !AC.poll) AC.poll = setInterval(function () {
     if (TAB !== 'settings' || PANE !== 'acme') { acPoll(false); return; }
-    api('acme').then(function (d) { AC.d = d; drawAcme(); if (!(d.work && d.work.busy)) acPoll(false); }).catch(function () {});
+    if (AC.polling || document.hidden) return;      /* one at a time (1.0.376) */
+    AC.polling = true;
+    api('acme').then(function (d) { AC.d = d; drawAcme(); if (!(d.work && d.work.busy)) acPoll(false); }).catch(function () {}).then(function () { AC.polling = false; });
   }, 2000);
   if (!on && AC.poll) { clearInterval(AC.poll); AC.poll = null; }
 }
@@ -21403,7 +21409,9 @@ function seBusy(d) {
 function sePoll(on) {
   if (on && !SE.poll) SE.poll = setInterval(function () {
     if (TAB !== 'settings' || PANE !== 'selinux') { sePoll(false); return; }
-    api('selinux').then(function (d) { SE.d = d; drawSelinux(); if (!seBusy(d)) sePoll(false); }).catch(function () {});
+    if (SE.polling || document.hidden) return;      /* one at a time (1.0.376) */
+    SE.polling = true;
+    api('selinux').then(function (d) { SE.d = d; drawSelinux(); if (!seBusy(d)) sePoll(false); }).catch(function () {}).then(function () { SE.polling = false; });
   }, 2000);
   if (!on && SE.poll) { clearInterval(SE.poll); SE.poll = null; }
 }
@@ -21796,7 +21804,7 @@ function krbAskAd(force) {
   if (!force && KRB.ad && Date.now() - KRB.adAt < 600000) return;
   if (KRB.adAsking) return;
   KRB.adAsking = true;
-  api('kerberos', {action: 'ad'}).then(function (x) {
+  apiAnswer('kerberos', {action: 'ad'}).then(function (x) {   /* its no said, not "HTTP 200" (1.0.376) */
     KRB.adAsking = false; KRB.ad = x; KRB.adAt = Date.now(); drawKrb();
   }).catch(function (e) {
     KRB.adAsking = false; KRB.ad = {ok: false, said: String(e && e.message || e)}; KRB.adAt = Date.now(); drawKrb();
@@ -22210,6 +22218,9 @@ function drawCertInto(host) {
   tryb.id = 'cert-try';
   tryb.title = 'Opens the certificate\'s port in a new tab: the browser asks which certificate, and the page says who it would sign in, and as what. Nothing is signed in or changed.';
   tryb.disabled = !d.on;
+  /* What the directory says of the certificate's person is the whois switch's (1.0.373 server,
+     1.0.376 the button): a role without it was refused on the new tab. */
+  if (d.on) rbacGate(tryb, 'see.whois', 'see what the directory says of a person');
   tryb.onclick = function () {
     window.open('https://' + location.hostname + ':' + d.port + '/admin/?api=cert-check', '_blank', 'noopener');
   };

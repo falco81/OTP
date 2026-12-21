@@ -27,6 +27,14 @@
   };
 
   function hdApi(act, b) { return api('helpdesk', Object.assign({action: act}, b || {})); }
+  /* An answer that says no as its result (1.0.376): {ok: false, steps...} with 200 is the test's
+     finding - api() threw it as "HTTP 200", and the steps were never drawn. */
+  function hdAsk(act, b) {
+    return hdApi(act, b).catch(function (e) {
+      if (e && e.status >= 200 && e.status < 300 && e.data && e.data.ok === false && !e.data.error) return e.data;
+      throw e;
+    });
+  }
   function tr(s) {
     try { var got = typeof i18nText === 'function' ? i18nText(s) : null; return got || s; } catch (e) { return s; }
   }
@@ -64,6 +72,7 @@
     if (dirty()) {
       if (!PENDING.helpdesk) pendingSet('helpdesk', {pane: 'helpdesk', save: saveNow, reset: function () {
         if (HD.saved) HD.cfg = JSON.parse(HD.saved);
+        HD.extraBad = false;
         if (HD.host) draw();
       }});
     } else if (PENDING.helpdesk) {
@@ -80,6 +89,14 @@
     i.oninput = function () {
       var n = Number(i.value);
       if (i.value !== '' && !isNaN(n)) { set(Math.max(min, Math.min(max, Math.round(n)))); touch(); }
+    };
+    /* What is saved shown (1.0.376): 1 typed where 3 is the least was saved as 3, the box said 1;
+       an empty box kept the value before. */
+    i.onchange = function () {
+      var n = Number(i.value);
+      if (i.value === '' || isNaN(n)) { i.value = String(v === undefined || v === null ? '' : v); return; }
+      i.value = String(Math.max(min, Math.min(max, Math.round(n))));
+      v = Number(i.value);
     };
     return i;
   }
@@ -170,6 +187,7 @@
       HD.d = d;
       if (!HD.cfg || !dirty()) {
         HD.cfg = clone(d.config);
+        HD.extraBad = false;
         HD.saved = JSON.stringify(HD.cfg);
       }
       draw();
@@ -382,7 +400,7 @@
     row.appendChild(btn('Run a turn now', 'refresh', '', function (bt) {
       if (dirty()) { toast('Save the settings first', 'warn'); return; }
       busy(bt, true);
-      hdApi('run', {}).then(function (x) {
+      hdAsk('run', {}).then(function (x) {
         var r = x.result || {};
         toast(r.error ? r.error : tr('done: {0} raised, {1} commented, {2} closed, {3} held').replace('{0}', r.made || 0).replace('{1}', r.commented || 0).replace('{2}', r.closed || 0).replace('{3}', r.held || 0), r.error ? 'bad' : 'good');
         drawPane();
@@ -471,7 +489,7 @@
       busy(bt, true);
       clear(steps);
       steps.appendChild(el('div', 'muted small', 'Asking Jira…'));
-      hdApi('try', {config: c}).then(function (x) {
+      hdAsk('try', {config: c}).then(function (x) {
         clear(steps);
         (x.steps || []).forEach(function (s) {
           var r = el('div', 'hd-step ' + (s.ok ? 'ok' : 'bad'));
@@ -517,8 +535,12 @@
     ef.rows = 3;
     ef.placeholder = '{"customfield_10010": {"id": "10200"}}';
     ef.value = c.extra_fields && Object.keys(c.extra_fields).length ? JSON.stringify(c.extra_fields, null, 1) : '';
+    /* What was typed and is not JSON kept across tabs (1.0.376): drawn again, the last good value
+       stood in its place and was saved as it, the text lost. */
+    if (HD.extraBad && typeof HD.extraText === 'string') { ef.value = HD.extraText; ef.classList.add('bad'); }
     ef.oninput = function () {
-      try { c.extra_fields = ef.value.trim() ? JSON.parse(ef.value) : {}; ef.classList.remove('bad'); } catch (e) { ef.classList.add('bad'); }
+      HD.extraText = ef.value;
+      try { c.extra_fields = ef.value.trim() ? JSON.parse(ef.value) : {}; ef.classList.remove('bad'); HD.extraBad = false; } catch (e) { ef.classList.add('bad'); HD.extraBad = true; }
       touch();
     };
     c2._b.appendChild(field('Other fields (JSON)', ef, 'Merged into each ticket\'s fields - the ids of custom fields differ on every Jira (Load the fields of the request type).'));
@@ -1106,12 +1128,13 @@
   /* ---- Save (from the save bar) --------------------------------------------------------------- */
   function saveNow() {
     var bad = document.querySelector('.hd-extra.bad');
-    if (bad) { toast('Other fields (JSON): not valid JSON - put it right first', 'bad'); bad.focus(); return Promise.resolve(false); }
+    if (bad || HD.extraBad) { toast('Other fields (JSON): not valid JSON - put it right first', 'bad'); if (bad) bad.focus(); return Promise.resolve(false); }
     var out = clone(HD.cfg);
     delete out.token_set;
     delete out.ca_set;
     return hdApi('save', {settings: out}).then(function (x) {
       HD.cfg = clone(x.config);
+      HD.extraBad = false;
       HD.saved = JSON.stringify(HD.cfg);
       toast('saved', 'good');
       setTimeout(drawPane, 0);
