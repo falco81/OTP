@@ -2142,6 +2142,11 @@ except Exception:
     if [[ -n "$WITH_WEB" ]]; then
         ensure_php
         install_pages
+    else
+        # A node without the pages needs otp's module all the same (1.0.375): PostgreSQL reads
+        # the cluster's certificates by it - put in only with the pages, a --no-web node kept the
+        # one it was installed with, and replication over TLS stopped under enforcing.
+        selinux_module
     fi
     # Its own step for the pages (1.0.299): the daemon, and so these pages' API, restart now.
     UPG_PART=$((UPG_PART + 1)); UPG_WORDS="The service restarts"; upgrade_tell running

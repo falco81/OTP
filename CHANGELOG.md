@@ -4,6 +4,27 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.375 — 2026-12-21
+
+Round 4 of the bug hunt: the rolling upgrade, the portal, the balancer's sign-in, install.sh.
+
+**Fixed**
+- A rolling upgrade in a cluster could take the second node out while the first had stepped aside by
+  itself (the snapshot guard, 1.0.363) - both nodes out. It waits now, as for a node in maintenance.
+- The portal: Cancel of a code check whose time was over said nothing could be cancelled and kept the
+  old check; it is cleared first.
+- Signing in through the balancer (SSO) refused: the page tried again at each next page and the
+  password form never had its turn. Held, as a refusal of the sign-in itself.
+- `install.sh --upgrade` on a node without the pages left otp's SELinux module out.
+- A realm's form saved soon after its directory was added (on the command line, or on the other
+  node) could take the directory away from the realm: the page's list of directories was a few
+  seconds behind, the choice read "none", and saving anything else in the form saved that. The
+  realm's own directory is always one of the choices now.
+- The lists of the pages (the RADIUS clients, the realms, the directories) are read again before they
+  are shown when they were changed on the command line or on the other node: the daemon read them
+  only at its next turn, and a form opened in those seconds showed - and saved - what was there
+  before.
+
 ## 1.0.374 — 2026-12-21
 
 Round 3 of the bug hunt: certificate sign-in, ACME, the clock, the text console.

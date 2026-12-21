@@ -4450,7 +4450,9 @@ function editRealm(r) {
     var name = textBox(r.name, 'example.cz', '');
     var suffix = textBox(r.suffix, 'example.cz', 'mono');
     var mode = selectBox(Object.keys(MODE_WORDS).map(function (k) { return [k, MODE_WORDS[k]]; }), r.auth_mode);
-    var dir = selectBox([['', 'none']].concat((REALMS.directories || []).map(function (d) { return [d, d]; })), r.directory);
+    var dirList = (REALMS.directories || []).slice();
+    if (r.directory && dirList.indexOf(r.directory) < 0) dirList.push(r.directory);
+    var dir = selectBox([['', 'none']].concat(dirList.map(function (d) { return [d, d]; })), r.directory);
     var lookup = selectBox(Object.keys(LOOKUP_WORDS).map(function (k) { return [k, LOOKUP_WORDS[k]]; }), r.lookup);
     var tname = selectBox([['whole', 'the whole name: novak@example.cz'], ['bare', 'the part before the @: novak']], r.token_name || 'whole');
     /* What of the account's state refuses (1.0.369): each on its own - as it comes all of them, as

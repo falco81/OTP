@@ -81,6 +81,11 @@ function otp_sso_sign_in(array $info): string
         // Not this person's any more: whoever was signed in here before is not shown.
         otp_clear_session();
         unset($_COOKIE[OTP_COOKIE]);
+        // ...and not tried again at the next page (1.0.375): the page says "sign in with your
+        // password", and the reload after it tried the balancer again - refused again, the
+        // password's sign-in thrown away with it, round and round. The link "through the load
+        // balancer" (?sso) tries it again.
+        otp_sso_hold(true);
     }
     return is_array($data) && !empty($data['error']) ? (string) $data['error']
         : 'the sign-in through the load balancer was not taken here';
