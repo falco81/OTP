@@ -1212,10 +1212,18 @@ def _alerts_evaluate(store, force=False):
         # A mail about something new names what else is still wrong too.
         others = [p for p in cur.values() if p['key'] not in said and p['sent']] \
             if new or gone else []
-        msg = alert_mail(new, still + others, gone, events, to, lang,
-                         left=len([p for p in cur.values() if p['sent'] or p['key'] in said]))
+        # A mail that cannot be built (1.0.376) - no From address set - is a mail not sent: its
+        # "over" notices and events kept for the next, as when the sending fails. They were
+        # taken as said and lost, the exception past every put-back.
+        try:
+            msg = alert_mail(new, still + others, gone, events, to, lang,
+                             left=len([p for p in cur.values() if p['sent'] or p['key'] in said]))
+        except Exception as e:                          # noqa: BLE001
+            log('the alert mail could not be made: %s' % e, 'warn')
+            msg = None
         entry = alert_send(store, msg, to, 'alert', sorted(said) +
-                           ['over:' + str(p.get('key') or '') for p in gone])
+                           ['over:' + str(p.get('key') or '') for p in gone]) \
+            if msg is not None else {'ok': False}
         if entry['ok'] or entry.get('queued') == 'waiting':
             st = _alert_state(store)
             for k in said | {p['key'] for p in others}:

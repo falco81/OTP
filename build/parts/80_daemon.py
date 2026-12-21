@@ -1864,7 +1864,12 @@ class Daemon(object):
             # Kept as rows off too (1.0.238): "switched off" is what takes otp's lines out of
             # nginx again - a 0 equal to the default was dropped, and read as "never switched
             # on", the balancer's lines stayed.
-            if v == FILE_CONFIG.get(k, DEFAULTS[k]) and k not in KEPT_OFF_KEYS:
+            # Dropped only when it is the default and no node has the setting in its own
+            # config.json (1.0.376): equal to this node's file value it was dropped, "saved" was
+            # said, and the other node went on with its own file's value or the default.
+            if (v == DEFAULTS[k] and k not in KEPT_OFF_KEYS
+                    and not any(node_file_has(self.store, n, k)
+                                for n in set(self.cluster_nodes() + [node_name()]))):
                 self.store.drop_setting(k)
             else:
                 self.store.save_setting(k, v, by)

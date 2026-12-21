@@ -3759,9 +3759,22 @@ def _token_import(h):
 
 
 # ---- clients, realms, directories -----------------------------------------------------
+def lists_fresh(h):
+    """The lists read again first when a change was made elsewhere and this daemon has not read it
+    yet (1.0.375): the same as its own turn does a few seconds later, only now."""
+    try:
+        d = getattr(h, 'd', None)
+        if d is not None and hasattr(d, 'reload_all') and \
+                h.store.get_meta('conf_serial', '0') != getattr(d, 'conf_serial', None):
+            d.reload_all('changed elsewhere')
+    except Exception as e:                              # noqa: BLE001
+        log_sparing('lists-fresh', 'the lists could not be read again: %s' % e, 'warn', every=600)
+
+
 @route('GET', '/api/clients')
 def _clients(h):
     s = h.me()
+    lists_fresh(h)
     clients = h.store.clients()
     if s['role'] != 'fulladmin':
         # Not even the last two characters to whoever cannot change it (1.0.33).
@@ -3833,6 +3846,7 @@ def realm_alias_tokens(store, realm):
 @route('GET', '/api/realms')
 def _realms(h):
     s = h.me()
+    lists_fresh(h)
     realms = h.store.realms()
     for r in realms:
         if r.get('aliases'):
@@ -3915,6 +3929,7 @@ def _realms_do(h):
 @route('GET', '/api/directories')
 def _dirs(h):
     s = h.me()
+    lists_fresh(h)
     dirs = h.store.directories()
     if s['role'] != 'fulladmin':
         for d in dirs:
@@ -7952,6 +7967,11 @@ def portal_reissue_rest(h, s, b, key):
 @route('POST', '/api/portal/cancel')
 def _portal_cancel(h):
     s = portal_me(h)
+    # A check whose time is over is none (1.0.375), as the page is told (portal_state): kept in
+    # the session, it took the first press of "Keep the one I have" or "Cancel".
+    ver = odict(odict(s.get('data')).get('verify'))
+    if ver and fnum(ver.get('exp')) < time.time():
+        portal_data_set(h, s, verify=None)
     if odict(s.get('data')).get('verify') and odict(s.get('data')).get('may_replace'):
         # The address given up while replacing (1.0.297): back to choosing the way - the old
         # token was proved already, and "Another address or way" asked for its password and a

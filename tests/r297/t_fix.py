@@ -97,7 +97,7 @@ def _set(h, s, **kw):
 
 m.portal_data_set = _set
 d = Daemon(st, None)
-s = {'name': 'u1', 'data': {'verify': {'addr': 'a@b.c'}, 'may_replace': True, 'may_replace2': True, 'old': 'x'}}
+s = {'name': 'u1', 'data': {'verify': {'addr': 'a@b.c', 'exp': time.time() + 300}, 'may_replace': True, 'may_replace2': True, 'old': 'x'}}
 r, e = api(m._portal_cancel, H(st, d, s))
 ok('1 replacing, the address given up: back to choosing the way', e is None and r and 'verify' not in r['me']['data'], e)
 ok('1 ...the proof of the old token kept', r and r['me']['data'].get('may_replace') is True and r['me']['data'].get('may_replace2') is True
@@ -107,7 +107,7 @@ s = {'name': 'u1', 'data': {'may_replace': True, 'old': 'x'}}
 r, e = api(m._portal_cancel, H(st, d, s))
 ok('1 choosing a new way given up: all of it forgotten, as before', e is None and SET and SET[0] == {'verify': None, 'may_replace': None, 'may_replace2': None, 'old': None}, SET)
 SET[:] = []
-s = {'name': 'u1', 'data': {'verify': {'addr': 'a@b.c'}}}
+s = {'name': 'u1', 'data': {'verify': {'addr': 'a@b.c', 'exp': time.time() + 300}}}
 r, e = api(m._portal_cancel, H(st, d, s))
 ok('1 an address being checked (no replacing): given up, as before', e is None and SET and SET[0].get('may_replace', 0) is None, SET)
 

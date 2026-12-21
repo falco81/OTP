@@ -563,7 +563,11 @@ def upgrade_tick(daemon):
             if n['name'] == me or n['name'] not in [x['name'] for x in steps]:
                 continue
             alive = n.get('alive') or _peer_alive_there(n['name'])
-            if not alive or maintenance_row(store, n['name']).get('on'):
+            # ...and not stepped aside by itself (1.0.375): back from its own upgrade but aside
+            # for its clock, the nodes apart or a snapshot, it answered nobody - and this one
+            # left service too, RADIUS silent for the whole install.
+            if not alive or maintenance_row(store, n['name']).get('on') or \
+                    node_stepped_aside(store, n['name']):
                 if turn.get('said') != 'waiting for %s to be in service' % n['name']:
                     _my_step(store, plan, state='waiting',
                              said='waiting for %s to be in service' % n['name'])

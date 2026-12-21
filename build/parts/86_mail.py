@@ -446,6 +446,44 @@ class _AddrSMTPS(_Deadline, smtplib.SMTP_SSL):
 
 
 # ---- one conversation with one server ---------------------------------------------
+def smtp_ascii_name(name):
+    """`name` as SMTP can carry it (1.0.376): IDNA for a name with letters outside ASCII."""
+    name = str(name or '')
+    try:
+        name.encode('ascii')
+        return name
+    except UnicodeError:
+        pass
+    try:
+        return name.encode('idna').decode('ascii')
+    except UnicodeError:
+        return 'localhost'
+
+
+def smtp_auth_utf8(conn, mech, user, pw):
+    """PLAIN or LOGIN with an account or a password outside ASCII, in UTF-8 (1.0.376):
+    smtplib encodes them in ASCII and failed every message. Raises SMTPAuthenticationError
+    as smtplib does."""
+    b64 = lambda v: base64.b64encode(v.encode('utf-8')).decode('ascii')
+    if mech == 'PLAIN':
+        code, said = conn.docmd('AUTH', 'PLAIN ' + b64('\0%s\0%s' % (user, pw)))
+    else:
+        code, said = conn.docmd('AUTH', 'LOGIN ' + b64(user))
+        if code == 334:
+            code, said = conn.docmd(b64(pw))
+    if code not in (235, 503):
+        raise smtplib.SMTPAuthenticationError(code, said)
+
+
+def _smtp_ascii(*vals):
+    try:
+        for v in vals:
+            str(v or '').encode('ascii')
+        return True
+    except UnicodeError:
+        return False
+
+
 def _xoauth2(user, token):
     return lambda challenge=None: 'user=%s\x01auth=Bearer %s\x01\x01' % (user, token)
 
@@ -455,6 +493,9 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
     """Send one message through one server, writing down every step."""
     timeout = float(timeout or CONFIG.get('smtp_timeout_s') or 20)
     helo = str(helo or CONFIG.get('mail_helo') or socket.getfqdn() or 'localhost')
+    # A name with letters outside ASCII greeted in its IDNA form (1.0.376): smtplib sends the
+    # line in ASCII, and every message failed before the greeting with "'ascii' codec".
+    helo = smtp_ascii_name(helo)
     ctx = mail_tls(store, verify)
     if direct and security == 'starttls-if':
         # TLS where offered, going straight to somebody's MX (1.0.59): their
@@ -570,7 +611,12 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
             pw = unseal_secret(CONFIG.get('smtp_password') or '') or ''
             offered = (conn.esmtp_features.get('auth') or '').upper().split()
             try:
-                if auth == 'auto':
+                if auth in ('auto', 'plain', 'login') and not _smtp_ascii(user, pw):
+                    mech = auth.upper()
+                    if auth == 'auto':
+                        mech = 'PLAIN' if 'PLAIN' in offered or 'LOGIN' not in offered else 'LOGIN'
+                    smtp_auth_utf8(conn, mech, user, pw)
+                elif auth == 'auto':
                     conn.login(user, pw)
                 elif auth == 'xoauth2':
                     conn.auth('XOAUTH2', _xoauth2(user, pw), initial_response_ok=True)
@@ -599,6 +645,14 @@ def smtp_talk(store, host, port, security, auth, msg, to, steps, helo='', verify
                                     'machine\'s address that relays with no signing in, and Signing in '
                                     'none here' % ' '.join(offered), steps)
                 raise MailError('signing in failed: %s' % e, steps)
+            except UnicodeError:
+                # CRAM-MD5 or XOAUTH2 with letters outside ASCII (1.0.376): said, not a crash
+                # past every handler with no step written.
+                step('sign in as %s (%s)' % (user, auth.upper()), False,
+                     'the account or the password holds letters outside ASCII')
+                raise MailError('the account or the password holds letters outside ASCII, which '
+                                '%s cannot send - choose Signing in PLAIN or LOGIN' % auth.upper(),
+                                steps, permanent=True)
         if msg is not None:
             refused = conn.send_message(msg, to_addrs=list(to))
             if refused:
@@ -1138,7 +1192,23 @@ def mail_deliver(store, msg, to, kind='other', name='', by='', purpose='', expir
     return mailq_attempt(store, qid, msg=msg, raise_err=True, claimed=True)
 
 
+MAILQ_FLYING = set()            # qids this process is sending now (1.0.376)
+MAILQ_FLYING_LOCK = threading.Lock()
+
+
 def mailq_attempt(store, qid, msg=None, raise_err=False, claimed=False):
+    """One try of one queued mail; while it runs, the queue's tick of this node never takes it
+    back as stuck (1.0.376): a slow relay past 10 min had it sent a second time."""
+    with MAILQ_FLYING_LOCK:
+        MAILQ_FLYING.add(qid)
+    try:
+        return _mailq_attempt(store, qid, msg, raise_err, claimed)
+    finally:
+        with MAILQ_FLYING_LOCK:
+            MAILQ_FLYING.discard(qid)
+
+
+def _mailq_attempt(store, qid, msg=None, raise_err=False, claimed=False):
     rec, raw = mailq_read(store, qid)
     if not rec:
         return None
@@ -1319,6 +1389,8 @@ def mailq_tick(store):
             # up - taken back sooner, a code went out a second time while the first still did.
             stuck = 600 if rec.get('kind') not in ('code', 'verify') else \
                 4 * int(CONFIG.get('smtp_timeout_s') or 20) + 90
+            if state == 'sending' and qid in MAILQ_FLYING:
+                continue                # still being sent here (1.0.376)
             if state == 'sending' and now - fnum(rec.get('last_try')) > stuck and \
                     (mine or rec.get('node') not in alive):
                 # Left half way by a node that stopped: tried again - as it is now (1.0.307).
