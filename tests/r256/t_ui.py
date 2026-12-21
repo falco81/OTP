@@ -109,13 +109,13 @@ check(re.search(r"if \(mayReplace\) \{[^\n]*\n\s*var del = cmdButton\('Take the 
       is not None, 'U1 Take the token away only where the API allows')
 
 # ---- U2: whois buttons only for a token administrator ------------------------------------
-check(re.search(r"if \(TOKADMIN\) \{\s*var who = iconButton\('person'", tt) is not None,
+check(re.search(r"if \(TOKADMIN( && MAY\('see\.whois'\))?\) \{[^\n]*\s*var who = iconButton\('person'", tt) is not None,
       'U2 row directory button for TOKADMIN only')
 check("[whoBtn]" not in tp.split('} else {\n      grid.appendChild(rcCard);')[1].split('body.appendChild(grid)')[0],
       'U2 reader branch of the token window has no directory button')
 check(re.search(r"r0\.appendChild\(m\);\s*r0\.appendChild\(whoBtn\);", tp) is not None,
       'U2 no-token window: directory button inside the TOKADMIN block')
-check("u.source === 'directory' && TOKADMIN) info.onclick" in ADM, 'U2 accounts list whois for TOKADMIN only')
+check(re.search(r"u\.source === 'directory' && TOKADMIN( && MAY\('see\.whois'\))?\) info\.onclick", ADM) is not None, 'U2 accounts list whois for TOKADMIN only')
 
 # ---- U3: own role / disable confirmed ------------------------------------------------------
 js = func(ADM, 'userIsMe') + '\n' + func(ADM, 'roleWordsOf') + """

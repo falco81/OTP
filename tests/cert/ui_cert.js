@@ -144,7 +144,15 @@ async function certIn(p) {
   ok('certificate only, a new tab: the certificate tried by itself, signed in without a click (1.0.277)', who && who.name === 'falco', JSON.stringify(who));
   await p.context().close();
   execFileSync('otp', ['--set', 'admin_password_off=0']);
-  await new Promise(r => setTimeout(r, 4000));
+  // The daemon reads a setting changed on the command line at its next turn (about 5 s): wait
+  // until /api/health says passwords are taken again, not a fixed 4 s (it was too short at times).
+  for (let i = 0; i < 40; i++) {
+    let pw = null;
+    try { pw = JSON.parse(execFileSync('curl', ['-s', 'http://127.0.0.1:9861/api/health']).toString()).password; } catch (e) {}
+    if (pw === true) break;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  await new Promise(r => setTimeout(r, 1000));
 
   // in Czech
   p = await page(b, 'falco', 'cs', 2);
