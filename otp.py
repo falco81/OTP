@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.372'
+__version__ = '1.0.373'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -5649,7 +5649,8 @@ def _load_tables(db, src, keep_logs, say, gzip, live=False):
                     # the copy's - and in a cluster the delete would reach
                     # the other node too.
                     db.run('DELETE FROM meta WHERE ' + ' AND '.join(
-                        "k NOT LIKE '%s%%'" % p.replace("'", "") for p in META_TRANSIENT))
+                        "k NOT LIKE '%s%%' ESCAPE '!'" % like_pattern(p.replace("'", ""))
+                        for p in META_TRANSIENT))
                 elif not (live and table in LOAD_LIVE_ADD):
                     db.run('DELETE FROM %s' % table)
                 have = set(c.lower() for c in db.columns(table))
@@ -9632,7 +9633,7 @@ class Storage(object):
         return self.db.row('SELECT * FROM tokens WHERE name = ?', (norm_name(name),))
 
     def tokens(self, q='', state='', limit=100, offset=0, sort='name', desc=False, extra=None,
-               kind=''):
+               kind='', blind=()):
         where, args = [], []
         if kind in ('totp', 'mail', 'sms'):
             # How the codes come (1.0.85): an app token has no kind written.
@@ -9642,10 +9643,13 @@ class Storage(object):
             where.append(extra[0])
             args += list(extra[1])
         if q:
-            where.append("(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(note) LIKE ? ESCAPE '!' OR LOWER(display) LIKE ? ESCAPE '!' OR LOWER(COALESCE(dest, '')) LIKE ? ESCAPE '!')")
+            # A note or an address the role does not see is not searched either (1.0.373).
+            cols = ['name', 'display'] + [c for c in ('note', "COALESCE(dest, '')") if
+                                          c.split('(')[-1].split(',')[0] not in blind]
+            where.append('(' + ' OR '.join("LOWER(%s) LIKE ? ESCAPE '!'" % c for c in cols) + ')')
             like = '%' + like_pattern(str(q).lower()) + '%'
-            args += [like, like, like, like]
-            digits = phone_digits(q)
+            args += [like] * len(cols)
+            digits = phone_digits(q) if 'dest' not in blind else ''
             if digits:
                 # 603 364 754 finds +420603364754 (1.0.93).
                 where[-1] = where[-1][:-1] + " OR %s LIKE ? ESCAPE '!')" % DEST_DIGITS_SQL
@@ -13405,6 +13409,8 @@ def _sd_val(text):
     return str(text).replace('\\', '\\\\').replace('"', '\\"').replace(']', '\\]')
 
 
+SIEM_HELD = 5000             # lines kept per collector while it is away (1.0.373)
+
 class Siem(object):
     def __init__(self):
         self.q = queue.Queue(maxsize=20000)
@@ -13415,6 +13421,7 @@ class Siem(object):
         self.trouble = {}
         self.down = {}
         self.dropped = 0
+        self.held = {}              # key: the lines of a collector away a moment (1.0.373)
         self.last_sent = 0.0
         self.stop_flag = False
         self.ctx = None
@@ -13576,13 +13583,14 @@ class Siem(object):
             else:
                 until = self.down.get(key, 0.0)
                 if time.time() < until:
-                    # Counted (1.0.206): thrown away without a word, the metrics
-                    # said nothing was lost while events and sign-ins were.
-                    self.dropped += 1
+                    # Kept, not thrown away (1.0.373): a collector restarting a few seconds lost
+                    # 30 s of sign-ins. Thrown away (and counted) only beyond SIEM_HELD lines.
+                    self._hold(key, raw)
                     return 'not reachable - tried again at %s' % time.strftime(
                         '%H:%M:%S', time.localtime(until))
-                # RFC 5425 / 6587: a length and a space before each message.
-                data = b'%d ' % len(raw) + raw
+                # RFC 5425 / 6587: a length and a space before each message - those kept first.
+                held = list(self.held.get(key) or [])
+                data = b''.join(b'%d ' % len(x) + x for x in held + [raw])
                 for attempt in (1, 2):
                     sock = self.conns.get(target)
                     if sock is not None and not _conn_alive(sock):
@@ -13612,6 +13620,9 @@ class Siem(object):
                         self.conns.pop(target, None)
                         if attempt == 2:
                             raise
+                if held:
+                    self.held.pop(key, None)
+                    self.sent[key] += len(held)
             self.sent[key] += 1
             self.last_sent = time.time()
             self.trouble.pop(key, None)
@@ -13623,7 +13634,16 @@ class Siem(object):
             if proto != 'udp':
                 self.down[key] = time.time() + 30
                 self.conns.pop(target, None)
+                if raw not in (self.held.get(key) or []):
+                    self._hold(key, raw)
             return said
+
+    def _hold(self, key, raw):
+        q = self.held.setdefault(key, [])
+        q.append(raw)
+        if len(q) > SIEM_HELD:
+            del q[:len(q) - SIEM_HELD]
+            self.dropped += 1
 
     def state(self):
         return {'on': bool(CONFIG.get('siem')), 'host': self.host(),
@@ -14111,11 +14131,12 @@ def node_key_add(store, prefix, name, keep, most=None, limit=None, streak=None, 
                 if r['k'] == k:
                     continue
                 try:
-                    got = [float(x) for x in json.loads(r['v'] or '[]') if t - float(x) < keep]
+                    # not `got` (1.0.373): that is the caller's list, where its own time is told
+                    there = [float(x) for x in json.loads(r['v'] or '[]') if t - float(x) < keep]
                 except (ValueError, TypeError):
                     continue
-                others += len(got)
-                theirs += got
+                others += len(there)
+                theirs += there
             if streak:
                 if len(node_key_streak(theirs + times, streak, t)) >= limit:
                     return False
@@ -15582,13 +15603,28 @@ class Authenticator(object):
         return d.refuse('LDAP server(s) have gone away')
 
     @staticmethod
-    def alias_clash(ad, typed, tname, entry, raise_gone=False):
+    def alias_clash(ad, typed, tname, entry, raise_gone=False, realm=None):
         """Words when the token `tname` - the typed name under the realm's main suffix
         (1.0.117) - is another account's userPrincipalName than the one signing in, else ''
         (1.0.224): xavier@corpnet.example (Yvonne's UPN) took the token xavier@corpnet.cz,
         Xavier's, and Yvonne signed in as Xavier with her own phone."""
-        if not tname or norm_name(tname) == norm_name(typed):
+        if not tname:
             return ''
+        # Every spelling of the token's name under the realm's suffixes (1.0.373): with nobody
+        # holding novak@dpmo.cz, novak@dpmo.local and novak@legacy.cz - two people - both came to
+        # the token novak@dpmo.cz, and either signed in as the other with their own phone.
+        names = [tname]
+        if realm and '@' in str(tname) and realm.get('aliases') and realm.get('token_name') != 'bare':
+            names = realm_names(tname, realm)
+        names = [n for n in names if norm_name(n) != norm_name(typed)]
+        for n in names:
+            said = Authenticator._alias_clash_one(ad, typed, n, entry, raise_gone)
+            if said:
+                return said
+        return ''
+
+    @staticmethod
+    def _alias_clash_one(ad, typed, tname, entry, raise_gone):
         try:
             # Kept under the bare name: that is an account name to a realm of plain names.
             other = ad.find_user(tname, 'upn' if '@' in str(tname) else 'sam')
@@ -15951,7 +15987,7 @@ class Authenticator(object):
                                 % (ad.name, d.user))
             d.step('found %s' % entry['dn'], True, entry.get('display') or '', t)
             try:
-                clash = self.alias_clash(ad, d.user, d.token_name, entry, raise_gone=True)
+                clash = self.alias_clash(ad, d.user, d.token_name, entry, raise_gone=True, realm=realm)
             except LdapError as e:
                 return self.ldap_gone(d, e)
             if clash:
@@ -21923,9 +21959,15 @@ def _peek_copy(path):
             'key': bool(head.get('key')), 'machine': head.get('machine')}, ''
 
 
+def sqlite_ro_uri(path):
+    """An SQLite file opened read-only by its own name (1.0.373): # ? and % in a path were
+    read as a URI's own - the file not found, or another one opened."""
+    return Path(str(path)).resolve().as_uri() + '?mode=ro'
+
+
 def _peek_sqlite(path):
     try:
-        con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        con = sqlite3.connect(sqlite_ro_uri(path), uri=True)
     except sqlite3.Error as e:
         return None, 'that file could not be opened: %s' % e
     try:
@@ -22182,7 +22224,7 @@ def copy_token_sample(path, kind, n=5):
     out = []
     if kind == 'sqlite':
         import sqlite3
-        con = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        con = sqlite3.connect(sqlite_ro_uri(path), uri=True)
         try:
             for name, sec in con.execute("SELECT name, secret FROM tokens WHERE secret IS NOT NULL "
                                          "AND secret <> '' ORDER BY id LIMIT %d" % int(n)):
@@ -34603,6 +34645,9 @@ def ha_watch_tick(store):
             # Said at once, then at most every 30 min with what came meanwhile (1.0.370): an error
             # that comes back every 5 s wrote 17 000 lines in a day and hid everything else.
             HA_SEEN['errnew:' + name] = HA_SEEN.get('errnew:' + name, 0) + errs - was
+        # ...and what came last said too, once its 30 min are over (1.0.373): a burst that then
+        # stopped was said as "1 new error" and the rest never.
+        if HA_SEEN.get('errnew:' + name):
             if time.time() - fnum(HA_SEEN.get('errsaid:' + name)) >= REPL_ERR_EVENT_EVERY_S:
                 new = HA_SEEN.pop('errnew:' + name, 0)
                 HA_SEEN['errsaid:' + name] = time.time()
@@ -51912,8 +51957,8 @@ def alerts_tick(daemon):
             if CONFIG.get('snmp') and CONFIG.get('snmp_traps'):
                 # SNMPv3 traps (1.0.182): what the alerts see, apart from the mails.
                 try:
-                    snmp_traps_tick(daemon, cur if cur is not None else
-                                    alert_problems(store, 'en'))
+                    # in English always (1.0.373): the mails' language changed the traps'
+                    snmp_traps_tick(daemon, alert_problems(store, 'en'))
                 except Exception as e:              # noqa: BLE001
                     log_sparing('snmp-traps', 'SNMPv3 traps: %s' % e, 'warn', every=900)
             try:
@@ -53247,7 +53292,29 @@ RBAC_ROUTE = {
 }
 # What the search box over a list offers is that list's to see.
 RBAC_LIST = {'radius': 'see.requests', 'activity': 'see.requests', 'events': 'see.events',
-             'enrolment': 'see.enrolment'}
+             'enrolment': 'see.enrolment', 'otp': 'see.requests', 'mailq': 'see.mailq'}
+# The columns of a token behind each view switch (1.0.373): not searched by a role not shown them.
+RBAC_VIEW_COLS = {'view.note': ('note',), 'view.dest': ('dest',),
+                  'view.used': ('last_from', 'last_how', 'last_client')}
+
+
+def rbac_blind(store, role):
+    """The token columns a role neither sees nor searches (1.0.373)."""
+    out = []
+    for k in rbac_hidden(store, role):
+        out += list(RBAC_VIEW_COLS.get(k, ()))
+    return tuple(out)
+
+
+def rbac_query_blind(lq, blind):
+    """Words saying a field of a search is one the role does not see, or ''."""
+    if not lq or not blind:
+        return ''
+    for t in lq.tokens:
+        m = lq._field(t)
+        if m and lq.fields[m.group(2).lower()][0] in blind:
+            return 'your role does not see %s: it cannot be searched by' % m.group(2).lower()
+    return ''
 # One thing done to a token, and the switch it needs. What is not here asks nothing more.
 TOKEN_ACT_PERM = {
     'enroll': 'tok.create', 'confirm': 'tok.create', 'drop_staged': 'tok.create',
@@ -55528,6 +55595,9 @@ def _suggest(h):
         raise ApiError(400, 'no such list')
     rbac_need(h, s, RBAC_LIST.get(name))          # a list the role may not see (1.0.345)
     field = h.arg('field').lower()
+    if name == 'tokens' and field and (LIST_FIELDS['tokens'].get(field) or ('', ''))[0] in \
+            rbac_blind(h.store, s.get('role')):
+        raise ApiError(403, 'your role does not see %s' % field[:40])     # (1.0.373)
     if not field:
         said = LIST_FIELD_SAYS.get(name) or LIST_FIELD_SAYS.get('radius')
         return {'fields': [list(f) for f in said]}
@@ -55751,19 +55821,21 @@ def _tokens_picks(h):
 def _tokens(h):
     s = h.me()
     lq, bad = list_query('tokens', h.arg('q'))
+    blind = rbac_blind(h.store, s.get('role'))
+    bad = bad or rbac_query_blind(lq, blind)
     if bad:
         return {'rows': [], 'total': 0, 'q_error': bad, 'counts': h.store.token_counts()}
     lq_extra = token_with_pick(lq, h.arg('pick'))
     if h.arg('names_only') == '1':
         # Every token the filter finds, by name (1.0.344): what is chosen with "every one".
         rows, total = h.store.tokens(q=lq.words, extra=lq_extra, state=h.arg('state'),
-                                     limit=100000, kind=h.arg('kind'))
+                                     limit=100000, kind=h.arg('kind'), blind=blind)
         return {'names': [{'name': r['name'], 'state': r['state'], 'kind': r['kind'],
                            'display': r.get('display') or ''} for r in rows], 'total': total}
     rows, total = h.store.tokens(q=lq.words, extra=lq_extra, state=h.arg('state'),
                                  limit=h.num('limit', 100, 1, 5000), offset=h.num('offset', 0),
                                  sort=h.arg('sort', 'name'), desc=h.arg('desc') == '1',
-                                 kind=h.arg('kind'))
+                                 kind=h.arg('kind'), blind=blind)
     states = {}
     if rows:
         # Each owner's account as last looked at (1.0.344), for the flags in the list.
@@ -56065,7 +56137,7 @@ def _token_do(h):
                     entry = None
                 # A name the directory does not know under the alias too (1.0.249): made under the
                 # main suffix, the token was that account's when there is one.
-                clash = Authenticator.alias_clash(ad, name, main, entry or {})
+                clash = Authenticator.alias_clash(ad, name, main, entry or {}, realm=r_of)
                 if clash:
                     raise ApiError(409, clash)
             name = main
@@ -57320,6 +57392,7 @@ def _dirs_do(h):
                                                         len(groups)), who=me_)
         return {'groups': groups, 'capped': len(groups) >= 5000}
     if act == 'lookup':
+        rbac_need(h, h.me('tokenadmin'), 'see.whois')      # a person in the directory (1.0.373)
         who = str(b.get('user') or '').strip()
         how = str(b.get('how') or ('upn' if '@' in who else 'sam'))
         t = time.time()
@@ -60009,7 +60082,7 @@ def portal_open(h, full, realm, ad, entry, key, lang, sso=False):
                            'administrator')
     tname, _how = Authenticator.token_for(h.store, full, realm)
     try:
-        clash = Authenticator.alias_clash(ad, full, tname, entry, raise_gone=True)
+        clash = Authenticator.alias_clash(ad, full, tname, entry, raise_gone=True, realm=realm)
     except LdapError:
         raise ApiError(503, 'the directory cannot be reached just now')
     if clash:
@@ -60461,15 +60534,18 @@ def _tokens_bulk(h):
 
 @route('GET', '/api/tokens/trash')
 def _tokens_trash(h):
-    h.me()
+    s = h.me()
+    rbac_need(h, s, 'view.open')                   # as one token is (1.0.373)
     try:
         token_trash_tidy(h.store)
     except Exception:                                   # noqa: BLE001
         pass
     rows = token_trash_list(h.store)
+    hide = rbac_hidden(h.store, s.get('role'))
+    rows = [rbac_strip(r, hide) for r in rows]
     q = str(h.arg('q') or '').strip().lower()
     if q:
-        rows = [r for r in rows if q in ('%s %s %s %s' % (r['name'], r['display'], r['note'],
+        rows = [r for r in rows if q in ('%s %s %s %s' % (r['name'], r['display'], r.get('note') or '',
                                                           r['by'])).lower()]
     return {'rows': rows, 'days': token_trash_days(), 'total': len(rows)}
 
@@ -62916,7 +62992,9 @@ def _kerberos_do(h):
         told('%s would sign in as %s' % (principal, said.get('role')) if said.get('role') else
              '%s: none of the groups given a role here holds it' % principal, bool(said.get('role')))
         return {'ok': bool(said.get('role')), 'principal': principal, 'name': user,
-                'role': said.get('role') or '', 'groups': said.get('groups') or [],
+                'role': said.get('role') or '',
+                # Every group of the person, to a full administrator only (1.0.373).
+                'groups': (said.get('groups') or []) if s.get('role') == 'fulladmin' else [],
                 'said': '' if said.get('role') else 'none of the groups given a role here holds it',
                 'mfa': bool(CONFIG.get('admin_2fa'))}
     s = h.me('fulladmin')
@@ -63407,7 +63485,10 @@ def _certlogin_do(h):
     act = str(b.get('action') or '')
     if act == 'check':
         # "Try my certificate": who it would sign in, and as what - nothing opened.
+        # Any certificate can be pasted, and certificates are no secret: what the
+        # directory says of its person is the whois switch's (1.0.373).
         s = h.me()
+        rbac_need(h, s, 'see.whois')
         # Tried, and what it said, in the events (1.0.357).
 
         def told(words, ok=False):
@@ -67740,8 +67821,8 @@ def snmp_mib(daemon, agent):
     for i, (k, p) in enumerate(sorted(probs.items()), 1):
         rows += [(B + (5, 3, 1, 1, i), 'int', i), (B + (5, 3, 1, 2, i), 'str', k),
                  (B + (5, 3, 1, 3, i), 'str', p.get('level') or ''),
-                 (B + (5, 3, 1, 4, i), 'str', str(p.get('title') or '')[:255]),
-                 (B + (5, 3, 1, 5, i), 'str', str(p.get('said') or '')[:255])]
+                 (B + (5, 3, 1, 4, i), 'str', snmp_cut(p.get('title'))),
+                 (B + (5, 3, 1, 5, i), 'str', snmp_cut(p.get('said')))]
     try:
         i = 0
         for t in tls_targets(store) if db_ok else []:
@@ -68440,8 +68521,8 @@ def snmp_traps_tick(daemon, cur):
         if (not was.get('sent') and now - since >= delay) or \
                 (was.get('sent') and was.get('level') == 'warn' and p.get('level') == 'bad'):
             got = ag.trap(1, [('str', k), ('str', p.get('level') or ''),
-                              ('str', str(p.get('title') or '')[:255]),
-                              ('str', str(p.get('said') or '')[:255]), ('str', node_name())])
+                              ('str', snmp_cut(p.get('title'))),
+                              ('str', snmp_cut(p.get('said'))), ('str', node_name())])
             was.update(sent=any(v == 'sent' for v in got.values()), level=p.get('level'))
             changed = True
     # Held while the cluster is worked on, as the mails hold them (1.0.249): a "right again"
@@ -68455,13 +68536,28 @@ def snmp_traps_tick(daemon, cur):
                 changed = True
             if now - fnum(known[k].get('missing_since')) < delay:
                 continue
-        p = known.pop(k)
+        p = known[k]
         changed = True
         if p.get('sent'):
-            ag.trap(2, [('str', k), ('str', 'ok'), ('str', 'right again'), ('str', ''),
-                        ('str', node_name())])
+            got = ag.trap(2, [('str', k), ('str', 'ok'), ('str', 'right again'), ('str', ''),
+                              ('str', node_name())]) or {}
+            if got and not all(v == 'sent' for v in got.values()) and \
+                    int(p.get('clear_tries') or 0) < SNMP_CLEAR_TRIES:
+                # Not gone (1.0.373): the manager kept the alarm for good - sent again next time.
+                p['clear_tries'] = int(p.get('clear_tries') or 0) + 1
+                continue
+        known.pop(k, None)
     if changed:
         store.set_meta('snmp:trapped', json.dumps(known))
+
+
+SNMP_CLEAR_TRIES = 60
+
+
+def snmp_cut(s, n=255):
+    """A DisplayString: 255 bytes at most (1.0.373) - 255 letters of Czech were up to 510 bytes, and a
+    strict manager threw the trap away."""
+    return str(s or '').encode('utf-8')[:n].decode('utf-8', 'ignore')
 
 
 def snmp_view(store):
@@ -77283,7 +77379,7 @@ def build_parser():
     g.add_argument('--tokens', action='store_true', help='who has a token')
     g.add_argument('--token', metavar='NAME', help='one token, and what it has been doing')
     g.add_argument('--events', action='store_true', help='this daemon’s own events')
-    g.add_argument('--limit', type=int, default=40, metavar='N', help='how many rows [40]')
+    g.add_argument('--limit', type=cli_count, default=40, metavar='N', help='how many rows [40]')
     g.add_argument('--hours', type=float, default=24, metavar='N', help='the last N hours [24]')
     g.add_argument('--search', metavar='TEXT', default='', help='only rows holding this')
     g = p.add_argument_group('TOKENS')
@@ -77972,6 +78068,17 @@ def nginx_trusted_proxies(cidrs, pal):
     cli_note('settings', '%s set the load balancers nginx of %s trusts on the command line: %s' % (
         cli_who(), node_name(), ', '.join(cidrs) or 'none'), 'warn')           # 1.0.357
     return True
+
+
+def cli_count(text):
+    """A number of rows: 0 or more (1.0.373)."""
+    try:
+        n = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError('%s is not a whole number' % text)
+    if n < 0:
+        raise argparse.ArgumentTypeError('%d is below 0' % n)
+    return n
 
 
 def cli_ha(args, pal):
@@ -79134,7 +79241,7 @@ def cli_ha_compare(store, pal, as_json=False):
         for t in TABLES:
             if t == 'meta':
                 q = ("SELECT COUNT(*) FROM meta WHERE " + ' AND '.join(
-                    "k NOT LIKE '%s%%'" % p for p in META_TRANSIENT))
+                    "k NOT LIKE '%s%%' ESCAPE '!'" % like_pattern(p) for p in META_TRANSIENT))
                 here_n, there_n = store.db.value(q), far.value(q)
                 here_m = there_m = None
             else:
@@ -80509,7 +80616,8 @@ def cli_main(argv=None):
                     if entry and entry.get('many'):
                         entry = None
                     try:
-                        clash = Authenticator.alias_clash(ad, norm_name(args.enroll), main, entry or {})
+                        clash = Authenticator.alias_clash(ad, norm_name(args.enroll), main, entry or {},
+                                                          realm=r_of)
                     except LdapError as e:
                         clash = ''
                         print('  the directory could not say whether %s is another account (%s) - '
@@ -80714,6 +80822,7 @@ def cli_main(argv=None):
         print(pal.ok_line('the wrong codes of %s are forgotten' % norm_name(args.unlock)))
         return 0
 
+    import_missed = 0
     if args.import_totpcgi:
         if not Path(args.import_totpcgi).is_dir():
             raise SystemExit('otp: %s is not a folder of .totp files' % args.import_totpcgi)
@@ -80730,6 +80839,9 @@ def cli_main(argv=None):
         store.add_event('import', 'totpcgi files imported from %s: %s' % (
             args.import_totpcgi, dict(n)), who=who)
         args.fill_names = True
+        # Some not taken: the names filled all the same, and 1 at the end (1.0.373) - a script
+        # carried on as if every token had come over.
+        import_missed = n.get('not', 0)
 
     if args.import_legacy:
         got = import_legacy(store, args.import_legacy, 'import', args.replace,
@@ -80746,6 +80858,9 @@ def cli_main(argv=None):
                           'directory to ask, %d could not be asked'
                           % (got['filled'], got['not_found'], got['no_directory'],
                              got['trouble'])))
+        if import_missed:
+            print(pal.warn_line('%d file(s) were not imported' % import_missed))
+            return 1
         return 0
 
     if args.radtest:

@@ -3,7 +3,7 @@
   "code": "cs",
   "name": "Čeština",
   "english": "Czech",
-  "version": "1.0.372",
+  "version": "1.0.373",
   "made": "2026-10-23",
   "about": "Texty stránek otp v češtině. Stejná ID jako en.json; měňte jen \"text\", nikdy \"source\". Prázdný text znamená: zobrazit anglicky."
  },
@@ -38331,2954 +38331,2970 @@
    "text": "co se ještě dostane na {0}:"
   },
   "p1638": {
+   "source": "whether a restart is needed could not be asked of dnf: {0}",
+   "text": "zda je potřeba restart, se od dnf nepodařilo zjistit: {0}"
+  },
+  "p1639": {
    "source": "would sign in {0} as {1}",
    "text": "přihlásil by {0} jako {1}"
   },
-  "p1639": {
+  "p1640": {
    "source": "writes, and keeps what {0} has not taken",
    "text": "zapisuje a drží, co {0} ještě nepřevzal"
   },
-  "p1640": {
+  "p1641": {
    "source": "written into {0} as {1}",
    "text": "zapsáno do {0} jako {1}"
   },
-  "p1641": {
+  "p1642": {
    "source": "written {0}",
    "text": "zapsáno {0}"
   },
-  "p1642": {
+  "p1643": {
    "source": "wrong passwords in {0} min - then the directory is not asked for that name",
    "text": "špatných hesel za {0} min – pak se adresáře na to jméno už neptá"
   },
-  "p1643": {
+  "p1644": {
    "source": "wrong passwords in {0} min, as the setting above",
    "text": "špatných hesel za {0} min, jako nastavení výše"
   },
-  "p1644": {
+  "p1645": {
    "source": "wrong: {0}",
    "text": "chybně: {0}"
   },
-  "p1645": {
+  "p1646": {
    "source": "your columns could not be kept: {0}",
    "text": "vaše sloupce nelze uložit: {0}"
   },
-  "p1646": {
+  "p1647": {
    "source": "your own address ({0}) is not among the networks that may reach the administration: you would be shut out. Add it, or let everybody in",
    "text": "vaše vlastní adresa ({0}) není mezi sítěmi, které smí do administrace: zamkl byste se venku. Přidejte ji, nebo povolte všechny"
   },
-  "p1647": {
+  "p1648": {
+   "source": "your role does not see {0}",
+   "text": "vaše role nevidí {0}"
+  },
+  "p1649": {
+   "source": "your role does not see {0}: it cannot be searched by",
+   "text": "vaše role nevidí {0}: podle toho nelze hledat"
+  },
+  "p1650": {
    "source": "your role looks after the tokens of {0} only - not {1}",
    "text": "vaše role spravuje jen tokeny {0} – ne {1}"
   },
-  "p1648": {
+  "p1651": {
    "source": "your role may not {0} here - a full administrator sets what it may on Settings - Roles",
    "text": "vaše role zde nesmí: {0} – co smí, nastavuje plný administrátor v Nastavení – Role"
   },
-  "p1649": {
+  "p1652": {
    "source": "your settings were saved to {0} ({1} table layout(s))",
    "text": "vaše nastavení bylo uloženo do {0} ({1} {1:rozvržení|rozvržení|rozvržení} tabulek)"
   },
-  "p1650": {
+  "p1653": {
    "source": "{0} % full - {1} free.",
    "text": "Zaplněno {0} % – volných {1}."
   },
-  "p1651": {
+  "p1654": {
    "source": "{0} % · {1} of {2} node(s) done",
    "text": "{0} % · hotovo {1} z {2} uzlů"
   },
-  "p1652": {
+  "p1655": {
    "source": "{0} (+{1} step)",
    "text": "{0} (+{1} krok)"
   },
-  "p1653": {
+  "p1656": {
    "source": "{0} (a test by {1} on {2})",
    "text": "{0} (test od {1} na {2})"
   },
-  "p1654": {
+  "p1657": {
    "source": "{0} (a test by {1})",
    "text": "{0} (test – {1})"
   },
-  "p1655": {
+  "p1658": {
    "source": "{0} (confirming a new token)",
    "text": "{0} (potvrzení nového tokenu)"
   },
-  "p1656": {
+  "p1659": {
    "source": "{0} (no such realm)",
    "text": "{0} (takový realm není)"
   },
-  "p1657": {
+  "p1660": {
    "source": "{0} (not answering)",
    "text": "{0} (neodpovídá)"
   },
-  "p1658": {
+  "p1661": {
    "source": "{0} (not there)",
    "text": "{0} (není tam)"
   },
-  "p1659": {
+  "p1662": {
    "source": "{0} (nothing used up)",
    "text": "{0} (nic se nespotřebovalo)"
   },
-  "p1660": {
+  "p1663": {
    "source": "{0} (the newest)",
    "text": "{0} (nejnovější)"
   },
-  "p1661": {
+  "p1664": {
    "source": "{0} (this node): {1}",
    "text": "{0} (tento uzel): {1}"
   },
-  "p1662": {
+  "p1665": {
    "source": "{0} (this one)",
    "text": "{0} (tento)"
   },
-  "p1663": {
+  "p1666": {
    "source": "{0} ({1} lines dropped)",
    "text": "{0} (zahozeno {1} řádků)"
   },
-  "p1664": {
+  "p1667": {
    "source": "{0} ({1} step)",
    "text": "{0} ({1} krok)"
   },
-  "p1665": {
+  "p1668": {
    "source": "{0} + {1} (a second certificate beside it)",
    "text": "{0} + {1} (druhý certifikát vedle něj)"
   },
-  "p1666": {
+  "p1669": {
    "source": "{0} - back in service: it runs {1} and answers, the only node there is; what install.sh did not finish: journalctl -u otp-upgrade",
    "text": "{0} – zpět v provozu: běží na {1} a odpovídá, je to jediný nod; co install.sh nedokončil: journalctl -u otp-upgrade"
   },
-  "p1667": {
+  "p1670": {
    "source": "{0} - good until {1} ({2} days).",
    "text": "{0} – platí do {1} ({2} dní)."
   },
-  "p1668": {
+  "p1671": {
    "source": "{0} - imported before it stopped: {1}",
    "text": "{0} – než se import zastavil, naimportovalo se: {1}"
   },
-  "p1669": {
+  "p1672": {
    "source": "{0} - its side as it was",
    "text": "{0} - jeho strana zůstala, jak byla"
   },
-  "p1670": {
+  "p1673": {
    "source": "{0} - keep its password apart from the file",
    "text": "{0} – heslo uchovávejte odděleně od souboru"
   },
-  "p1671": {
+  "p1674": {
    "source": "{0} - keep the passphrase apart from the file",
    "text": "{0} – heslo uchovávejte odděleně od souboru"
   },
-  "p1672": {
+  "p1675": {
    "source": "{0} - left in maintenance: it runs {1}, which did not pass its checks",
    "text": "{0} – ponecháno v údržbě: běží na {1}, která neprošla kontrolami"
   },
-  "p1673": {
+  "p1676": {
    "source": "{0} - not answering",
    "text": "{0} – neodpovídá"
   },
-  "p1674": {
+  "p1677": {
    "source": "{0} - nothing was used up",
    "text": "{0} – nic se nespotřebovalo"
   },
-  "p1675": {
+  "p1678": {
    "source": "{0} - one thing at a time, so that a node always answers",
    "text": "{0} - jedno po druhém, aby vždy nějaký uzel odpovídal"
   },
-  "p1676": {
+  "p1679": {
    "source": "{0} - refused, since it cannot be sent whole",
    "text": "{0} – odmítnuto, protože ji nelze poslat celou"
   },
-  "p1677": {
+  "p1680": {
    "source": "{0} - the last 8 tries",
    "text": "{0} – posledních 8 pokusů"
   },
-  "p1678": {
+  "p1681": {
    "source": "{0} - the same key",
    "text": "{0} – stejný klíč"
   },
-  "p1679": {
+  "p1682": {
    "source": "{0} - the second ({1}) one's chain: {2}",
    "text": "{0} – řetězec druhého ({1}): {2}"
   },
-  "p1680": {
+  "p1683": {
    "source": "{0} - the second ({1}) one: {2}",
    "text": "{0} – druhý ({1}): {2}"
   },
-  "p1681": {
+  "p1684": {
    "source": "{0} - the server said: {1}",
    "text": "{0} – server odpověděl: {1}"
   },
-  "p1682": {
+  "p1685": {
    "source": "{0} - wait for it to end",
    "text": "{0} - počkejte, až skončí"
   },
-  "p1683": {
+  "p1686": {
    "source": "{0} - what?",
    "text": "{0} – co?"
   },
-  "p1684": {
+  "p1687": {
    "source": "{0} - {1} clears it within a few seconds",
    "text": "{0} – {1} to zruší během několika sekund"
   },
-  "p1685": {
+  "p1688": {
    "source": "{0} / {1} is PostgreSQL's own, not otp's database and account",
    "text": "{0} / {1} patří samotnému PostgreSQL, nejsou to databáze a účet otp"
   },
-  "p1686": {
+  "p1689": {
    "source": "{0} / {1} names",
    "text": "{0} / {1} jmen"
   },
-  "p1687": {
+  "p1690": {
    "source": "{0} / {1} s",
    "text": "{0} / {1} s"
   },
-  "p1688": {
+  "p1691": {
    "source": "{0} SMS from {1} failed in a row: {2}",
    "text": "{0} SMS z {1} za sebou se nepovedlo: {2}"
   },
-  "p1689": {
+  "p1692": {
    "source": "{0} TXT is not seen yet by {1} - the CA is asked anyway",
    "text": "{0} TXT zatím nevidí {1} – CA se zeptá i tak"
   },
-  "p1690": {
+  "p1693": {
    "source": "{0} TXT is on {1} after {2} s; {3} s more for deSEC's other places",
    "text": "{0} TXT je na {1} po {2} s; ještě {3} s pro ostatní místa deSEC"
   },
-  "p1691": {
+  "p1694": {
    "source": "{0} TXT is on {1}; {2} s more for deSEC's other places",
    "text": "{0} TXT je na {1}; ještě {2} s pro ostatní místa deSEC"
   },
-  "p1692": {
+  "p1695": {
    "source": "{0} TXT is seen by {1}",
    "text": "{0} TXT vidí {1}"
   },
-  "p1693": {
+  "p1696": {
    "source": "{0} The filters above stay as they are.",
    "text": "{0} Filtry nahoře zůstávají, jak jsou."
   },
-  "p1694": {
+  "p1697": {
    "source": "{0} a page",
    "text": "{0} na stránku"
   },
-  "p1695": {
+  "p1698": {
    "source": "{0} accounts",
    "text": "{0} {0:účet|účty|účtů}"
   },
-  "p1696": {
+  "p1699": {
    "source": "{0} added the backup destination {1} ({2})",
    "text": "{0} přidal(a) úložiště záloh {1} ({2})"
   },
-  "p1697": {
+  "p1700": {
    "source": "{0} added to the certificate authorities of the mail server",
    "text": "{0} přidal certifikační autoritu poštovního serveru"
   },
-  "p1698": {
+  "p1701": {
    "source": "{0} added to the certificates of the SMS gateway",
    "text": "{0} přidal(a) certifikát brány SMS"
   },
-  "p1699": {
+  "p1702": {
    "source": "{0} added {1} certificate(s) to the certificate authorities of {2} ({3} kept)",
    "text": "{0} přidal {1} certifikát(ů) k autoritám adresáře {2} (uloženo {3})"
   },
-  "p1700": {
+  "p1703": {
    "source": "{0} addresses",
    "text": "{0} {0:adresa|adresy|adres}"
   },
-  "p1701": {
+  "p1704": {
    "source": "{0} ago",
    "text": "před {0}"
   },
-  "p1702": {
+  "p1705": {
    "source": "{0} already has a token in use: only a full administrator replaces it (or the person, on the enrolment pages)",
    "text": "{0} už má používaný token: nahradit ho může jen plný administrátor (nebo sám člověk na stránkách registrace)"
   },
-  "p1703": {
+  "p1706": {
    "source": "{0} and {1} cannot be one UDP port ({2})",
    "text": "{0} a {1} nemohou být jeden port UDP ({2})"
   },
-  "p1704": {
+  "p1707": {
    "source": "{0} answers RADIUS meanwhile; {1} is back in service once the replication goes both ways again - well under a minute for a database this size.",
    "text": "Na RADIUS mezitím odpovídá {0}; {1} se vrátí do provozu, jakmile replikace znovu poběží oběma směry - u databáze této velikosti za necelou minutu."
   },
-  "p1705": {
+  "p1708": {
    "source": "{0} answers again (seen from {1})",
    "text": "{0} znovu odpovídá (z pohledu {1})"
   },
-  "p1706": {
+  "p1709": {
    "source": "{0} answers everything",
    "text": "{0} obsluhuje vše"
   },
-  "p1707": {
+  "p1710": {
    "source": "{0} ask(s) of or by nodes no longer of the cluster taken away",
    "text": "odebráno {0} žádostí pro uzly nebo od uzlů, které už nejsou v clusteru"
   },
-  "p1708": {
+  "p1711": {
    "source": "{0} ask(s) of this node for nodes no longer of the cluster taken away",
    "text": "odebráno {0} žádostí tohoto uzlu pro uzly, které už nejsou v clusteru"
   },
-  "p1709": {
+  "p1712": {
    "source": "{0} asked SELinux on {1}: enforcing",
    "text": "{0} požádal o SELinux na {1}: enforcing"
   },
-  "p1710": {
+  "p1713": {
    "source": "{0} asked SELinux on {1}: made ready, permissive",
    "text": "{0} požádal o SELinux na {1}: připravit, permissive"
   },
-  "p1711": {
+  "p1714": {
    "source": "{0} asked SELinux on {1}: permissive again",
    "text": "{0} požádal o SELinux na {1}: znovu permissive"
   },
-  "p1712": {
+  "p1715": {
    "source": "{0} asked for a code by SMS to {1}, to check it",
    "text": "{0} si nechal(a) poslat kód SMS na {1} pro ověření"
   },
-  "p1713": {
+  "p1716": {
    "source": "{0} asked for a code by mail to {1}, to check it",
    "text": "{0} si nechal(a) poslat kód e-mailem na {1} pro ověření"
   },
-  "p1714": {
+  "p1717": {
    "source": "{0} asked for a power-off of {1}",
    "text": "{0} zadal(a) vypnutí {1}"
   },
-  "p1715": {
+  "p1718": {
    "source": "{0} asked for a power-off of {1} at once",
    "text": "{0} zadal(a) vypnutí {1} najednou"
   },
-  "p1716": {
+  "p1719": {
    "source": "{0} asked for a restart of {1}",
    "text": "{0} zadal(a) restart {1}"
   },
-  "p1717": {
+  "p1720": {
    "source": "{0} asked for a restart of {1} at once",
    "text": "{0} zadal(a) restart {1} najednou"
   },
-  "p1718": {
+  "p1721": {
    "source": "{0} asked for a restart of {1} one after the other",
    "text": "{0} zadal(a) restart {1} jeden po druhém"
   },
-  "p1719": {
+  "p1722": {
    "source": "{0} asked for the owners' accounts to be looked at in the directory",
    "text": "{0} požádal(a) o ověření účtů vlastníků v adresáři"
   },
-  "p1720": {
+  "p1723": {
    "source": "{0} asked for {1} mail(s) of the outgoing mail to be sent again now",
    "text": "{0} požádal(a) o opětovné odeslání {1} {1:mailu|mailů|mailů} z odchozí pošty"
   },
-  "p1721": {
+  "p1724": {
    "source": "{0} asked {1} for a new network: {2}",
    "text": "{0} zadal(a) nodu {1} novou síť: {2}"
   },
-  "p1722": {
+  "p1725": {
    "source": "{0} asked {1} to step its clock to the time servers now",
    "text": "{0} požádal(a) {1} o okamžité srovnání hodin"
   },
-  "p1723": {
+  "p1726": {
    "source": "{0} asks its own agent on 127.0.0.1 as the monitoring would: discovery, then a GET with the user and its passphrases (authPriv).",
    "text": "{0} se zeptá vlastního agenta na 127.0.0.1 jako monitoring: discovery, pak GET s uživatelem a jeho hesly (authPriv)."
   },
-  "p1724": {
+  "p1727": {
    "source": "{0} at {1} is ready",
    "text": "{0} na {1} je připravena"
   },
-  "p1725": {
+  "p1728": {
    "source": "{0} attributes · {1} ms",
    "text": "{0} atributů · {1} ms"
   },
-  "p1726": {
+  "p1729": {
    "source": "{0} authorities",
    "text": "{0} {0:autorita|autority|autorit}"
   },
-  "p1727": {
+  "p1730": {
    "source": "{0} authority(ies) put in",
    "text": "vloženo autorit: {0}"
   },
-  "p1728": {
+  "p1731": {
    "source": "{0} backed up {1} token(s) (not locked)",
    "text": "{0} zálohoval(a) {1} {1:token|tokeny|tokenů} (nezamčeno)"
   },
-  "p1729": {
+  "p1732": {
    "source": "{0} backed up {1} token(s) locked with a passphrase",
    "text": "{0} zálohoval(a) {1} {1:token|tokeny|tokenů} zamčené heslem"
   },
-  "p1730": {
+  "p1733": {
    "source": "{0} balances HTTP only: pick L7 above, or HAProxy, nginx, the F5 or the NetScaler for L4.",
    "text": "{0} vyvažuje jen HTTP: zvolte výše L7, nebo pro L4 HAProxy, nginx, F5 či NetScaler."
   },
-  "p1731": {
+  "p1734": {
    "source": "{0} becomes the preferred node: the address goes back to it after a failover.",
    "text": "{0} se stane preferovaným uzlem: adresa se na něj po failoveru vrací."
   },
-  "p1732": {
+  "p1735": {
    "source": "{0} belongs to the machine {1} and is saved on it (its own address), not from {2}",
    "text": "{0} patří stroji {1} a ukládá se na něm (přes jeho vlastní adresu), ne z {2}"
   },
-  "p1733": {
+  "p1736": {
    "source": "{0} between it and the root",
    "text": "{0} mezi ním a kořenem"
   },
-  "p1734": {
+  "p1737": {
    "source": "{0} came larger than the destination says it is - not taken",
    "text": "{0} přišel větší, než cíl uvádí – nepřijato"
   },
-  "p1735": {
+  "p1738": {
    "source": "{0} came out of maintenance",
    "text": "{0} vyšel z údržby"
   },
-  "p1736": {
+  "p1739": {
    "source": "{0} cannot ask for the right time",
    "text": "{0} se nemůže zeptat na přesný čas"
   },
-  "p1737": {
+  "p1740": {
    "source": "{0} cannot be empty",
    "text": "{0} nesmí být prázdné"
   },
-  "p1738": {
+  "p1741": {
    "source": "{0} cannot be read by the service (made by root on the command line?): chown otp:otp it, then again",
    "text": "{0} služba nemůže přečíst (vytvořil ho root na příkazové řádce?): změňte vlastníka na otp:otp a zkuste znovu"
   },
-  "p1739": {
+  "p1742": {
    "source": "{0} cannot be the address of a machine in {1}",
    "text": "{0} nemůže být adresou stroje v {1}"
   },
-  "p1740": {
+  "p1743": {
    "source": "{0} cannot enrol here: a one-time code is needed first, and the directory has {1}",
    "text": "{0} se tu nemůže registrovat: nejdřív je potřeba jednorázový kód a v adresáři: {1}"
   },
-  "p1741": {
+  "p1744": {
    "source": "{0} cannot enrol: a one-time code is needed first, and neither the mail nor the SMS is set up",
    "text": "{0} se nemůže registrovat: nejdřív je potřeba jednorázový kód a není nastavený mail ani SMS"
   },
-  "p1742": {
+  "p1745": {
    "source": "{0} cannot hold the VIP address",
    "text": "{0} nemůže držet VIP adresu"
   },
-  "p1743": {
+  "p1746": {
    "source": "{0} cannot look for updates",
    "text": "{0} se nemůže podívat po aktualizacích"
   },
-  "p1744": {
+  "p1747": {
    "source": "{0} cannot reach the directory",
    "text": "{0} nedosáhne na adresář"
   },
-  "p1745": {
+  "p1748": {
    "source": "{0} cannot reach the directory, {1} can",
    "text": "{0} nedosáhne na adresář, {1} ano"
   },
-  "p1746": {
+  "p1749": {
    "source": "{0} cannot reach the other node",
    "text": "{0} nevidí druhý uzel"
   },
-  "p1747": {
+  "p1750": {
    "source": "{0} cannot reach the other node and stepped aside",
    "text": "{0} nevidí druhý uzel a ustoupil stranou"
   },
-  "p1748": {
+  "p1751": {
    "source": "{0} certificate(s) being ordered, one after another: {1}",
    "text": "objednává se certifikátů: {0}, jeden po druhém: {1}"
   },
-  "p1749": {
+  "p1752": {
    "source": "{0} certificate(s) being ordered, one after another: {1}; no name for {2}",
    "text": "objednává se certifikátů: {0}, jeden po druhém: {1}; bez jména: {2}"
   },
-  "p1750": {
+  "p1753": {
    "source": "{0} certificate(s) being ordered, side by side: {1}",
    "text": "objednává se certifikátů: {0}, souběžně: {1}"
   },
-  "p1751": {
+  "p1754": {
    "source": "{0} certificate(s) being ordered, side by side: {1}; no name for {2}",
    "text": "objednává se certifikátů: {0}, souběžně: {1}; bez jména: {2}"
   },
-  "p1752": {
+  "p1755": {
    "source": "{0} certificate(s) kept",
    "text": "{0} {0:certifikát uložen|certifikáty uloženy|certifikátů uloženo}"
   },
-  "p1753": {
+  "p1756": {
    "source": "{0} certificates at most - {1} are there, {2} more asked",
    "text": "nejvýš {0} certifikátů – {1} už tam je, žádá se o {2} další"
   },
-  "p1754": {
+  "p1757": {
    "source": "{0} certificates being ordered side by side",
    "text": "souběžně se objednává certifikátů: {0}"
   },
-  "p1755": {
+  "p1758": {
    "source": "{0} change(s) asked of it more than five minutes ago are not done - is otp-web.path running there?",
    "text": "{0} {0:změna zadaná|změny zadané|změn zadaných} před více než pěti minutami {0:není provedená|nejsou provedené|není provedeno} – běží tam otp-web.path?"
   },
-  "p1756": {
+  "p1759": {
    "source": "{0} change(s) asked of it more than five minutes ago are not written - is otp-web.path running there?",
    "text": "{0} {0:změna zadaná|změny zadané|změn zadaných} před více než pěti minutami {0:není zapsaná|nejsou zapsané|není zapsáno} – běží tam otp-web.path?"
   },
-  "p1757": {
+  "p1760": {
    "source": "{0} change(s) not saved yet",
    "text": "{0} {0:změna|změny|změn} zatím {0:neuložena|neuloženy|neuloženo}"
   },
-  "p1758": {
+  "p1761": {
    "source": "{0} changed the backup destination {1} ({2})",
    "text": "{0} změnil(a) úložiště záloh {1} ({2})"
   },
-  "p1759": {
+  "p1762": {
    "source": "{0} changed the local user {1} on {2}",
    "text": "{0} změnil místního uživatele {1} na {2}"
   },
-  "p1760": {
+  "p1763": {
    "source": "{0} changed the note of {1}",
    "text": "{0} změnil poznámku u {1}"
   },
-  "p1761": {
+  "p1764": {
    "source": "{0} changed the note of {1} token(s) at once",
    "text": "{0} hromadně změnil(a) poznámku tokenů: {1}"
   },
-  "p1762": {
+  "p1765": {
    "source": "{0} changed the texts of “{1}” ({2})",
    "text": "{0} změnil(a) texty zprávy „{1}“ ({2})"
   },
-  "p1763": {
+  "p1766": {
    "source": "{0} changed their own colours of the Spectro look: {1} -> {2}",
    "text": "{0} změnil(a) své barvy vzhledu Spectro: {1} -> {2}"
   },
-  "p1764": {
+  "p1767": {
    "source": "{0} changed their own look of the pages: {1} -> {2}",
    "text": "{0} změnil(a) svůj vzhled stránek: {1} -> {2}"
   },
-  "p1765": {
+  "p1768": {
    "source": "{0} changed their own password",
    "text": "{0} si změnil heslo"
   },
-  "p1766": {
+  "p1769": {
    "source": "{0} changed these words meanwhile ({1}) - load them again",
    "text": "{0} tyto texty mezitím změnil(a) ({1}) – načtěte je znovu"
   },
-  "p1767": {
+  "p1770": {
    "source": "{0} changed what the roles may: {1}",
    "text": "{0} změnil(a), co role smí: {1}"
   },
-  "p1768": {
+  "p1771": {
    "source": "{0} changed where the codes of {1} go: {2}",
    "text": "{0} změnil(a), kam chodí kódy {1}: {2}"
   },
-  "p1769": {
+  "p1772": {
    "source": "{0} changed: type {1} again",
    "text": "změněno {0}: zadejte znovu {1}"
   },
-  "p1770": {
+  "p1773": {
    "source": "{0} characters",
    "text": "{0} znaků"
   },
-  "p1771": {
+  "p1774": {
    "source": "{0} characters at least. It goes to the nodes as its hash only and is kept nowhere.",
    "text": "Nejméně {0} znaků. Na uzly jde jen jako svůj hash a nikde se neuchovává."
   },
-  "p1772": {
+  "p1775": {
    "source": "{0} checked the database: {1}",
    "text": "{0} zkontroloval databázi: {1}"
   },
-  "p1773": {
+  "p1776": {
    "source": "{0} cleared every lockout and count of wrong attempts on {1} ({2})",
    "text": "{0} zrušil(a) všechna zablokování a počty chybných pokusů na {1} ({2})"
   },
-  "p1774": {
+  "p1777": {
    "source": "{0} cleared the cluster's history",
    "text": "{0} vymazal(a) historii clusteru"
   },
-  "p1775": {
+  "p1778": {
    "source": "{0} cleared the count of codes sent to {1}",
    "text": "{0} zrušil(a) počet kódů odeslaných {1}"
   },
-  "p1776": {
+  "p1779": {
    "source": "{0} cleared the count of wrong attempts of the address {1} ({2}) on {3}",
    "text": "{0} zrušil(a) počet chybných pokusů adresy {1} ({2}) na {3}"
   },
-  "p1777": {
+  "p1780": {
    "source": "{0} cleared the count of wrong attempts of the name {1} ({2}) on {3}",
    "text": "{0} zrušil(a) počet chybných pokusů jména {1} ({2}) na {3}"
   },
-  "p1778": {
+  "p1781": {
    "source": "{0} cleared the list of backups sent ({1} line(s)); the backups stay where they went",
    "text": "{0} vymazal(a) seznam odeslaných záloh ({1} řádků); zálohy zůstávají tam, kam došly"
   },
-  "p1779": {
+  "p1782": {
    "source": "{0} closed the connection",
    "text": "{0} ukončil spojení"
   },
-  "p1780": {
+  "p1783": {
    "source": "{0} code(s): {1}",
    "text": "{0} {0:kód|kódy|kódů}: {1}"
   },
-  "p1781": {
+  "p1784": {
    "source": "{0} comes back into service",
    "text": "{0} se vrací do provozu"
   },
-  "p1782": {
+  "p1785": {
    "source": "{0} confirmed the token of {1}",
    "text": "{0} potvrdil token uživatele {1}"
   },
-  "p1783": {
+  "p1786": {
    "source": "{0} confirmed their token",
    "text": "{0} potvrdil svůj token"
   },
-  "p1784": {
+  "p1787": {
    "source": "{0} copied",
    "text": "{0} zkopírováno"
   },
-  "p1785": {
+  "p1788": {
    "source": "{0} copies what it has first, empties its tables and takes every row from {1}; both directions are made afresh. It is out of service for the minute it takes - {2} answers RADIUS.",
    "text": "{0} si nejdřív zkopíruje, co má, vyprázdní své tabulky a převezme všechny řádky z {1}; oba směry se založí znovu. Po tu minutu je mimo provoz - RADIUS obsluhuje {2}."
   },
-  "p1786": {
+  "p1789": {
    "source": "{0} could not be reached: {1}",
    "text": "{0} není dostupný: {1}"
   },
-  "p1787": {
+  "p1790": {
    "source": "{0} could not be read",
    "text": "{0} nejde přečíst"
   },
-  "p1788": {
+  "p1791": {
    "source": "{0} could not be read: {1}",
    "text": "{0} nešlo přečíst: {1}"
   },
-  "p1789": {
+  "p1792": {
    "source": "{0} could not sign in from {1}: {2}",
    "text": "{0} se nemohl přihlásit z {1}: {2}"
   },
-  "p1790": {
+  "p1793": {
    "source": "{0} could not sign in to the enrolment pages from {1}: {2}",
    "text": "{0} se nemohl přihlásit na stránky registrace z {1}: {2}"
   },
-  "p1791": {
+  "p1794": {
    "source": "{0} damaged page(s) found",
    "text": "nalezeno poškozených stránek: {0}"
   },
-  "p1792": {
+  "p1795": {
    "source": "{0} days",
    "text": "{0} dní"
   },
-  "p1793": {
+  "p1796": {
    "source": "{0} days ago",
    "text": "před {0} dny"
   },
-  "p1794": {
+  "p1797": {
    "source": "{0} days left",
    "text": "zbývá {0} {0:den|dny|dní}"
   },
-  "p1795": {
+  "p1798": {
    "source": "{0} days {1} h",
    "text": "{0} dní {1} h"
   },
-  "p1796": {
+  "p1799": {
    "source": "{0} dead row(s)",
    "text": "{0} {0:mrtvý řádek|mrtvé řádky|mrtvých řádků}"
   },
-  "p1797": {
+  "p1800": {
    "source": "{0} deleted the backup {1} at {2}",
    "text": "{0} smazal(a) zálohu {1} v {2}"
   },
-  "p1798": {
+  "p1801": {
    "source": "{0} deleted {1}",
    "text": "{0} smazal {1}"
   },
-  "p1799": {
+  "p1802": {
    "source": "{0} did not answer the test within {1} s",
    "text": "{0} na test neodpověděl do {1} s"
   },
-  "p1800": {
+  "p1803": {
    "source": "{0} did not answer within {1} s",
    "text": "{0} neodpověděl do {1} s"
   },
-  "p1801": {
+  "p1804": {
    "source": "{0} did not finish answering within {1} s",
    "text": "{0} nedokončil odpověď do {1} s"
   },
-  "p1802": {
+  "p1805": {
    "source": "{0} did not finish the search within {1} s",
    "text": "{0} nedokončil hledání do {1} s"
   },
-  "p1803": {
+  "p1806": {
    "source": "{0} did not rebuild itself",
    "text": "{0} se nepřestavěl"
   },
-  "p1804": {
+  "p1807": {
    "source": "{0} digits, a new one every {1} s",
    "text": "{0} číslic, nový každých {1} s"
   },
-  "p1805": {
+  "p1808": {
    "source": "{0} digits, a new one every {1} s, {2}",
    "text": "{0} číslic, nový každých {1} s, {2}"
   },
-  "p1806": {
+  "p1809": {
    "source": "{0} digits, {1} s, {2}",
    "text": "{0} číslic, {1} s, {2}"
   },
-  "p1807": {
+  "p1810": {
    "source": "{0} does not answer now (in maintenance or stepped aside): a new network restarts {1} and both nodes would be down at once - bring {2} back into service first",
    "text": "{0} teď neodpovídá (v údržbě nebo ustoupil): nová síť restartuje {1} a oba nody by byly mimo najednou – nejdřív vraťte {2} do provozu"
   },
-  "p1808": {
+  "p1811": {
    "source": "{0} does not hold the newest authority",
    "text": "{0} neobsahuje nejnovější autoritu"
   },
-  "p1809": {
+  "p1812": {
    "source": "{0} does not offer STARTTLS - choose TLS from the start, or none",
    "text": "{0} nenabízí STARTTLS – zvolte TLS od začátku, nebo žádné"
   },
-  "p1810": {
+  "p1813": {
    "source": "{0} does not take an address with letters such as á or ř before the @ (no SMTPUTF8): write it in plain letters",
    "text": "{0} nepřijímá adresu s písmeny jako á nebo ř před zavináčem (chybí SMTPUTF8): napište ji bez diakritiky"
   },
-  "p1811": {
+  "p1814": {
    "source": "{0} does not take what {1} writes",
    "text": "{0} nepřebírá, co {1} zapisuje"
   },
-  "p1812": {
+  "p1815": {
    "source": "{0} done",
    "text": "hotovo: {0}"
   },
-  "p1813": {
+  "p1816": {
    "source": "{0} done, {1} left as they were",
    "text": "hotovo: {0}, beze změny: {1}"
   },
-  "p1814": {
+  "p1817": {
    "source": "{0} done, {1} left as they were, {2} refused",
    "text": "hotovo: {0}, beze změny: {1}, odmítnuto: {2}"
   },
-  "p1815": {
+  "p1818": {
    "source": "{0} done, {1} refused",
    "text": "hotovo: {0}, odmítnuto: {1}"
   },
-  "p1816": {
+  "p1819": {
    "source": "{0} downloaded the backup {1}",
    "text": "{0} stáhl(a) zálohu {1}"
   },
-  "p1817": {
+  "p1820": {
    "source": "{0} downloaded {1}",
    "text": "{0} stáhl(a) {1}"
   },
-  "p1818": {
+  "p1821": {
    "source": "{0} downloaded {1} WITH the key that opens its tokens, locked with a passphrase",
    "text": "{0} stáhl(a) {1} S klíčem, který otevírá jeho tokeny, zamčeným heslem"
   },
-  "p1819": {
+  "p1822": {
    "source": "{0} downloaded {1}, made for it",
    "text": "{0} stáhl(a) {1}, vytvořenou pro stažení"
   },
-  "p1820": {
+  "p1823": {
    "source": "{0} downloaded {1}, made for it - with the key that opens the tokens in it",
    "text": "{0} stáhl(a) {1}, vytvořenou pro stažení – s klíčem, který otevírá tokeny"
   },
-  "p1821": {
+  "p1824": {
    "source": "{0} downloaded {1}, made for it - without the key that opens the tokens (showing keys is switched off)",
    "text": "{0} stáhl(a) {1}, vytvořenou pro stažení – bez klíče, který otevírá tokeny (zobrazování klíčů je vypnuté)"
   },
-  "p1822": {
+  "p1825": {
    "source": "{0} downloaded {1}, made for it, without the key that opens its tokens",
    "text": "{0} stáhl(a) {1}, vytvořené pro stažení, bez klíče, který otevírá jeho tokeny"
   },
-  "p1823": {
+  "p1826": {
    "source": "{0} downloaded {1}, without the key that opens its tokens",
    "text": "{0} stáhl(a) {1} bez klíče, který otevírá jeho tokeny"
   },
-  "p1824": {
+  "p1827": {
    "source": "{0} emptied the certificate authorities of the mail server",
    "text": "{0} vyprázdnil certifikační autority poštovního serveru"
   },
-  "p1825": {
+  "p1828": {
    "source": "{0} emptied the certificates of the SMS gateway",
    "text": "{0} vyprázdnil(a) certifikáty brány SMS"
   },
-  "p1826": {
+  "p1829": {
    "source": "{0} emptied {1} at {2}",
    "text": "{0} vyprázdnil {1} na {2}"
   },
-  "p1827": {
+  "p1830": {
    "source": "{0} ended a sign-in",
    "text": "{0} ukončil přihlášení"
   },
-  "p1828": {
+  "p1831": {
    "source": "{0} ended the sign-in of {1}",
    "text": "{0} ukončil přihlášení {1}"
   },
-  "p1829": {
+  "p1832": {
    "source": "{0} ended the sign-in of {1} from {2}",
    "text": "{0} ukončil přihlášení {1} z {2}"
   },
-  "p1830": {
+  "p1833": {
    "source": "{0} enrolled a token for themselves",
    "text": "{0} si zaregistroval token"
   },
-  "p1831": {
+  "p1834": {
    "source": "{0} enrolled a token for themselves, waiting for a code",
    "text": "{0} si zaregistroval token, čeká se na kód"
   },
-  "p1832": {
+  "p1835": {
    "source": "{0} erased {1} (a copy was made first: {2})",
    "text": "{0} vymazal {1} (nejdřív byla vytvořena kopie: {2})"
   },
-  "p1833": {
+  "p1836": {
    "source": "{0} error(s)",
    "text": "{0} {0:chyba|chyby|chyb}"
   },
-  "p1834": {
+  "p1837": {
    "source": "{0} exception(s): not enforced.",
    "text": "{0} výjimek: nevynucují se."
   },
-  "p1835": {
+  "p1838": {
    "source": "{0} exported the token of {1} as a .totp file",
    "text": "{0} exportoval token {1} jako soubor .totp"
   },
-  "p1836": {
+  "p1839": {
    "source": "{0} exported {1} token(s) as .totp files",
    "text": "{0} exportoval {1} {1:token|tokeny|tokenů} jako soubory .totp"
   },
-  "p1837": {
+  "p1840": {
    "source": "{0} exported {1} token(s) as .totp files (chosen on the page), locked with a passphrase",
    "text": "{0} exportoval(a) tokenů jako soubory .totp: {1} (vybrané na stránce), zamčeno heslem"
   },
-  "p1838": {
+  "p1841": {
    "source": "{0} exported {1} token(s) as .totp files (filter: {2})",
    "text": "{0} exportoval {1} {1:token|tokeny|tokenů} jako soubory .totp (filtr: {2})"
   },
-  "p1839": {
+  "p1842": {
    "source": "{0} failed (SERVFAIL)",
    "text": "{0} selhal (SERVFAIL)"
   },
-  "p1840": {
+  "p1843": {
    "source": "{0} failed: {1}",
    "text": "{0} selhalo: {1}"
   },
-  "p1841": {
+  "p1844": {
    "source": "{0} fetched otp {1} from {2} (signed by {3}), ready to be put in",
    "text": "{0} stáhl(a) otp {1} z {2} (podepsal {3}), připraveno k instalaci"
   },
-  "p1842": {
+  "p1845": {
    "source": "{0} file(s) read",
    "text": "{0} {0:soubor načten|soubory načteny|souborů načteno}"
   },
-  "p1843": {
+  "p1846": {
    "source": "{0} forgot the requests and checks older than {1} day(s): {2}",
    "text": "{0} zapomněl požadavky a kontroly starší než {1} dní: {2}"
   },
-  "p1844": {
+  "p1847": {
    "source": "{0} forgotten",
    "text": "{0} zapomenuto"
   },
-  "p1845": {
+  "p1848": {
    "source": "{0} found it by itself: at least {1} of what was written on it is missing.",
    "text": "{0} to zjistil sám: chybí na něm nejméně {1} zápisů."
   },
-  "p1846": {
+  "p1849": {
    "source": "{0} free inside",
    "text": "{0} volných uvnitř"
   },
-  "p1847": {
+  "p1850": {
    "source": "{0} free inside it, which the engine uses again; Give the disk back hands it to the operating system.",
    "text": "{0} volného místa uvnitř, které databáze znovu využije; Vrátit disk ho předá operačnímu systému."
   },
-  "p1848": {
+  "p1851": {
    "source": "{0} free of {1}",
    "text": "volných {0} z {1}"
   },
-  "p1849": {
+  "p1852": {
    "source": "{0} free, {1} used",
    "text": "{0} volných, {1} použitých"
   },
-  "p1850": {
+  "p1853": {
    "source": "{0} from {1} is signed out at once.",
    "text": "{0} z {1} bude okamžitě odhlášen."
   },
-  "p1851": {
+  "p1854": {
    "source": "{0} gave back to the system the password policy of the local users",
    "text": "{0} vrátil politiku hesel místních uživatelů systému"
   },
-  "p1852": {
+  "p1855": {
    "source": "{0} gave the disk back: {1} -> {2}",
    "text": "{0} vrátil místo na disku: {1} -> {2}"
   },
-  "p1853": {
+  "p1856": {
    "source": "{0} gave the local user {1} sudo on {2}",
    "text": "{0} dal místnímu uživateli {1} sudo na {2}"
   },
-  "p1854": {
+  "p1857": {
    "source": "{0} gave the second step ({1}) from {2}",
    "text": "{0} zadal(a) druhý krok ({1}) z {2}"
   },
-  "p1855": {
+  "p1858": {
    "source": "{0} goes back to its old network and restarts.",
    "text": "{0} se vrátí ke své původní síti a restartuje."
   },
-  "p1856": {
+  "p1859": {
    "source": "{0} goes into maintenance, the VIP address moves to the other node, and it restarts; back up, it comes back into service by itself.",
    "text": "{0} přejde do údržby, VIP adresa se přesune na druhý node a restartuje se; po naběhnutí se sám vrátí do provozu."
   },
-  "p1857": {
+  "p1860": {
    "source": "{0} goes into maintenance, the web address moves to the other node, and it restarts; back up, it comes back into service by itself.",
    "text": "{0} přejde do údržby, webová adresa se přesune na druhý node a restartuje se; po naběhnutí se sám vrátí do provozu."
   },
-  "p1858": {
+  "p1861": {
    "source": "{0} goes out of service",
    "text": "{0} jde mimo provoz"
   },
-  "p1859": {
+  "p1862": {
    "source": "{0} goes out of service - the other node answers RADIUS",
    "text": "{0} jde mimo provoz - na RADIUS odpovídá druhý uzel"
   },
-  "p1860": {
+  "p1863": {
    "source": "{0} gone",
    "text": "{0} {0:chybí|chybí|chybí}"
   },
-  "p1861": {
+  "p1864": {
    "source": "{0} gone for good",
    "text": "natrvalo smazáno: {0}"
   },
-  "p1862": {
+  "p1865": {
    "source": "{0} group(s)",
    "text": "{0} {0:skupina|skupiny|skupin}"
   },
-  "p1863": {
+  "p1866": {
    "source": "{0} group(s) added - take out the ones that should not let in",
    "text": "{0} {0:skupina přidána|skupiny přidány|skupin přidáno} – vyjměte ty, které nemají pouštět"
   },
-  "p1864": {
+  "p1867": {
    "source": "{0} group(s) found",
    "text": "{0} {0:skupina nalezena|skupiny nalezeny|skupin nalezeno}"
   },
-  "p1865": {
+  "p1868": {
    "source": "{0} group(s) under the base",
    "text": "{0} {0:skupina|skupiny|skupin} pod bází"
   },
-  "p1866": {
+  "p1869": {
    "source": "{0} group(s). Press a role beside one to put it in that role; press it again to take it out. More than one group may hold a role, and somebody in several gets the highest.",
    "text": "{0} {0:skupina|skupiny|skupin}. Stiskem role vedle skupiny ji do role přidáte; dalším stiskem ji vyjmete. Roli může mít víc skupin a kdo je v několika, dostane nejvyšší."
   },
-  "p1867": {
+  "p1870": {
    "source": "{0} h ago",
    "text": "před {0} h"
   },
-  "p1868": {
+  "p1871": {
    "source": "{0} had already taken heartbeat {1} from this node; this node remembers only {2}. At least {3} of what was written here is not on it, and what {4} wrote since partly never comes over - the two databases drift apart.",
    "text": "{0} už od tohoto uzlu převzal heartbeat {1}; tento uzel si pamatuje jen {2}. Nejméně {3} z toho, co se tu zapsalo, na něm chybí, a co {4} mezitím zapsal, sem zčásti nikdy nedorazí – obě databáze se rozcházejí."
   },
-  "p1869": {
+  "p1872": {
    "source": "{0} had no second step set up",
    "text": "{0} neměl druhý krok nastavený"
   },
-  "p1870": {
+  "p1873": {
    "source": "{0} has UID {1} elsewhere in the cluster, and on {2} that UID is another's",
    "text": "{0} má jinde v clusteru UID {1} a na {2} patří toto UID někomu jinému"
   },
-  "p1871": {
+  "p1874": {
    "source": "{0} has a new network on trial - keep it or put it back first",
    "text": "{0} má novou síť na zkoušku - nejdřív ji ponechte, nebo vraťte zpět"
   },
-  "p1872": {
+  "p1875": {
    "source": "{0} has a token again - take that one away first, or leave this one in the trash",
    "text": "{0} už zase má token – nejdřív odeberte ten, nebo nechte tento v koši"
   },
-  "p1873": {
+  "p1876": {
    "source": "{0} has every table as it comes: nothing to put back.",
    "text": "{0} má všechny tabulky ve výchozím stavu: není co vracet."
   },
-  "p1874": {
+  "p1877": {
    "source": "{0} has laid out {1} table(s) by hand. Put every one of them back as it comes: the widths, the order and the hidden columns. Nothing else of theirs changes.",
    "text": "{0} si ručně upravil {1} {1:tabulku|tabulky|tabulek}. Vrátit všechny do výchozího stavu: šířky, pořadí i skryté sloupce. Nic jiného se nezmění."
   },
-  "p1875": {
+  "p1878": {
    "source": "{0} has no second step set up: nothing to reset.",
    "text": "{0} nemá druhý krok nastavený: není co resetovat."
   },
-  "p1876": {
+  "p1879": {
    "source": "{0} has no token",
    "text": "{0} nemá token"
   },
-  "p1877": {
+  "p1880": {
    "source": "{0} has no token to replace",
    "text": "{0} nemá token k nahrazení"
   },
-  "p1878": {
+  "p1881": {
    "source": "{0} has no token.",
    "text": "{0} nemá token."
   },
-  "p1879": {
+  "p1882": {
    "source": "{0} has no token: they cannot sign in to the VPN until they enrol one on the enrolment pages, or one is made here.",
    "text": "{0} nemá token: do VPN se nepřihlásí, dokud si ho nezaregistruje na stránkách registrace nebo ho nevytvoříte zde."
   },
-  "p1880": {
+  "p1883": {
    "source": "{0} has no user {1}",
    "text": "{0} nemá uživatele {1}"
   },
-  "p1881": {
+  "p1884": {
    "source": "{0} has no value: an attribute is never sent empty",
    "text": "{0} nemá hodnotu: prázdný atribut se nikdy neposílá"
   },
-  "p1882": {
+  "p1885": {
    "source": "{0} has nobody by that name.",
    "text": "{0} nikoho takového jména nemá."
   },
-  "p1883": {
+  "p1886": {
    "source": "{0} has nobody called {1}",
    "text": "{0} nikoho jménem {1} nemá"
   },
-  "p1884": {
+  "p1887": {
    "source": "{0} has not been heard from for {1} - it cannot begin",
    "text": "{0} se neozval už {1} - nemůže začít"
   },
-  "p1885": {
+  "p1888": {
    "source": "{0} has not been heard from for {1} s",
    "text": "{0} se neozval {1} s"
   },
-  "p1886": {
+  "p1889": {
    "source": "{0} has not been heard from for {1} s - bring it back, or forget it (Settings - High availability)",
    "text": "{0} se neozval {1} s – vraťte ho, nebo ho zapomeňte (Nastavení → Vysoká dostupnost)"
   },
-  "p1887": {
+  "p1890": {
    "source": "{0} has not begun its part for {1}",
    "text": "{0} svou část nezačal už {1}"
   },
-  "p1888": {
+  "p1891": {
    "source": "{0} has not done the step asked of it yet ({1}) - ask for the report after it",
    "text": "{0} ještě nedokončil krok, o který byl požádán ({1}) – o zprávu požádejte potom"
   },
-  "p1889": {
+  "p1892": {
    "source": "{0} has not said what its network is yet - Read it again.",
    "text": "{0} zatím neřekl, jakou má síť – načtěte znovu."
   },
-  "p1890": {
+  "p1893": {
    "source": "{0} has not said who its users are yet - wait a few seconds",
    "text": "{0} zatím neřekl, jaké má uživatele – počkejte pár sekund"
   },
-  "p1891": {
+  "p1894": {
    "source": "{0} has not said yet whether they are on - it does within a few minutes of 1.0.371 there",
    "text": "{0} zatím nenahlásil, jestli je má zapnuté - udělá to do pár minut, jakmile na něm poběží 1.0.371"
   },
-  "p1892": {
+  "p1895": {
    "source": "{0} has not taken up its part yet",
    "text": "{0} svou část ještě nezačal"
   },
-  "p1893": {
+  "p1896": {
    "source": "{0} has not taken what this node writes for {1}",
    "text": "{0} nepřevzal, co tento uzel zapisuje, už {1}"
   },
-  "p1894": {
+  "p1897": {
    "source": "{0} has nothing called {1} to be done",
    "text": "{0} nemá nic jménem {1}, co by bylo třeba udělat"
   },
-  "p1895": {
+  "p1898": {
    "source": "{0} here already",
    "text": "{0} už tu je"
   },
-  "p1896": {
+  "p1899": {
    "source": "{0} imported a configuration: {1}",
    "text": "{0} importoval konfiguraci: {1}"
   },
-  "p1897": {
+  "p1900": {
    "source": "{0} imported {1} token file(s)",
    "text": "{0} importoval {1} {1:soubor|soubory|souborů} tokenů"
   },
-  "p1898": {
+  "p1901": {
    "source": "{0} in 24 hours",
    "text": "{0} za 24 hodin"
   },
-  "p1899": {
+  "p1902": {
    "source": "{0} in 3 days",
    "text": "{0} za 3 dny"
   },
-  "p1900": {
+  "p1903": {
    "source": "{0} in 6 hours",
    "text": "{0} za 6 hodin"
   },
-  "p1901": {
+  "p1904": {
    "source": "{0} in a month",
    "text": "{0} za měsíc"
   },
-  "p1902": {
+  "p1905": {
    "source": "{0} in a week",
    "text": "{0} za týden"
   },
-  "p1903": {
+  "p1906": {
    "source": "{0} in all",
    "text": "{0} celkem"
   },
-  "p1904": {
+  "p1907": {
    "source": "{0} in maintenance",
    "text": "{0} v údržbě"
   },
-  "p1905": {
+  "p1908": {
    "source": "{0} in that file: {1}",
    "text": "{0} v tom souboru: {1}"
   },
-  "p1906": {
+  "p1909": {
    "source": "{0} in the directory",
    "text": "{0} v adresáři"
   },
-  "p1907": {
+  "p1910": {
    "source": "{0} in this window",
    "text": "{0} v tomto časovém okně"
   },
-  "p1908": {
+  "p1911": {
    "source": "{0} in use",
    "text": "{0} se používá"
   },
-  "p1909": {
+  "p1912": {
    "source": "{0} in use · {1} never used",
    "text": "{0} v provozu · {1} nikdy nepoužito"
   },
-  "p1910": {
+  "p1913": {
    "source": "{0} in use · {1} never used · {2} app · {3} e-mail · {4} SMS",
    "text": "{0} v provozu · {1} nikdy nepoužito · {2} aplikace · {3} e-mail · {4} SMS"
   },
-  "p1911": {
+  "p1914": {
    "source": "{0} is a list of node names",
    "text": "{0} je seznam jmen nodů"
   },
-  "p1912": {
+  "p1915": {
    "source": "{0} is a number - {1} is not one",
    "text": "{0} je číslo – {1} jím není"
   },
-  "p1913": {
+  "p1916": {
    "source": "{0} is a piece of text",
    "text": "{0} je text"
   },
-  "p1914": {
+  "p1917": {
    "source": "{0} is a piece of text here",
    "text": "{0} je zde text"
   },
-  "p1915": {
+  "p1918": {
    "source": "{0} is a salted key (MS-MPPE): it cannot be sent by number",
    "text": "{0} je solený klíč (MS-MPPE): podle čísla ho poslat nejde"
   },
-  "p1916": {
+  "p1919": {
    "source": "{0} is a superuser of PostgreSQL - not otp's account",
    "text": "{0} je superuser PostgreSQL – není to účet otp"
   },
-  "p1917": {
+  "p1920": {
    "source": "{0} is a word of pg_hba.conf, not otp's database or account",
    "text": "{0} je slovo souboru pg_hba.conf, ne databáze ani účet otp"
   },
-  "p1918": {
+  "p1921": {
    "source": "{0} is an IPv6 address - put it with the IPv6 DNS servers",
    "text": "{0} je adresa IPv6 - zadejte ji mezi servery DNS pro IPv6"
   },
-  "p1919": {
+  "p1922": {
    "source": "{0} is another account in the directory than {1} - a suffix of the realm that names two people differently",
    "text": "{0} je v adresáři jiný účet než {1} – přípona realmu, pod kterou se dva lidé jmenují různě"
   },
-  "p1920": {
+  "p1923": {
    "source": "{0} is at the step {1}",
    "text": "{0} je v kroku {1}"
   },
-  "p1921": {
+  "p1924": {
    "source": "{0} is at {1}",
    "text": "{0} je na {1}"
   },
-  "p1922": {
+  "p1925": {
    "source": "{0} is back up",
    "text": "{0} znovu běží"
   },
-  "p1923": {
+  "p1926": {
    "source": "{0} is being rebuilt from {1}",
    "text": "{0} se přestavuje z {1}"
   },
-  "p1924": {
+  "p1927": {
    "source": "{0} is bigger than 5 MB: split it",
    "text": "{0} je větší než 5 MB: rozdělte ho"
   },
-  "p1925": {
+  "p1928": {
    "source": "{0} is changing its network",
    "text": "{0} mění svou síť"
   },
-  "p1926": {
+  "p1929": {
    "source": "{0} is changing its network already",
    "text": "{0} už mění svou síť"
   },
-  "p1927": {
+  "p1930": {
    "source": "{0} is deleted",
    "text": "{0} je smazán"
   },
-  "p1928": {
+  "p1931": {
    "source": "{0} is downloaded",
    "text": "{0} je stažen"
   },
-  "p1929": {
+  "p1932": {
    "source": "{0} is far bigger than any certificate file",
    "text": "{0} je mnohem větší než jakýkoli soubor s certifikátem"
   },
-  "p1930": {
+  "p1933": {
    "source": "{0} is going on - wait for it to end",
    "text": "{0} právě probíhá – počkejte, až to skončí"
   },
-  "p1931": {
+  "p1934": {
    "source": "{0} is going on already",
    "text": "{0} už probíhá"
   },
-  "p1932": {
+  "p1935": {
    "source": "{0} is going on on this node (otp on the command line) - wait for it to end",
    "text": "{0} právě probíhá na tomto uzlu (otp z příkazové řádky) – počkejte, až to skončí"
   },
-  "p1933": {
+  "p1936": {
    "source": "{0} is going on on this node - wait for it to end",
    "text": "{0} právě probíhá na tomto uzlu – počkejte, až to skončí"
   },
-  "p1934": {
+  "p1937": {
    "source": "{0} is going on on {1} - one at a time",
    "text": "na {1} právě probíhá: {0} - jedno po druhém"
   },
-  "p1935": {
+  "p1938": {
    "source": "{0} is going on on {1} - wait for it to end",
    "text": "na {1} právě probíhá: {0} - počkejte, až skončí"
   },
-  "p1936": {
+  "p1939": {
    "source": "{0} is in the list reached straight",
    "text": "{0} je v seznamu dostupných přímo"
   },
-  "p1937": {
+  "p1940": {
    "source": "{0} is known, and none of the groups given a role here holds it",
    "text": "{0} je známý, ale žádná skupina s rolí tady ho neobsahuje"
   },
-  "p1938": {
+  "p1941": {
    "source": "{0} is labelled {1}, not {2} ({3})",
    "text": "{0} je označen {1}, ne {2} ({3})"
   },
-  "p1939": {
+  "p1942": {
    "source": "{0} is locked - its passphrase opens it",
    "text": "{0} je zamčený – otevře ho jeho heslo"
   },
-  "p1940": {
+  "p1943": {
    "source": "{0} is locked the old ZipCrypto way - only AES is read",
    "text": "{0} je zamčený starým ZipCrypto – čte se jen AES"
   },
-  "p1941": {
+  "p1944": {
    "source": "{0} is longer than the {1} MiB read of it - it is not written again from a part: shorten it by hand first",
    "text": "{0} je delší než {1} MiB, které se z něj čtou – z části se znovu nezapisuje: nejdřív ho ručně zkraťte"
   },
-  "p1942": {
+  "p1945": {
    "source": "{0} is not a certificate",
    "text": "{0} není certifikát"
   },
-  "p1943": {
+  "p1946": {
    "source": "{0} is not a file of the account postgres - not changed",
    "text": "{0} není soubor účtu postgres – nezměněno"
   },
-  "p1944": {
+  "p1947": {
    "source": "{0} is not a folder of .totp files",
    "text": "{0} není složka se soubory .totp"
   },
-  "p1945": {
+  "p1948": {
    "source": "{0} is not a full DNS name (like otp2.example.cz)",
    "text": "{0} není plné DNS jméno (např. otp2.example.cz)"
   },
-  "p1946": {
+  "p1949": {
    "source": "{0} is not a host name",
    "text": "{0} není název hostitele"
   },
-  "p1947": {
+  "p1950": {
    "source": "{0} is not a list",
    "text": "{0} není seznam"
   },
-  "p1948": {
+  "p1951": {
    "source": "{0} is not a list of objects",
    "text": "{0} není seznam objektů"
   },
-  "p1949": {
+  "p1952": {
    "source": "{0} is not a mail address",
    "text": "{0} není e-mailová adresa"
   },
-  "p1950": {
+  "p1953": {
    "source": "{0} is not a name or an address",
    "text": "{0} není jméno ani adresa"
   },
-  "p1951": {
+  "p1954": {
    "source": "{0} is not a number",
    "text": "{0} není číslo"
   },
-  "p1952": {
+  "p1955": {
    "source": "{0} is not a search domain: a DNS name such as example.cz, with no dot at its end",
    "text": "{0} není vyhledávací doména: je to jméno v DNS, například example.cz, bez tečky na konci"
   },
-  "p1953": {
+  "p1956": {
    "source": "{0} is not a server name or address",
    "text": "{0} není jméno ani adresa serveru"
   },
-  "p1954": {
+  "p1957": {
    "source": "{0} is not a setting this version knows",
    "text": "{0} není nastavení, které tato verze zná"
   },
-  "p1955": {
+  "p1958": {
    "source": "{0} is not a user name",
    "text": "{0} není jméno účtu"
   },
-  "p1956": {
+  "p1959": {
    "source": "{0} is not an account of the nodes - pick one of the list (root, or a user who may sign in there)",
    "text": "{0} není účet uzlů – vyberte ze seznamu (root, nebo uživatel, který se tam smí přihlásit)"
   },
-  "p1957": {
+  "p1960": {
    "source": "{0} is not an address (one address, not a range or a name)",
    "text": "{0} není adresa (jedna adresa, ne rozsah ani jméno)"
   },
-  "p1958": {
+  "p1961": {
    "source": "{0} is not an address or a range of them",
    "text": "{0} není adresa ani rozsah adres"
   },
-  "p1959": {
+  "p1962": {
    "source": "{0} is not an attribute this server sends (Ctrl+Space lists them)",
    "text": "{0} není atribut, který tento server posílá (Ctrl+Space je vypíše)"
   },
-  "p1960": {
+  "p1963": {
    "source": "{0} is not answering.",
    "text": "{0} neodpovídá."
   },
-  "p1961": {
+  "p1964": {
    "source": "{0} is not answering: the address cannot go there",
    "text": "{0} neodpovídá: adresa tam nemůže přejít"
   },
-  "p1962": {
+  "p1965": {
    "source": "{0} is not answering: what it shows is what it said last, and a change asked of it waits until it is back.",
    "text": "{0} neodpovídá: ukazuje se, co řekl naposledy, a změna po něm žádaná počká, až se vrátí."
   },
-  "p1963": {
+  "p1966": {
    "source": "{0} is not at the destination any more",
    "text": "{0} už v cíli není"
   },
-  "p1964": {
+  "p1967": {
    "source": "{0} is not heard from",
    "text": "{0} neodpovídá"
   },
-  "p1965": {
+  "p1968": {
    "source": "{0} is not heard from: bring it back first",
    "text": "{0} neodpovídá: nejdřív ho zprovozněte"
   },
-  "p1966": {
+  "p1969": {
    "source": "{0} is not here: the root helper of this node is not installed (install.sh --upgrade puts it in)",
    "text": "{0} tu není: pomocník roota na tomto uzlu není nainstalovaný (doinstaluje ho install.sh --upgrade)"
   },
-  "p1967": {
+  "p1970": {
    "source": "{0} is not older than {1}, which runs here - that is an upgrade",
    "text": "{0} není starší než {1}, která tu běží – to je aktualizace"
   },
-  "p1968": {
+  "p1971": {
    "source": "{0} is not on this machine",
    "text": "{0} na tomto stroji není"
   },
-  "p1969": {
+  "p1972": {
    "source": "{0} is not on this machine (dnf install openssh-clients)",
    "text": "{0} na tomto stroji není (dnf install openssh-clients)"
   },
-  "p1970": {
+  "p1973": {
    "source": "{0} is not on {1}.",
    "text": "{0} není na {1}."
   },
-  "p1971": {
+  "p1974": {
    "source": "{0} is not something that can come after the @ - example.local",
    "text": "{0} nemůže následovat za @ – např. example.local"
   },
-  "p1972": {
+  "p1975": {
    "source": "{0} is not something this setting can hold",
    "text": "{0} toto nastavení nemůže obsahovat"
   },
-  "p1973": {
+  "p1976": {
    "source": "{0} is not the file that was signed",
    "text": "{0} není soubor, který byl podepsán"
   },
-  "p1974": {
+  "p1977": {
    "source": "{0} is not the name of a person",
    "text": "{0} není jméno člověka"
   },
-  "p1975": {
+  "p1978": {
    "source": "{0} is not there",
    "text": "{0} chybí"
   },
-  "p1976": {
+  "p1979": {
    "source": "{0} is not yes or no",
    "text": "{0} není ano ani ne"
   },
-  "p1977": {
+  "p1980": {
    "source": "{0} is off",
    "text": "{0} je vypnuto"
   },
-  "p1978": {
+  "p1981": {
    "source": "{0} is older than {1}, which runs here: going back is done on the command line",
    "text": "{0} je starší než {1}, která tu běží: návrat zpět se dělá z příkazové řádky"
   },
-  "p1979": {
+  "p1982": {
    "source": "{0} is put out of service, otp and PostgreSQL there are stopped cleanly, a checksum is written into every page of its database ({1}), and both are started again. Nothing in the database changes.",
    "text": "{0} se dá mimo provoz, otp a PostgreSQL se na něm čistě zastaví, do každé stránky jeho databáze ({1}) se zapíše kontrolní součet a obojí se znovu spustí. V databázi se nic nezmění."
   },
-  "p1980": {
+  "p1983": {
    "source": "{0} is put out of service, otp and PostgreSQL there are stopped cleanly, a checksum is written into every page of its database, and both are started again. Nothing in the database changes.",
    "text": "{0} se dá mimo provoz, otp a PostgreSQL se na něm čistě zastaví, do každé stránky jeho databáze se zapíše kontrolní součet a obojí se znovu spustí. V databázi se nic nezmění."
   },
-  "p1981": {
+  "p1984": {
    "source": "{0} is replacing their token",
    "text": "{0} nahrazuje svůj token"
   },
-  "p1982": {
+  "p1985": {
    "source": "{0} is replacing their token with the app",
    "text": "{0} nahrazuje svůj token aplikací"
   },
-  "p1983": {
+  "p1986": {
    "source": "{0} is restarting its PostgreSQL now - one at a time",
    "text": "{0} právě restartuje svůj PostgreSQL - jeden po druhém"
   },
-  "p1984": {
+  "p1987": {
    "source": "{0} is running out of room ({1})",
    "text": "Na {0} dochází místo ({1})"
   },
-  "p1985": {
+  "p1988": {
    "source": "{0} is signed out at once.",
    "text": "{0} bude okamžitě odhlášen."
   },
-  "p1986": {
+  "p1989": {
    "source": "{0} is switched off or fails",
    "text": "{0} se vypne nebo selže"
   },
-  "p1987": {
+  "p1990": {
    "source": "{0} is switched off; the VIP address moves to the other node, which goes on answering alone. It has to be switched on again at the machine.",
    "text": "{0} se vypne; VIP adresa přejde na druhý node, který odpovídá sám. Znovu se musí zapnout u stroje."
   },
-  "p1988": {
+  "p1991": {
    "source": "{0} is switched off; the web address moves to the other node, which goes on answering alone. It has to be switched on again at the machine.",
    "text": "{0} se vypne; webová adresa přejde na druhý node, který odpovídá sám. Znovu se musí zapnout u stroje."
   },
-  "p1989": {
+  "p1992": {
    "source": "{0} is the VIP address of the cluster",
    "text": "{0} je VIP adresa clusteru"
   },
-  "p1990": {
+  "p1993": {
    "source": "{0} is the address of {1}",
    "text": "{0} je adresa {1}"
   },
-  "p1991": {
+  "p1994": {
    "source": "{0} is the address of {1}: the VIP address is a third one",
    "text": "{0} je adresa uzlu {1}: VIP adresa musí být třetí"
   },
-  "p1992": {
+  "p1995": {
    "source": "{0} is the address of {1}: the web address is a third one",
    "text": "{0} je adresa uzlu {1}: webová adresa musí být třetí"
   },
-  "p1993": {
+  "p1996": {
    "source": "{0} is the balancer's own port on the nodes (web_proxy_port) - give another one, or change that first",
    "text": "{0} je vlastní port balanceru na nodech (web_proxy_port) – zadejte jiný, nebo nejdřív změňte ten"
   },
-  "p1994": {
+  "p1997": {
    "source": "{0} is the web address of the cluster",
    "text": "{0} je webová adresa clusteru"
   },
-  "p1995": {
+  "p1998": {
    "source": "{0} is there already",
    "text": "{0} už existuje"
   },
-  "p1996": {
+  "p1999": {
    "source": "{0} is up again after the restart",
    "text": "{0} po restartu znovu běží"
   },
-  "p1997": {
+  "p2000": {
    "source": "{0} is upgraded to {1}",
    "text": "{0} je aktualizován na {1}"
   },
-  "p1998": {
+  "p2001": {
    "source": "{0} is {1} - at most 512 KB",
    "text": "{0} má {1} – nejvýše 512 KB"
   },
-  "p1999": {
+  "p2002": {
    "source": "{0} is {1} - not asked",
    "text": "{0} je {1} – nedotazuje se"
   },
-  "p2000": {
+  "p2003": {
    "source": "{0} is {1} to {2}",
    "text": "{0} je {1} až {2}"
   },
-  "p2001": {
+  "p2004": {
    "source": "{0} joined this node to the cluster of {1}; it starts again on {2}",
    "text": "{0} připojil tento uzel ke clusteru uzlu {1}; znovu se spouští na {2}"
   },
-  "p2002": {
+  "p2005": {
    "source": "{0} keeps",
    "text": "{0} drží"
   },
-  "p2003": {
+  "p2006": {
    "source": "{0} keeps {1} certificate(s)",
    "text": "{0} má {1} {1:certifikát|certifikáty|certifikátů}"
   },
-  "p2004": {
+  "p2007": {
    "source": "{0} kept as they are here",
    "text": "{0} {0:zůstane|zůstanou|zůstane}, jak tu {0:je|jsou|je}"
   },
-  "p2005": {
+  "p2008": {
    "source": "{0} left",
    "text": "zbývá {0}"
   },
-  "p2006": {
+  "p2009": {
    "source": "{0} left as it is (no password at all is switched on only from the pages)",
    "text": "{0} ponecháno beze změny (přihlášení úplně bez hesla se zapíná jen na stránkách)"
   },
-  "p2007": {
+  "p2010": {
    "source": "{0} left · each works once, in place of a code from the phone",
    "text": "zbývá {0} · každý platí jednou, místo kódu z telefonu"
   },
-  "p2008": {
+  "p2011": {
    "source": "{0} left · written down that you looked",
    "text": "zbývá {0} · zapíše se, že jste se díval(a)"
   },
-  "p2009": {
+  "p2012": {
    "source": "{0} left. Each works once, in place of a code from the phone.",
    "text": "Zbývá {0}. Každý platí jednou, místo kódu z telefonu."
   },
-  "p2010": {
+  "p2013": {
    "source": "{0} let try again {1} token(s) at once",
    "text": "{0} hromadně povolil(a) znovu tokenů: {1}"
   },
-  "p2011": {
+  "p2014": {
    "source": "{0} let {1} try again at once",
    "text": "{0} dovolil(a) {1} hned zkusit znovu"
   },
-  "p2012": {
+  "p2015": {
    "source": "{0} line(s)",
    "text": "{0} {0:řádek|řádky|řádků}"
   },
-  "p2013": {
+  "p2016": {
    "source": "{0} line(s) taken out",
    "text": "{0} {0:řádek vyjmut|řádky vyjmuty|řádků vyjmuto}"
   },
-  "p2014": {
+  "p2017": {
    "source": "{0} locked out",
    "text": "zablokováno: {0}"
   },
-  "p2015": {
+  "p2018": {
    "source": "{0} locked the local user {1} on {2}",
    "text": "{0} zamkl místního uživatele {1} na {2}"
   },
-  "p2016": {
+  "p2019": {
    "source": "{0} looked at the code the token of {1} shows now",
    "text": "{0} si zobrazil aktuální kód tokenu uživatele {1}"
   },
-  "p2017": {
+  "p2020": {
    "source": "{0} looked at the key of the token of {1}",
    "text": "{0} si zobrazil klíč tokenu uživatele {1}"
   },
-  "p2018": {
+  "p2021": {
    "source": "{0} looked at the key of the waiting token of {1}",
    "text": "{0} si zobrazil klíč čekajícího tokenu uživatele {1}"
   },
-  "p2019": {
+  "p2022": {
    "source": "{0} looked at the recovery codes of {1}",
    "text": "{0} zobrazil záložní kódy uživatele {1}"
   },
-  "p2020": {
+  "p2023": {
    "source": "{0} looked at the shared secret of {1}",
    "text": "{0} zobrazil sdílené heslo klienta {1}"
   },
-  "p2021": {
+  "p2024": {
    "source": "{0} looked at their recovery codes from {1}",
    "text": "{0} si zobrazil(a) záložní kódy z {1}"
   },
-  "p2022": {
+  "p2025": {
    "source": "{0} looked up",
    "text": "{0} vyhledáno"
   },
-  "p2023": {
+  "p2026": {
    "source": "{0} looks again within a minute",
    "text": "{0} se podívá znovu do minuty"
   },
-  "p2024": {
+  "p2027": {
    "source": "{0} looks again within a minute.",
    "text": "{0} se podívá znovu do minuty."
   },
-  "p2025": {
+  "p2028": {
    "source": "{0} loses the network",
    "text": "{0} ztratí síť"
   },
-  "p2026": {
+  "p2029": {
    "source": "{0} made a bundle for a second node to join this one (the database at {1})",
    "text": "{0} vytvořil balíček pro připojení druhého uzlu (databáze na {1})"
   },
-  "p2027": {
+  "p2030": {
    "source": "{0} made a bundle for a second node to join this one (the database at {1}) - it carries the key that opens every token",
    "text": "{0} vytvořil(a) balíček pro připojení druhého uzlu (databáze na {1}) – nese klíč, který otevírá všechny tokeny"
   },
-  "p2028": {
+  "p2031": {
    "source": "{0} made a new key for the sign-in by the load balancer - the one before is no longer taken",
    "text": "{0} vytvořil nový klíč pro přihlašování přes load balancer – dosavadní se už nepřijímá"
   },
-  "p2029": {
+  "p2032": {
    "source": "{0} made a token for {1}",
    "text": "{0} vytvořil token pro {1}"
   },
-  "p2030": {
+  "p2033": {
    "source": "{0} made a token for {1}: codes by SMS to {2}",
    "text": "{0} vytvořil(a) token pro {1}: kódy SMS na {2}"
   },
-  "p2031": {
+  "p2034": {
    "source": "{0} made a token for {1}: codes by mail to {2}",
    "text": "{0} vytvořil(a) token pro {1}: kódy e-mailem na {2}"
   },
-  "p2032": {
+  "p2035": {
    "source": "{0} made an exception to high security: {1}",
    "text": "{0} udělal výjimku z vysoké bezpečnosti: {1}"
   },
-  "p2033": {
+  "p2036": {
    "source": "{0} made new recovery codes for {1}",
    "text": "{0} vytvořil nové záložní kódy pro {1}"
   },
-  "p2034": {
+  "p2037": {
    "source": "{0} made the account {1} ({2})",
    "text": "{0} vytvořil účet {1} ({2})"
   },
-  "p2035": {
+  "p2038": {
    "source": "{0} made the local user {1} (UID {2}, a password set) on {3}",
    "text": "{0} vytvořil místního uživatele {1} (UID {2}, heslo nastaveno) na {3}"
   },
-  "p2036": {
+  "p2039": {
    "source": "{0} made the local user {1} (UID {2}, no password) on {3}",
    "text": "{0} vytvořil místního uživatele {1} (UID {2}, bez hesla) na {3}"
   },
-  "p2037": {
+  "p2040": {
    "source": "{0} made the local user {1} (UID {2}, sudo, a password set) on {3}",
    "text": "{0} vytvořil místního uživatele {1} (UID {2}, sudo, heslo nastaveno) na {3}"
   },
-  "p2038": {
+  "p2041": {
    "source": "{0} made the local user {1} (UID {2}, sudo, no password) on {3}",
    "text": "{0} vytvořil místního uživatele {1} (UID {2}, sudo, bez hesla) na {3}"
   },
-  "p2039": {
+  "p2042": {
    "source": "{0} mail(s) are being sent again now",
    "text": "{0} {0:mail se právě posílá|maily se právě posílají|mailů se právě posílá} znovu"
   },
-  "p2040": {
+  "p2043": {
    "source": "{0} mail(s) are being sent again now - {1} code(s) to sign in with are past their time and no good any more",
    "text": "{0} {0:mail se právě posílá|maily se právě posílají|mailů se právě posílá} znovu – {1} {1:kód|kódy|kódů} k přihlášení už neplatí (prošla doba)"
   },
-  "p2041": {
+  "p2044": {
    "source": "{0} mail(s) are being sent again now - {1} could not be (sent already, or what they held is gone)",
    "text": "{0} {0:mail se právě posílá|maily se právě posílají|mailů se právě posílá} znovu – {1} nešlo (už odeslané, nebo jejich obsah už není)"
   },
-  "p2042": {
+  "p2045": {
    "source": "{0} mail(s) taken out of the outgoing mail",
    "text": "{0} {0:mail odebrán|maily odebrány|mailů odebráno} z odchozí pošty"
   },
-  "p2043": {
+  "p2046": {
    "source": "{0} mail(s) with a code or a token did not go",
    "text": "{0} {0:mail|maily|mailů} s kódem nebo tokenem {0:neodešel|neodešly|neodešlo}"
   },
-  "p2044": {
+  "p2047": {
    "source": "{0} matching",
    "text": "{0} odpovídá"
   },
-  "p2045": {
+  "p2048": {
    "source": "{0} may not enrol a token: in none of the groups",
    "text": "{0} se nesmí registrovat: není v žádné ze skupin"
   },
-  "p2046": {
+  "p2049": {
    "source": "{0} may not enrol a token: in none of the groups ({1})",
    "text": "{0} se nesmí registrovat: není v žádné ze skupin ({1})"
   },
-  "p2047": {
+  "p2050": {
    "source": "{0} min ago",
    "text": "před {0} min"
   },
-  "p2048": {
+  "p2051": {
    "source": "{0} modem(s)",
    "text": "modemů: {0}"
   },
-  "p2049": {
+  "p2052": {
    "source": "{0} more",
    "text": "a {0} dalších"
   },
-  "p2050": {
+  "p2053": {
    "source": "{0} more can be sent for this sign-in.",
    "text": "Pro toto přihlášení lze poslat ještě {0}."
   },
-  "p2051": {
+  "p2054": {
    "source": "{0} more in Settings → The database",
    "text": "dalších {0} v Nastavení → Databáze"
   },
-  "p2052": {
+  "p2055": {
    "source": "{0} moved the token of {1} to {2}",
    "text": "{0} přesunul token uživatele {1} na {2}"
   },
-  "p2053": {
+  "p2056": {
    "source": "{0} moved {1} token(s) under @{2} in the realm {3}",
    "text": "{0} přesunul(a) {1} tokenů pod @{2} v realmu {3}"
   },
-  "p2054": {
+  "p2057": {
    "source": "{0} must be between {1} and {2}",
    "text": "{0} musí být mezi {1} a {2}"
   },
-  "p2055": {
+  "p2058": {
    "source": "{0} name(s) copied",
    "text": "zkopírováno jmen: {0}"
   },
-  "p2056": {
+  "p2059": {
    "source": "{0} need a restart after this update: {1}.",
    "text": "{0} budou po této aktualizaci potřebovat restart: {1}."
   },
-  "p2057": {
+  "p2060": {
    "source": "{0} needs a restart",
    "text": "{0} potřebuje restart"
   },
-  "p2058": {
+  "p2061": {
    "source": "{0} needs a restart after this update: {1}.",
    "text": "{0} bude po této aktualizaci potřebovat restart: {1}."
   },
-  "p2059": {
+  "p2062": {
    "source": "{0} never began its part - nothing was changed on any node yet.",
    "text": "{0} svou část nezačal - na žádném uzlu se zatím nic nezměnilo."
   },
-  "p2060": {
+  "p2063": {
    "source": "{0} never used",
    "text": "{0} nikdy nepoužito"
   },
-  "p2061": {
+  "p2064": {
    "source": "{0} never used yet · {1} locked out after wrong codes.",
    "text": "{0} zatím {0:nepoužit|nepoužity|nepoužito} · {1} {1:zablokován|zablokovány|zablokováno} po chybných kódech."
   },
-  "p2062": {
+  "p2065": {
    "source": "{0} never used yet.",
    "text": "{0} zatím {0:nepoužit|nepoužity|nepoužito}."
   },
-  "p2063": {
+  "p2066": {
    "source": "{0} new recovery codes",
    "text": "{0} {0:nový záložní kód|nové záložní kódy|nových záložních kódů}"
   },
-  "p2064": {
+  "p2067": {
    "source": "{0} now · locked until {1} {2}.",
    "text": "teď {0} · zamčeno do {1} {2}."
   },
-  "p2065": {
+  "p2068": {
    "source": "{0} now.",
    "text": "teď {0}."
   },
-  "p2066": {
+  "p2069": {
    "source": "{0} of ours",
    "text": "{0} našich"
   },
-  "p2067": {
+  "p2070": {
    "source": "{0} of them are in use or switched off: only a full administrator takes those away - they are left as they are.",
    "text": "{0} z nich je v provozu nebo vypnutých: ty odebírá jen plný administrátor – zůstanou, jak jsou."
   },
-  "p2068": {
+  "p2071": {
    "source": "{0} of {1}",
    "text": "{0} z {1}"
   },
-  "p2069": {
+  "p2072": {
    "source": "{0} of {1} answered",
    "text": "odpovědělo {0} z {1}"
   },
-  "p2070": {
+  "p2073": {
    "source": "{0} of {1} answering · this page from {2}",
    "text": "{0} z {1} odpovídá · tuto stránku obsloužil {2}"
   },
-  "p2071": {
+  "p2074": {
    "source": "{0} of {1} fetched",
    "text": "staženo {0} z {1}"
   },
-  "p2072": {
+  "p2075": {
    "source": "{0} of {1} node(s) done",
    "text": "hotovo {0} z {1} uzlů"
   },
-  "p2073": {
+  "p2076": {
    "source": "{0} of {1} picked",
    "text": "vybráno {0} z {1}"
   },
-  "p2074": {
+  "p2077": {
    "source": "{0} of {1} switched on",
    "text": "{0} z {1} zapnuto"
   },
-  "p2075": {
+  "p2078": {
    "source": "{0} of {1} tried",
    "text": "{0} z {1} vyzkoušeno"
   },
-  "p2076": {
+  "p2079": {
    "source": "{0} of {1}…",
    "text": "{0} z {1}…"
   },
-  "p2077": {
+  "p2080": {
    "source": "{0} off",
    "text": "{0} vypnuto"
   },
-  "p2078": {
+  "p2081": {
    "source": "{0} offered no STARTTLS, and the password is not sent in plain text - choose STARTTLS (required) or TLS from the start, or Security none if a plain connection is meant",
    "text": "{0} nenabídl STARTTLS a heslo se nešifrovaně neposílá – zvolte STARTTLS (vyžadováno) nebo TLS od začátku, případně Zabezpečení žádné, je-li nešifrované spojení záměr"
   },
-  "p2079": {
+  "p2082": {
    "source": "{0} older version(s) it may not go back to",
    "text": "{0} starších verzí, na které se nelze vrátit"
   },
-  "p2080": {
+  "p2083": {
    "source": "{0} older version(s) it may not go back to - below {1}",
    "text": "{0} starších verzí, na které se nelze vrátit – pod {1}"
   },
-  "p2081": {
+  "p2084": {
    "source": "{0} only",
    "text": "jen {0}"
   },
-  "p2082": {
+  "p2085": {
    "source": "{0} opened the token of {1}",
    "text": "{0} otevřel(a) token uživatele {1}"
   },
-  "p2083": {
+  "p2086": {
    "source": "{0} or later,",
    "text": "{0} nebo novější,"
   },
-  "p2084": {
+  "p2087": {
    "source": "{0} or later, or the package your distribution fixed (dnf upgrade 'php*') - and restart php-fpm; ./install.sh --upgrade does it. A distribution that backported the fix keeps the old number: check rpm -q --changelog php-fpm | grep CVE-2026-109618.",
    "text": "{0} nebo novější, nebo balíček opravený vaší distribucí (dnf upgrade 'php*') – a restartujte php-fpm; ./install.sh --upgrade to udělá. Distribuce, která opravu backportovala, ponechává staré číslo: ověřte rpm -q --changelog php-fpm | grep CVE-2026-109618."
   },
-  "p2085": {
+  "p2088": {
    "source": "{0} out of service",
    "text": "{0} mimo provoz"
   },
-  "p2086": {
+  "p2089": {
    "source": "{0} page(s) PostgreSQL found changed by the storage - see docs/the-database.md",
    "text": "stránek, které PostgreSQL našel změněné úložištěm: {0} - viz docs/the-database.md"
   },
-  "p2087": {
+  "p2090": {
    "source": "{0} passwords",
    "text": "{0} hesel"
   },
-  "p2088": {
+  "p2091": {
    "source": "{0} proved their token and may set up another way",
    "text": "{0} prokázal(a) svůj token a může nastavit jiný způsob"
   },
-  "p2089": {
+  "p2092": {
    "source": "{0} put back",
    "text": "vráceno: {0}"
   },
-  "p2090": {
+  "p2093": {
    "source": "{0} put back the backup {1} (made {2} on {3}, otp {4})",
    "text": "{0} obnovil(a) zálohu {1} (vytvořenou {2} na {3}, otp {4})"
   },
-  "p2091": {
+  "p2094": {
    "source": "{0} put back, {1} not",
    "text": "vráceno: {0}, nevráceno: {1}"
   },
-  "p2092": {
+  "p2095": {
    "source": "{0} put the columns of every table back as they come",
    "text": "{0} vrátil sloupce všech tabulek do výchozího stavu"
   },
-  "p2093": {
+  "p2096": {
    "source": "{0} put the columns of every table back as they come for {1}",
    "text": "{0} vrátil sloupce všech tabulek do výchozího stavu uživateli {1}"
   },
-  "p2094": {
+  "p2097": {
    "source": "{0} put the database back from the page ({1}); what it replaced is in {2}",
    "text": "{0} vrátil databázi ze souboru nahraného na stránce ({1}); to, co nahradila, je v {2}"
   },
-  "p2095": {
+  "p2098": {
    "source": "{0} put the database back from {1} ({2}); what it replaced is in {3}",
    "text": "{0} vrátil databázi z {1} ({2}); to, co nahradila, je v {3}"
   },
-  "p2096": {
+  "p2099": {
    "source": "{0} put the texts of “{1}” ({2}) back as it comes",
    "text": "{0} vrátil(a) texty zprávy „{1}“ ({2}) na výchozí"
   },
-  "p2097": {
+  "p2100": {
    "source": "{0} put the token of {1} back from the trash (taken away by {2} on {3})",
    "text": "{0} vrátil(a) token uživatele {1} z koše (odebral(a) {2} dne {3})"
   },
-  "p2098": {
+  "p2101": {
    "source": "{0} px",
    "text": "{0} px"
   },
-  "p2099": {
+  "p2102": {
    "source": "{0} raised, {1} commented, {2} closed, {3} held",
    "text": "{0} založeno, {1} okomentováno, {2} uzavřeno, {3} zadrženo"
   },
-  "p2100": {
+  "p2103": {
    "source": "{0} reaches this node as {1}, which its certificate did not name: a new one is made",
    "text": "{0} hledá tento uzel jako {1}, což jeho certifikát neuváděl: vystavuje se nový"
   },
-  "p2101": {
+  "p2104": {
    "source": "{0} read the replication errors in PostgreSQL's log",
    "text": "{0} přečetl(a) chyby replikace v logu PostgreSQL"
   },
-  "p2102": {
+  "p2105": {
    "source": "{0} read their own settings back from a file ({1})",
    "text": "{0} načetl svá nastavení ze souboru ({1})"
   },
-  "p2103": {
+  "p2106": {
    "source": "{0} rebuilt this node from the other: {1} row(s); what it held is in {2}",
    "text": "{0} obnovil tento uzel z druhého: {1} {1:řádek|řádky|řádků}; to, co držel, je v {2}"
   },
-  "p2104": {
+  "p2107": {
    "source": "{0} recovery code(s) left",
    "text": "{0:zbývá|zbývají|zbývá} {0} {0:záložní kód|záložní kódy|záložních kódů}"
   },
-  "p2105": {
+  "p2108": {
    "source": "{0} refused",
    "text": "{0} odmítnuto"
   },
-  "p2106": {
+  "p2109": {
    "source": "{0} refused before, allowed now - by a newer otp_server or a boolean put in since; not counted",
    "text": "{0}× odepřeno dříve, teď už povoleno – novějším otp_server nebo přepínačem doplněným později; nepočítá se"
   },
-  "p2107": {
+  "p2110": {
    "source": "{0} refused rows of the database not written by otp",
    "text": "{0} odmítl řádky databáze, které nezapsal otp"
   },
-  "p2108": {
+  "p2111": {
    "source": "{0} refused to answer",
    "text": "{0} odmítl odpovědět"
   },
-  "p2109": {
+  "p2112": {
    "source": "{0} removed the account {1}",
    "text": "{0} odebral účet {1}"
   },
-  "p2110": {
+  "p2113": {
    "source": "{0} replace the one here",
    "text": "{0} nahradí zdejší"
   },
-  "p2111": {
+  "p2114": {
    "source": "{0} replaced a token for {1}",
    "text": "{0} nahradil token pro {1}"
   },
-  "p2112": {
+  "p2115": {
    "source": "{0} replaced the token of {1}: codes by SMS to {2}",
    "text": "{0} nahradil(a) token {1}: kódy SMS na {2}"
   },
-  "p2113": {
+  "p2116": {
    "source": "{0} replaced the token of {1}: codes by mail to {2}",
    "text": "{0} nahradil(a) token {1}: kódy e-mailem na {2}"
   },
-  "p2114": {
+  "p2117": {
    "source": "{0} request(s) taken out",
    "text": "{0} {0:požadavek vyjmut|požadavky vyjmuty|požadavků vyjmuto}"
   },
-  "p2115": {
+  "p2118": {
    "source": "{0} reset the second step of signing in of {1}{2}",
    "text": "{0} resetoval(a) druhý krok přihlášení účtu {1}{2}"
   },
-  "p2116": {
+  "p2119": {
    "source": "{0} restarted {1} for the settings waiting for it: {2}",
    "text": "{0} restartoval {1} kvůli nastavením, která na to čekala: {2}"
   },
-  "p2117": {
+  "p2120": {
    "source": "{0} restored {1} token(s) from a backup",
    "text": "{0} obnovil(a) ze zálohy {1} {1:token|tokeny|tokenů}"
   },
-  "p2118": {
+  "p2121": {
    "source": "{0} row(s)",
    "text": "{0} {0:řádek|řádky|řádků}"
   },
-  "p2119": {
+  "p2122": {
    "source": "{0} row(s) deleted and not yet given back to the disk.",
    "text": "{0} {0:smazaný řádek|smazané řádky|smazaných řádků} zatím nevrácených disku."
   },
-  "p2120": {
+  "p2123": {
    "source": "{0} row(s) of the database that would reach root were not written by otp and are not acted on: {1}",
    "text": "{0} řádků databáze, které by vedly k root akcím, nezapsal otp a nejedná se podle nich: {1}"
   },
-  "p2121": {
+  "p2124": {
    "source": "{0} runs {1}, newer than {2}",
    "text": "{0} běží na {1}, novější než {2}"
   },
-  "p2122": {
+  "p2125": {
    "source": "{0} s ago",
    "text": "před {0} s"
   },
-  "p2123": {
+  "p2126": {
    "source": "{0} s more for deSEC's other places of the world, then the CA is asked",
    "text": "ještě {0} s pro ostatní místa deSEC ve světě, pak se zeptá CA"
   },
-  "p2124": {
+  "p2127": {
    "source": "{0} said it is closing the connection",
    "text": "{0} oznámil, že spojení zavírá"
   },
-  "p2125": {
+  "p2128": {
    "source": "{0} saved the RADIUS client {1}",
    "text": "{0} uložil RADIUS klienta {1}"
   },
-  "p2126": {
+  "p2129": {
    "source": "{0} saved the RADIUS client {1} ({2})",
    "text": "{0} uložil RADIUS klienta {1} ({2})"
   },
-  "p2127": {
+  "p2130": {
    "source": "{0} saved the directory {1}",
    "text": "{0} uložil adresář {1}"
   },
-  "p2128": {
+  "p2131": {
    "source": "{0} saved the realm {1}",
    "text": "{0} uložil realm {1}"
   },
-  "p2129": {
+  "p2132": {
    "source": "{0} saved the realm {1}; taken into it: {2} - their suffixes are its own now, their groups follow its own",
    "text": "{0} uložil(a) realm {1}; sloučeno do něj: {2} – jejich přípony jsou teď jeho, jejich skupiny následují za jeho"
   },
-  "p2130": {
+  "p2133": {
    "source": "{0} says it again within a few seconds",
    "text": "{0} to během pár sekund řekne znovu"
   },
-  "p2131": {
+  "p2134": {
    "source": "{0} security updates of {1} waiting (looked {2}).",
    "text": "Čeká {0} bezpečnostních z {1} aktualizací (zjištěno {2})."
   },
-  "p2132": {
+  "p2135": {
    "source": "{0} sent",
    "text": "odesláno {0}"
   },
-  "p2133": {
+  "p2136": {
    "source": "{0} sent a package that was refused: {1}",
    "text": "{0} poslal balíček, který byl odmítnut: {1}"
   },
-  "p2134": {
+  "p2137": {
    "source": "{0} sent a sample of “{1}” ({2}) to {3}",
    "text": "{0} poslal(a) ukázku zprávy „{1}“ ({2}) na {3}"
   },
-  "p2135": {
+  "p2138": {
    "source": "{0} sent a test SMS to {1}",
    "text": "{0} poslal(a) zkušební SMS na {1}"
   },
-  "p2136": {
+  "p2139": {
    "source": "{0} sent a test mail shaped as a sign-in code's to {1}",
    "text": "{0} poslal(a) zkušební e-mail ve tvaru kódu k přihlášení na {1}"
   },
-  "p2137": {
+  "p2140": {
    "source": "{0} sent a test mail shaped as a token's to {1}",
    "text": "{0} poslal ukázkový e-mail s tokenem na {1}"
   },
-  "p2138": {
+  "p2141": {
    "source": "{0} sent a test mail shaped as an address check's to {1}",
    "text": "{0} poslal(a) zkušební e-mail ve tvaru ověření adresy na {1}"
   },
-  "p2139": {
+  "p2142": {
    "source": "{0} sent a test mail to {1}",
    "text": "{0} poslal zkušební e-mail na {1}"
   },
-  "p2140": {
+  "p2143": {
    "source": "{0} sent a test message to where the codes of {1} go",
    "text": "{0} poslal(a) zkušební zprávu tam, kam chodí kódy {1}"
   },
-  "p2141": {
+  "p2144": {
    "source": "{0} sent an answer that does not read: {1}",
    "text": "{0} poslal odpověď, která se nedá přečíst: {1}"
   },
-  "p2142": {
+  "p2145": {
    "source": "{0} sent otp {1} (signed by {2}), ready to be put in",
    "text": "{0} poslal otp {1} (podepsal {2}), připraveno k nasazení"
   },
-  "p2143": {
+  "p2146": {
    "source": "{0} sent the directory report to {1}",
    "text": "{0} poslal(a) report adresáře na {1}"
   },
-  "p2144": {
+  "p2147": {
    "source": "{0} sent the directory report to {1} - it did not go: {2}",
    "text": "{0} poslal(a) report adresáře na {1} – neodešel: {2}"
   },
-  "p2145": {
+  "p2148": {
    "source": "{0} sent the token of {1} to {2}",
    "text": "{0} poslal token uživatele {1} na {2}"
   },
-  "p2146": {
+  "p2149": {
    "source": "{0} sent the token of {1} to {2} - the server said: {3}",
    "text": "{0} poslal token {1} na {2} – server odpověděl: {3}"
   },
-  "p2147": {
+  "p2150": {
    "source": "{0} sent the token of {1} to {2} again",
    "text": "{0} znovu poslal token uživatele {1} na {2}"
   },
-  "p2148": {
+  "p2151": {
    "source": "{0} sent the token of {1} to {2} again - the server said: {3}",
    "text": "{0} znovu poslal token {1} na {2} – server odpověděl: {3}"
   },
-  "p2149": {
+  "p2152": {
    "source": "{0} sent the token of {1} to {2} again with its recovery codes",
    "text": "{0} znovu poslal token uživatele {1} se záložními kódy na {2}"
   },
-  "p2150": {
+  "p2153": {
    "source": "{0} sent the token of {1} to {2} again with its recovery codes - the server said: {3}",
    "text": "{0} znovu poslal token {1} na {2} i se záložními kódy – server odpověděl: {3}"
   },
-  "p2151": {
+  "p2154": {
    "source": "{0} sent the token of {1} to {2} again{3}",
    "text": "{0} znovu poslal token {1} na {2}{3}"
   },
-  "p2152": {
+  "p2155": {
    "source": "{0} sent the token of {1} to {2} with its recovery codes",
    "text": "{0} poslal token uživatele {1} se záložními kódy na {2}"
   },
-  "p2153": {
+  "p2156": {
    "source": "{0} sent the token of {1} to {2} with its recovery codes - the server said: {3}",
    "text": "{0} poslal token {1} na {2} i se záložními kódy – server odpověděl: {3}"
   },
-  "p2154": {
+  "p2157": {
    "source": "{0} set a new password for the local user {1} on {2}",
    "text": "{0} nastavil nové heslo místnímu uživateli {1} na {2}"
   },
-  "p2155": {
+  "p2158": {
    "source": "{0} set a new password for {1}",
    "text": "{0} nastavil nové heslo pro {1}"
   },
-  "p2156": {
+  "p2159": {
    "source": "{0} set a new password for {1}; their sign-ins are ended",
    "text": "{0} nastavil nové heslo pro {1}; jeho přihlášení jsou ukončena"
   },
-  "p2157": {
+  "p2160": {
    "source": "{0} set the clock drift of {1} to the setting",
    "text": "{0} nastavil u {1} odchylku hodin podle nastavení"
   },
-  "p2158": {
+  "p2161": {
    "source": "{0} set the clock drift of {1} to {2} step(s)",
    "text": "{0} nastavil u {1} povolenou odchylku hodin na {2} {2:krok|kroky|kroků}"
   },
-  "p2159": {
+  "p2162": {
    "source": "{0} set the clock drift of {1} token(s) at once",
    "text": "{0} hromadně nastavil(a) odchylku hodin tokenů: {1}"
   },
-  "p2160": {
+  "p2163": {
    "source": "{0} set the language of {1} token(s) at once",
    "text": "{0} hromadně nastavil(a) jazyk tokenů: {1}"
   },
-  "p2161": {
+  "p2164": {
    "source": "{0} set the language of {1}: {2}",
    "text": "{0} nastavil(a) jazyk {1}: {2}"
   },
-  "p2162": {
+  "p2165": {
    "source": "{0} set the mail format of {1} token(s) at once",
    "text": "{0} hromadně nastavil(a) formát mailu tokenů: {1}"
   },
-  "p2163": {
+  "p2166": {
    "source": "{0} set the mail format of {1}: {2}",
    "text": "{0} nastavil(a) formát mailu {1}: {2}"
   },
-  "p2164": {
+  "p2167": {
    "source": "{0} set the password aging of the local user {1} ({2}) on {3}",
    "text": "{0} nastavil stárnutí hesla místního uživatele {1} ({2}) na {3}"
   },
-  "p2165": {
+  "p2168": {
    "source": "{0} set the password policy of the local users: at least {1} characters, {2} kinds, {3}, history {4}, {5}",
    "text": "{0} nastavil politiku hesel místních uživatelů: nejméně {1} znaků, {2} {2:druh|druhy|druhů}, {3}, historie {4}, {5}"
   },
-  "p2166": {
+  "p2169": {
    "source": "{0} set the time: {1}",
    "text": "{0} nastavil(a) čas: {1}"
   },
-  "p2167": {
+  "p2170": {
    "source": "{0} set up the second step of signing in: {1}",
    "text": "{0} si nastavil(a) druhý krok přihlášení: {1}"
   },
-  "p2168": {
+  "p2171": {
    "source": "{0} set up their sign-in: codes by SMS to {1}",
    "text": "{0} si nastavil(a) přihlášení: kódy SMS na {1}"
   },
-  "p2169": {
+  "p2172": {
    "source": "{0} set up their sign-in: codes by mail to {1}",
    "text": "{0} si nastavil(a) přihlášení: kódy e-mailem na {1}"
   },
-  "p2170": {
+  "p2173": {
    "source": "{0} set up {1} at {2}",
    "text": "{0} nastavil {1} na {2}"
   },
-  "p2171": {
+  "p2174": {
    "source": "{0} setting(s) saved.",
    "text": "{0:Uloženo|Uložena|Uloženo} {0} {0:nastavení|nastavení|nastavení}."
   },
-  "p2172": {
+  "p2175": {
    "source": "{0} shown",
    "text": "{0} zobrazeno"
   },
-  "p2173": {
+  "p2176": {
    "source": "{0} signed in",
    "text": "{0} přihlášeno"
   },
-  "p2174": {
+  "p2177": {
    "source": "{0} signed in as {1}: the token {2} is theirs already",
    "text": "{0} se přihlásil jako {1}: token {2} už mu patří"
   },
-  "p2175": {
+  "p2178": {
    "source": "{0} signed in from {1}",
    "text": "{0} se přihlásil z {1}"
   },
-  "p2176": {
+  "p2179": {
    "source": "{0} signed in from {1} - the second step to give",
    "text": "{0} se přihlásil(a) z {1} – zbývá druhý krok"
   },
-  "p2177": {
+  "p2180": {
    "source": "{0} signed in from {1} - the second step to set up",
    "text": "{0} se přihlásil(a) z {1} – zbývá nastavit druhý krok"
   },
-  "p2178": {
+  "p2181": {
    "source": "{0} signed in to the enrolment pages from {1}",
    "text": "{0} se přihlásil na stránky registrace z {1}"
   },
-  "p2179": {
+  "p2182": {
    "source": "{0} signed in to the enrolment pages from {1} - signed in by the load balancer",
    "text": "{0} se přihlásil na stránky registrace z {1} – přihlášen přes load balancer"
   },
-  "p2180": {
+  "p2183": {
    "source": "{0} signed in, and {1} is another account's name: no token here",
    "text": "{0} se přihlásil a {1} je jméno jiného účtu: token tu nebude"
   },
-  "p2181": {
+  "p2184": {
    "source": "{0} so far",
    "text": "zatím {0}"
   },
-  "p2182": {
+  "p2185": {
    "source": "{0} started again: every setting is in effect",
    "text": "{0} znovu spuštěn: všechna nastavení platí"
   },
-  "p2183": {
+  "p2186": {
    "source": "{0} started again; still waiting: {1}",
    "text": "{0} znovu spuštěn; stále čeká: {1}"
   },
-  "p2184": {
+  "p2187": {
    "source": "{0} started the upgrade to {1}: {2}, one at a time",
    "text": "{0} spustil aktualizaci na {1}: {2}, jeden po druhém"
   },
-  "p2185": {
+  "p2188": {
    "source": "{0} stays in maintenance until it is put right - then Settings → Maintenance, or on it: otp --maintenance off. The database is as it was.",
    "text": "{0} zůstává v údržbě, dokud se problém neodstraní - pak Nastavení → Údržba, nebo na něm: otp --maintenance off. Databáze je beze změny."
   },
-  "p2186": {
+  "p2189": {
    "source": "{0} step(s) either way",
    "text": "{0} {0:krok|kroky|kroků} na každou stranu"
   },
-  "p2187": {
+  "p2190": {
    "source": "{0} stepped aside",
    "text": "{0} ustoupil stranou"
   },
-  "p2188": {
+  "p2191": {
    "source": "{0} steps",
    "text": "{0} kroků"
   },
-  "p2189": {
+  "p2192": {
    "source": "{0} still reaches a database with TLS - perhaps this one: switch them off first",
    "text": "{0} se stále připojuje k databázi přes TLS – možná k této: nejdřív ho vypněte"
   },
-  "p2190": {
+  "p2193": {
    "source": "{0} stopped answering (seen from {1}, last heard {2} s ago)",
    "text": "{0} přestal odpovídat (z pohledu {1}, naposledy před {2} s)"
   },
-  "p2191": {
+  "p2194": {
    "source": "{0} stopped replacing their token",
    "text": "{0} přestal měnit svůj token"
   },
-  "p2192": {
+  "p2195": {
    "source": "{0} stopped the upgrade to {1}: the nodes not begun stay as they are",
    "text": "{0} zastavil aktualizaci na {1}: nezačaté uzly zůstanou, jak jsou"
   },
-  "p2193": {
+  "p2196": {
    "source": "{0} switched off the otp console at login on {1}",
    "text": "{0} vypnul konzoli otp po přihlášení na {1}"
   },
-  "p2194": {
+  "p2197": {
    "source": "{0} switched off {1} token(s) at once",
    "text": "{0} hromadně vypnul(a) tokenů: {1}"
   },
-  "p2195": {
+  "p2198": {
    "source": "{0} switched on the otp console at login on {1}",
    "text": "{0} zapnul konzoli otp po přihlášení na {1}"
   },
-  "p2196": {
+  "p2199": {
    "source": "{0} switched on {1} token(s) at once",
    "text": "{0} hromadně zapnul(a) tokenů: {1}"
   },
-  "p2197": {
+  "p2200": {
    "source": "{0} switched the database to {1} at {2}; the daemon starts again on it",
    "text": "{0} přepnul databázi na {1} na {2}; démon se nad ní znovu spouští"
   },
-  "p2198": {
+  "p2201": {
    "source": "{0} switched the token of {1} off",
    "text": "{0} vypnul token uživatele {1}"
   },
-  "p2199": {
+  "p2202": {
    "source": "{0} switched the token of {1} on",
    "text": "{0} zapnul token uživatele {1}"
   },
-  "p2200": {
+  "p2203": {
    "source": "{0} switched {1} off",
    "text": "{0} vypnul {1}"
   },
-  "p2201": {
+  "p2204": {
    "source": "{0} switched {1} on",
    "text": "{0} zapnul {1}"
   },
-  "p2202": {
+  "p2205": {
    "source": "{0} table(s) laid out",
    "text": "{0} {0:tabulka uspořádána|tabulky uspořádány|tabulek uspořádáno}"
   },
-  "p2203": {
+  "p2206": {
    "source": "{0} table(s) laid out by you",
    "text": "{0} {0:tabulka|tabulky|tabulek} s vaším rozvržením"
   },
-  "p2204": {
+  "p2207": {
    "source": "{0} tables, {1} tokens, {2} accounts",
    "text": "{0} tabulek, {1} tokenů, {2} účtů"
   },
-  "p2205": {
+  "p2208": {
    "source": "{0} takes a number",
    "text": "{0} bere číslo"
   },
-  "p2206": {
+  "p2209": {
    "source": "{0} takes a number from 0 to 16777215, not {1}",
    "text": "{0} bere číslo od 0 do 16777215, ne {1}"
   },
-  "p2207": {
+  "p2210": {
    "source": "{0} takes a number or one of: {1}",
    "text": "{0} bere číslo nebo jedno z: {1}"
   },
-  "p2208": {
+  "p2211": {
    "source": "{0} takes an IPv4 address",
    "text": "{0} bere IPv4 adresu"
   },
-  "p2209": {
+  "p2212": {
    "source": "{0} takes it up within a few seconds",
    "text": "{0} se do toho pustí během pár sekund"
   },
-  "p2210": {
+  "p2213": {
    "source": "{0} takes no mail (its MX record is a null MX)",
    "text": "{0} poštu nepřijímá (její MX je null MX)"
   },
-  "p2211": {
+  "p2214": {
    "source": "{0} takes the rows of {1} as it should - not rebuilt on a word from there. If it is meant, rebuild it on its own pages.",
    "text": "{0} přebírá řádky z {1}, jak má - na pokyn odtamtud se nepřestaví. Pokud to tak má být, přestavte ho na jeho vlastních stránkách."
   },
-  "p2212": {
+  "p2215": {
    "source": "{0} text(s) changed, not saved yet",
    "text": "{0} {0:text změněn|texty změněny|textů změněno}, zatím neuloženo"
   },
-  "p2213": {
+  "p2216": {
    "source": "{0} then gets no code over SSH - with the system password when otp does not answer off, not in at all but with a key.",
    "text": "{0} pak přes SSH kód nedostane – s vypnutým systémovým heslem při nedostupném otp se nedostane dovnitř vůbec, jen klíčem."
   },
-  "p2214": {
+  "p2217": {
    "source": "{0} thing(s) SELinux refused can be put right here - \"Put in what is selected\" above.",
    "text": "{0} věcí, které SELinux odepřel, jde napravit zde – „Nasadit vybrané“ výše."
   },
-  "p2215": {
+  "p2218": {
    "source": "{0} thing(s) are not as high security wants them - set before it was on, or on a node: put them right.",
    "text": "{0} věc(í) není podle vysoké bezpečnosti – nastaveno před zapnutím nebo na uzlu: opravte je."
   },
-  "p2216": {
+  "p2219": {
    "source": "{0} thing(s) are not for a button - each says why; the report is for whoever looks after otp's module.",
    "text": "{0} věcí není na tlačítko – u každé je proč; report je pro toho, kdo se stará o modul otp."
   },
-  "p2217": {
+  "p2220": {
    "source": "{0} thing(s) stand against it. Set them as said - then switch it on again.",
    "text": "Brání tomu {0} věc(í). Nastavte je podle popisu – pak ji zapněte znovu."
   },
-  "p2218": {
+  "p2221": {
    "source": "{0} thing(s) stand against it. Set them as said, or make one an exception with its switch - then switch it on again.",
    "text": "Brání tomu {0} věc(í). Nastavte je podle popisu, nebo z některé udělejte výjimku jejím přepínačem – pak ji zapněte znovu."
   },
-  "p2219": {
+  "p2222": {
    "source": "{0} thing(s) stand against switching it on.",
    "text": "Zapnutí brání {0} věc(í)."
   },
-  "p2220": {
+  "p2223": {
    "source": "{0} threw away the replacement waiting for {1}",
    "text": "{0} zahodil čekající náhradu pro {1}"
   },
-  "p2221": {
+  "p2224": {
    "source": "{0} threw away the token they had not confirmed",
    "text": "{0} zahodil token, který nepotvrdil"
   },
-  "p2222": {
+  "p2225": {
    "source": "{0} times, last {1}",
    "text": "{0}×, naposledy {1}"
   },
-  "p2223": {
+  "p2226": {
    "source": "{0} to be done by hand",
    "text": "Ručně zbývá: {0}"
   },
-  "p2224": {
+  "p2227": {
    "source": "{0} to be done by hand - Settings → Upgrades",
    "text": "Ručně zbývá: {0} – Nastavení → Aktualizace"
   },
-  "p2225": {
+  "p2228": {
    "source": "{0} to go",
    "text": "zbývá {0}"
   },
-  "p2226": {
+  "p2229": {
    "source": "{0} token(s) are kept under another suffix - made before it was one of this realm. They go on working as they are.",
    "text": "{0} tokenů je vedeno pod jinou příponou – vznikly dřív, než patřila tomuto realmu. Fungují dál, jak jsou."
   },
-  "p2227": {
+  "p2230": {
    "source": "{0} token(s) chosen",
    "text": "vybráno tokenů: {0}"
   },
-  "p2228": {
+  "p2231": {
    "source": "{0} token(s) exported",
    "text": "exportováno tokenů: {0}"
   },
-  "p2229": {
+  "p2232": {
    "source": "{0} token(s) exported - {1} left out (their keys cannot be opened)",
    "text": "exportováno tokenů: {0} – {1} vynecháno (jejich klíče nelze otevřít)"
   },
-  "p2230": {
+  "p2233": {
    "source": "{0} token(s) given their owner's name, {1} renamed as the directory has it now; {2} not found in the directory, {3} with no directory to ask, {4} could not be asked",
    "text": "{0} {0:token dostal|tokeny dostaly|tokenů dostalo} jméno vlastníka, {1} {1:přejmenován|přejmenovány|přejmenováno} podle adresáře; {2} nenalezeno v adresáři, {3} bez adresáře, {4} nešlo zjistit"
   },
-  "p2231": {
+  "p2234": {
    "source": "{0} token(s) given their owner's name; {1} not found in the directory, {2} with no directory to ask, {3} could not be asked",
    "text": "{0} {0:token dostal|tokeny dostaly|tokenů dostalo} jméno vlastníka; {1} nenalezeno v adresáři, {2} bez adresáře, {3} nešlo zjistit"
   },
-  "p2232": {
+  "p2235": {
    "source": "{0} token(s) have capital letters in their names ({1}): in small letters they would be found by nobody - rename them to small letters first (the token's window - Move to), then switch to small letters",
    "text": "tokeny s velkými písmeny ve jménu: {0} ({1}) – v malých písmenech by je nikdo nenašel; nejdřív je přejmenujte na malá písmena (okno tokenu → Přesunout na), pak přepněte na malá písmena"
   },
-  "p2233": {
+  "p2236": {
    "source": "{0} token(s) have capital letters in their names ({1}): in small letters they would be found by nobody - rename them to small letters first (the token's window - Move to), then switch to small letters (nothing saved)",
    "text": "tokeny s velkými písmeny ve jménu: {0} ({1}) – v malých písmenech by je nikdo nenašel; nejdřív je přejmenujte na malá písmena (okno tokenu → Přesunout na), pak přepněte na malá písmena (nic nebylo uloženo)"
   },
-  "p2234": {
+  "p2237": {
    "source": "{0} token(s) have capital letters in their names ({1}): in small letters they would be found by nobody - rename them to small letters first (the token's window - Move to), then switch to small letters - nothing was imported",
    "text": "tokeny s velkými písmeny ve jménu: {0} ({1}) – v malých písmenech by je nikdo nenašel; nejdřív je přejmenujte na malá písmena (okno tokenu → Přesunout na), pak přepněte na malá písmena – nic nebylo importováno"
   },
-  "p2235": {
+  "p2238": {
    "source": "{0} token(s) in {1}, locked",
    "text": "{0} tokenů v {1}, zamčeno"
   },
-  "p2236": {
+  "p2239": {
    "source": "{0} token(s) in {1}, locked - left out, their keys cannot be opened here: {2}",
    "text": "{0} {0:token|tokeny|tokenů} v {1}, zamčeno – vynechány, jejich klíče tu nelze otevřít: {2}"
   },
-  "p2237": {
+  "p2240": {
    "source": "{0} token(s) in {1}, not locked",
    "text": "{0} tokenů v {1}, nezamčeno"
   },
-  "p2238": {
+  "p2241": {
    "source": "{0} token(s) in {1}, not locked - left out, their keys cannot be opened here: {2}",
    "text": "{0} {0:token|tokeny|tokenů} v {1}, nezamčeno – vynechány, jejich klíče tu nelze otevřít: {2}"
   },
-  "p2239": {
+  "p2242": {
    "source": "{0} token(s) left the trash for good - the trash is switched off",
    "text": "tokenů natrvalo opustilo koš: {0} – koš je vypnutý"
   },
-  "p2240": {
+  "p2243": {
    "source": "{0} token(s) left the trash for good - their days were over",
    "text": "tokenů natrvalo opustilo koš: {0} – uplynula jejich doba"
   },
-  "p2241": {
+  "p2244": {
    "source": "{0} token(s) moved under @{1}",
    "text": "{0} tokenů přesunuto pod @{1}"
   },
-  "p2242": {
+  "p2245": {
    "source": "{0} token(s) moved under @{1}; {2} left as they are - a token is there under the new name already",
    "text": "{0} tokenů přesunuto pod @{1}; {2} zůstává – pod novým jménem už token je"
   },
-  "p2243": {
+  "p2246": {
    "source": "{0} token(s) read",
    "text": "{0:načten|načteny|načteno} {0} {0:token|tokeny|tokenů}"
   },
-  "p2244": {
+  "p2247": {
    "source": "{0} token(s) · made {1}",
    "text": "{0} tokenů · vytvořeno {1}"
   },
-  "p2245": {
+  "p2248": {
    "source": "{0} token(s) · made {1} on {2} by {3} · otp {4}",
    "text": "{0} tokenů · vytvořeno {1} na {2}, kdo: {3} · otp {4}"
   },
-  "p2246": {
+  "p2249": {
    "source": "{0} token(s), {1} RADIUS request(s)",
    "text": "{0} {0:token|tokeny|tokenů}, {1} {1:RADIUS požadavek|RADIUS požadavky|RADIUS požadavků}"
   },
-  "p2247": {
+  "p2250": {
    "source": "{0} tokens",
    "text": "{0} tokenů"
   },
-  "p2248": {
+  "p2251": {
    "source": "{0} took a certificate out of the certificate authorities of {1} ({2} kept)",
    "text": "{0} odebral certifikát z autorit adresáře {1} (uloženo {2})"
   },
-  "p2249": {
+  "p2252": {
    "source": "{0} took away (to the trash) {1} token(s) at once",
    "text": "{0} hromadně odebral(a) do koše tokenů: {1}"
   },
-  "p2250": {
+  "p2253": {
    "source": "{0} took away a directory",
    "text": "{0} odebral adresář"
   },
-  "p2251": {
+  "p2254": {
    "source": "{0} took away a realm",
    "text": "{0} odebral realm"
   },
-  "p2252": {
+  "p2255": {
    "source": "{0} took away for good {1} token(s) at once",
    "text": "{0} hromadně natrvalo odebral(a) tokenů: {1}"
   },
-  "p2253": {
+  "p2256": {
    "source": "{0} took away the RADIUS client {1}",
    "text": "{0} odebral(a) RADIUS klienta {1}"
   },
-  "p2254": {
+  "p2257": {
    "source": "{0} took away the backup destination {1}",
    "text": "{0} odebral(a) úložiště záloh {1}"
   },
-  "p2255": {
+  "p2258": {
    "source": "{0} took away the certificate authorities of {1} ({2} kept)",
    "text": "{0} odebral(a) autority {1} (ponecháno: {2})"
   },
-  "p2256": {
+  "p2259": {
    "source": "{0} took away the directory {1}",
    "text": "{0} odebral(a) adresář {1}"
   },
-  "p2257": {
+  "p2260": {
    "source": "{0} took away the local user {1} and the home folder on {2}",
    "text": "{0} odebral místního uživatele {1} i s domovskou složkou na {2}"
   },
-  "p2258": {
+  "p2261": {
    "source": "{0} took away the local user {1} on {2}",
    "text": "{0} odebral místního uživatele {1} na {2}"
   },
-  "p2259": {
+  "p2262": {
    "source": "{0} took away the realm {1}",
    "text": "{0} odebral(a) realm {1}"
   },
-  "p2260": {
+  "p2263": {
    "source": "{0} took away the token of {1}",
    "text": "{0} odebral token uživatele {1}"
   },
-  "p2261": {
+  "p2264": {
    "source": "{0} took away the token of {1} - in the trash for {2} day(s)",
    "text": "{0} odebral(a) token uživatele {1} – v koši na {2} dní"
   },
-  "p2262": {
+  "p2265": {
    "source": "{0} took back an exception to high security: {1}",
    "text": "{0} zrušil výjimku z vysoké bezpečnosti: {1}"
   },
-  "p2263": {
+  "p2266": {
    "source": "{0} took from the local user {1} sudo on {2}",
    "text": "{0} odebral místnímu uživateli {1} sudo na {2}"
   },
-  "p2264": {
+  "p2267": {
    "source": "{0} took longer than {1} s and was stopped",
    "text": "{0} trvalo déle než {1} s a bylo zastaveno"
   },
-  "p2265": {
+  "p2268": {
    "source": "{0} took one out of the certificate authorities of the mail server",
    "text": "{0} odebral jednu z certifikačních autorit poštovního serveru"
   },
-  "p2266": {
+  "p2269": {
    "source": "{0} took one out of the certificates of the SMS gateway",
    "text": "{0} odebral(a) jeden certifikát brány SMS"
   },
-  "p2267": {
+  "p2270": {
    "source": "{0} took the node {1} off the list",
    "text": "{0} vyřadil uzel {1} ze seznamu"
   },
-  "p2268": {
+  "p2271": {
    "source": "{0} took {1} line(s) out of the log of codes",
    "text": "{0} vyjmul {1} řádků z logu kódů"
   },
-  "p2269": {
+  "p2272": {
    "source": "{0} took {1} mail(s) out of the outgoing mail",
    "text": "{0} odebral(a) {1} {1:mail|maily|mailů} z odchozí pošty"
   },
-  "p2270": {
+  "p2273": {
    "source": "{0} took {1} off the list of backups sent; the backup stays where it went",
    "text": "{0} odebral(a) {1} ze seznamu odeslaných záloh; záloha zůstává tam, kam došla"
   },
-  "p2271": {
+  "p2274": {
    "source": "{0} took {1} request(s) out of the RADIUS log",
    "text": "{0} vyjmul {1} požadavků z RADIUS logu"
   },
-  "p2272": {
+  "p2275": {
    "source": "{0} took {1} token(s) out of the trash for good: {2}",
    "text": "{0} natrvalo smazal(a) z koše tokenů: {1}: {2}"
   },
-  "p2273": {
+  "p2276": {
    "source": "{0} trap(s) sent",
    "text": "odesláno trapů: {0}"
   },
-  "p2274": {
+  "p2277": {
    "source": "{0} tried a code of the token of {1}: right",
    "text": "{0} vyzkoušel(a) kód tokenu uživatele {1}: správný"
   },
-  "p2275": {
+  "p2278": {
    "source": "{0} tried a code of the token of {1}: wrong",
    "text": "{0} vyzkoušel(a) kód tokenu uživatele {1}: špatný"
   },
-  "p2276": {
+  "p2279": {
    "source": "{0} tried the SMS gateway {1}: {2}",
    "text": "{0} vyzkoušel(a) SMS bránu {1}: {2}"
   },
-  "p2277": {
+  "p2280": {
    "source": "{0} tried the backup destination {1}: {2}",
    "text": "{0} vyzkoušel(a) úložiště záloh {1}: {2}"
   },
-  "p2278": {
+  "p2281": {
    "source": "{0} tries again within a few seconds",
    "text": "{0} to během několika sekund zkusí znovu"
   },
-  "p2279": {
+  "p2282": {
    "source": "{0} unlocked the local user {1} on {2}",
    "text": "{0} odemkl místního uživatele {1} na {2}"
   },
-  "p2280": {
+  "p2283": {
    "source": "{0} used in 30 days",
    "text": "{0} použito za 30 dní"
   },
-  "p2281": {
+  "p2284": {
    "source": "{0} versions there are newer than this one - choose which to go to; the newest is chosen.",
    "text": "Na adrese je {0} verzí novějších než tato – vyberte, na kterou přejít; vybraná je nejnovější."
   },
-  "p2282": {
+  "p2285": {
    "source": "{0} waited for another operation longer than the node waits - not done; ask again",
    "text": "{0} čekalo na jinou operaci déle, než uzel čeká – neprovedeno; požádejte znovu"
   },
-  "p2283": {
+  "p2286": {
    "source": "{0} waiting",
    "text": "{0} čeká"
   },
-  "p2284": {
+  "p2287": {
    "source": "{0} waiting · {1} failed",
    "text": "{0} čeká · {1} selhalo"
   },
-  "p2285": {
+  "p2288": {
    "source": "{0} waits for a restart",
    "text": "{0} čeká na restart"
   },
-  "p2286": {
+  "p2289": {
    "source": "{0} was asked to restart and has not answered yet - look again in a minute",
    "text": "{0} byl požádán o restart a ještě neodpověděl – podívejte se znovu za minutu"
   },
-  "p2287": {
+  "p2290": {
    "source": "{0} was made ({1}): {2}",
    "text": "vznikl(a) {0} ({1}): {2}"
   },
-  "p2288": {
+  "p2291": {
    "source": "{0} was not restarted: {1} - run  systemctl restart {2}  as root",
    "text": "{0} nebyl restartován: {1} – spusťte  systemctl restart {2}  jako root"
   },
-  "p2289": {
+  "p2292": {
    "source": "{0} was not restarted: {1} did not come back - the service goes on here",
    "text": "{0} nebyl restartován: {1} se nevrátil – služba běží dál tady"
   },
-  "p2290": {
+  "p2293": {
    "source": "{0} was rebuilt from {1}",
    "text": "{0} je přestavěný z {1}"
   },
-  "p2291": {
+  "p2294": {
    "source": "{0} was signed out: {1}",
    "text": "{0} byl odhlášen: {1}"
   },
-  "p2292": {
+  "p2295": {
    "source": "{0} went back",
    "text": "{0} se vrátil"
   },
-  "p2293": {
+  "p2296": {
    "source": "{0} went back to an older copy of its disk",
    "text": "{0} se vrátil do starší kopie disku"
   },
-  "p2294": {
+  "p2297": {
    "source": "{0} went back to an older copy of its disk (a snapshot or a disk backup) - rebuild it from this node: on {1}, Settings → High availability",
    "text": "{0} se vrátil do starší kopie disku (snapshot nebo záloha disku) – přestavte ho z tohoto uzlu: na {1}, Nastavení → Vysoká dostupnost"
   },
-  "p2295": {
+  "p2298": {
    "source": "{0} went into maintenance",
    "text": "{0} přešel do údržby"
   },
-  "p2296": {
+  "p2299": {
    "source": "{0} will be restored",
    "text": "{0:obnoví se|obnoví se|obnoví se} {0}"
   },
-  "p2297": {
+  "p2300": {
    "source": "{0} wrong code(s)",
    "text": "{0} {0:chybný kód|chybné kódy|chybných kódů}"
   },
-  "p2298": {
+  "p2301": {
    "source": "{0} wrong in a row",
    "text": "{0} chybně za sebou"
   },
-  "p2299": {
+  "p2302": {
    "source": "{0} · DNS {1}",
    "text": "{0} · DNS {1}"
   },
-  "p2300": {
+  "p2303": {
    "source": "{0} · {1}",
    "text": "{0} · {1}"
   },
-  "p2301": {
+  "p2304": {
    "source": "{0} · {1} · up {2}",
    "text": "{0} · {1} · běží {2}"
   },
-  "p2302": {
+  "p2305": {
    "source": "{0} × the VIP address moved",
    "text": "{0} × přesun VIP adresy"
   },
-  "p2303": {
+  "p2306": {
    "source": "{0} × the web address moved",
    "text": "{0} × přesun webové adresy"
   },
-  "p2304": {
+  "p2307": {
    "source": "{0} × trouble",
    "text": "{0} × potíže"
   },
-  "p2305": {
+  "p2308": {
    "source": "{0} — not kept by this version, left alone",
    "text": "{0} — tato verze neukládá, ponecháno beze změny"
   },
-  "p2306": {
+  "p2309": {
    "source": "{0} → now",
    "text": "{0} → teď"
   },
-  "p2307": {
+  "p2310": {
    "source": "{0}% of it is used",
    "text": "{0} % je obsazeno"
   },
-  "p2308": {
+  "p2311": {
    "source": "{0}, checked, back in service",
    "text": "{0}, zkontrolováno, zpět v provozu"
   },
-  "p2309": {
+  "p2312": {
    "source": "{0}, slot {1}, the other node {2}",
    "text": "{0}, slot {1}, druhý uzel {2}"
   },
-  "p2310": {
+  "p2313": {
    "source": "{0}, switched off, tried to sign in from {1}",
    "text": "{0}, vypnutý účet, se pokusil přihlásit z {1}"
   },
-  "p2311": {
+  "p2314": {
    "source": "{0}: DOMAIN\\name is looked up as the name alone - make the token for {1}",
    "text": "{0}: DOMÉNA\\jméno se hledá jen jako jméno – vytvořte token pro {1}"
   },
-  "p2312": {
+  "p2315": {
    "source": "{0}: SELINUX=permissive",
    "text": "{0}: SELINUX=permissive"
   },
-  "p2313": {
+  "p2316": {
    "source": "{0}: TLS between the databases is being switched off on both nodes",
    "text": "{0}: TLS mezi databázemi se vypíná na obou uzlech"
   },
-  "p2314": {
+  "p2317": {
    "source": "{0}: a host name, an address, or the path of a socket",
    "text": "{0}: jméno hostitele, adresa nebo cesta k soketu"
   },
-  "p2315": {
+  "p2318": {
    "source": "{0}: a name is read without the dot at its end - make the token for {1}",
    "text": "{0}: jméno se čte bez tečky na konci – vytvořte token pro {1}"
   },
-  "p2316": {
+  "p2319": {
    "source": "{0}: a { or } on its own - write it twice, {{ or }}",
    "text": "{0}: samotná { nebo } – napište ji dvakrát, {{ nebo }}"
   },
-  "p2317": {
+  "p2320": {
    "source": "{0}: at most {1} characters",
    "text": "{0}: nejvýš {1} znaků"
   },
-  "p2318": {
+  "p2321": {
    "source": "{0}: back in service",
    "text": "{0}: zpět v provozu"
   },
-  "p2319": {
+  "p2322": {
    "source": "{0}: in maintenance",
    "text": "{0}: v údržbě"
   },
-  "p2320": {
+  "p2323": {
    "source": "{0}: in maintenance - {1}",
    "text": "{0}: v údržbě – {1}"
   },
-  "p2321": {
+  "p2324": {
    "source": "{0}: its version does not say",
    "text": "{0}: jeho verze to neuvádí"
   },
-  "p2322": {
+  "p2325": {
    "source": "{0}: letters, digits and _ only, starting with a letter",
    "text": "{0}: jen písmena, číslice a _, na začátku písmeno"
   },
-  "p2323": {
+  "p2326": {
    "source": "{0}: longer than RADIUS carries (253 bytes)",
    "text": "{0}: delší, než RADIUS přenese (253 bajtů)"
   },
-  "p2324": {
+  "p2327": {
    "source": "{0}: longer than RADIUS carries (253 bytes, with an address as long as a real one)",
    "text": "{0}: delší, než RADIUS unese (253 bajtů, s adresou tak dlouhou jako skutečná)"
   },
-  "p2325": {
+  "p2328": {
    "source": "{0}: maintenance off",
    "text": "{0}: údržba vypnuta"
   },
-  "p2326": {
+  "p2329": {
    "source": "{0}: maintenance on",
    "text": "{0}: údržba zapnuta"
   },
-  "p2327": {
+  "p2330": {
    "source": "{0}: no driver — install {1}",
    "text": "{0}: chybí ovladač – nainstalujte {1}"
   },
-  "p2328": {
+  "p2331": {
    "source": "{0}: no line breaks or other control characters",
    "text": "{0}: bez zalomení řádků a jiných řídicích znaků"
   },
-  "p2329": {
+  "p2332": {
    "source": "{0}: not heard from - what it said last",
    "text": "{0}: neozývá se – co řekl naposledy"
   },
-  "p2330": {
+  "p2333": {
    "source": "{0}: not while high security is on - {1}",
    "text": "{0}: ne při zapnuté vysoké bezpečnosti – {1}"
   },
-  "p2331": {
+  "p2334": {
    "source": "{0}: off now",
    "text": "{0}: teď vypnuto"
   },
-  "p2332": {
+  "p2335": {
    "source": "{0}: off, as its last heartbeat says",
    "text": "{0}: vypnuto, podle jeho posledního heartbeatu"
   },
-  "p2333": {
+  "p2336": {
    "source": "{0}: on now",
    "text": "{0}: teď zapnuto"
   },
-  "p2334": {
+  "p2337": {
    "source": "{0}: on, as its last heartbeat says",
    "text": "{0}: zapnuto, podle jeho posledního heartbeatu"
   },
-  "p2335": {
+  "p2338": {
    "source": "{0}: pam_faillock is not in its PAM, and authselect does not manage it - the lockout is not in use there.",
    "text": "{0}: pam_faillock není v jeho PAM a authselect ho nespravuje – zamykání se tam nepoužívá."
   },
-  "p2336": {
+  "p2339": {
    "source": "{0}: pam_pwquality is not in its PAM - the rules of the password are not kept there by passwd.",
    "text": "{0}: pam_pwquality není v jeho PAM – passwd tam pravidla hesla nedodrží."
   },
-  "p2337": {
+  "p2340": {
    "source": "{0}: replication - {1}",
    "text": "{0}: replikace – {1}"
   },
-  "p2338": {
+  "p2341": {
    "source": "{0}: signed out everywhere",
    "text": "{0}: odhlášen všude"
   },
-  "p2339": {
+  "p2342": {
    "source": "{0}: sshd does not let root sign in at all (PermitRootLogin no) - the keys below are not used there until it does.",
    "text": "{0}: sshd rootovi přihlášení vůbec nepovoluje (PermitRootLogin no) – klíče níže se tam nepoužijí, dokud to nepovolí."
   },
-  "p2340": {
+  "p2343": {
    "source": "{0}: sshd takes no keys (PubkeyAuthentication no).",
    "text": "{0}: sshd nepřijímá klíče (PubkeyAuthentication no)."
   },
-  "p2341": {
+  "p2344": {
    "source": "{0}: the addresses of the cluster changed on {1} - {2}",
    "text": "{0}: adresy clusteru se na {1} změnily – {2}"
   },
-  "p2342": {
+  "p2345": {
    "source": "{0}: the backup destination {1} - {2}",
    "text": "{0}: úložiště záloh {1} – {2}"
   },
-  "p2343": {
+  "p2346": {
    "source": "{0}: the cap and its time are whole numbers",
    "text": "{0}: strop i jeho čas jsou celá čísla"
   },
-  "p2344": {
+  "p2347": {
    "source": "{0}: the cap is 0 to 100 wrong passwords",
    "text": "{0}: strop je 0 až 100 špatných hesel"
   },
-  "p2345": {
+  "p2348": {
    "source": "{0}: the card they signed in with is back",
    "text": "{0}: karta, kterou se přihlásil, je zpět"
   },
-  "p2346": {
+  "p2349": {
    "source": "{0}: the card they signed in with is out - the session waits {1} s for it",
    "text": "{0}: karta, kterou se přihlásil, je vytažená – session na ni čeká {1} s"
   },
-  "p2347": {
+  "p2350": {
    "source": "{0}: the code is what this SMS is for - put it in",
    "text": "{0}: kód je to, kvůli čemu se tato SMS posílá – doplňte ho"
   },
-  "p2348": {
+  "p2351": {
    "source": "{0}: the connection to its database is encrypted again as the cluster has it ({1})",
    "text": "{0}: spojení s jeho databází je znovu šifrované, jak to má cluster ({1})"
   },
-  "p2349": {
+  "p2352": {
    "source": "{0}: the connection to its database is not encrypted as the cluster has it ({1}) - tried again every {2} minutes: {3}",
    "text": "{0}: spojení s jeho databází není šifrované, jak to má cluster ({1}) – zkouší se znovu každých {2} minut: {3}"
   },
-  "p2350": {
+  "p2353": {
    "source": "{0}: the driver is installed",
    "text": "{0}: ovladač je nainstalovaný"
   },
-  "p2351": {
+  "p2354": {
    "source": "{0}: the link between the databases is being encrypted and checked (verify-full) on both nodes",
    "text": "{0}: spojení mezi databázemi se na obou uzlech šifruje a ověřuje (verify-full)"
   },
-  "p2352": {
+  "p2355": {
    "source": "{0}: the time is 1 to 1440 min",
    "text": "{0}: čas je 1 až 1440 min"
   },
-  "p2353": {
+  "p2356": {
    "source": "{0}: there is no such account",
    "text": "{0}: takový účet neexistuje"
   },
-  "p2354": {
+  "p2357": {
    "source": "{0}: write {{1}} with nothing after its name",
    "text": "{0}: pište {{1}} bez ničeho za jménem"
   },
-  "p2355": {
+  "p2358": {
    "source": "{0}: {1} attributes are not laid out as one byte of type and one of length - this server cannot send them by number",
    "text": "{0}: atributy {1} nemají jeden bajt typu a jeden bajt délky – tento server je podle čísla poslat neumí"
   },
-  "p2356": {
+  "p2359": {
    "source": "{0}: {1} characters at most",
    "text": "{0}: nejvýš {1} znaků"
   },
-  "p2357": {
+  "p2360": {
    "source": "{0}: {1} is not one of {2}",
    "text": "{0}: {1} není jedno z {2}"
   },
-  "p2358": {
+  "p2361": {
    "source": "{0}: {1} line(s) sent",
    "text": "{0}: {1:odeslán|odeslány|odesláno} {1} {1:řádek|řádky|řádků}"
   },
-  "p2359": {
+  "p2362": {
    "source": "{0}: {1} row(s) read",
    "text": "{0}: {1:přečten|přečteny|přečteno} {1} {1:řádek|řádky|řádků}"
   },
-  "p2360": {
+  "p2363": {
    "source": "{0}: {1} wrong codes of the second step - the sign-in was ended, the password is asked again",
    "text": "{0}: {1} chybných kódů druhého kroku – přihlášení bylo ukončeno, heslo se zadá znovu"
   },
-  "p2361": {
+  "p2364": {
    "source": "{0}: {1} — install {2}",
    "text": "{0}: {1} – nainstalujte {2}"
   },
-  "p2362": {
+  "p2365": {
    "source": "{0}:{1} could not be reached: {2}",
    "text": "{0}:{1} není dosažitelný: {2}"
   },
-  "p2363": {
+  "p2366": {
    "source": "{0}:{1} left",
    "text": "zbývá {0}:{1}"
   },
-  "p2364": {
+  "p2367": {
    "source": "{0}:{1} refused it: {2}",
    "text": "{0}:{1} to odmítl: {2}"
   },
-  "p2365": {
+  "p2368": {
+   "source": "{0}; but sshd did not take the old files in again: {1}",
+   "text": "{0}; sshd ale původní soubory znovu nenačetl: {1}"
+  },
+  "p2369": {
    "source": "{0}{1} right now.",
    "text": "{0}{1} právě teď."
   },
-  "p2366": {
+  "p2370": {
    "source": "{0}’s clock is 5 min off",
    "text": "hodiny {0} jdou o 5 min špatně"
   },
-  "p2367": {
+  "p2371": {
    "source": "{0}’s heartbeat looks dead or alive for ever",
    "text": "heartbeat {0} vypadá mrtvý nebo věčně živý"
   },
-  "p2368": {
+  "p2372": {
    "source": "· running: {0}",
    "text": "· běží: {0}"
   },
-  "p2369": {
+  "p2373": {
    "source": "· {0} not read",
    "text": "· {0} nenačteno"
   },
-  "p2370": {
+  "p2374": {
    "source": "· {0} refused",
    "text": "· {0} odmítnuto"
   },
-  "p2371": {
+  "p2375": {
    "source": "· {0}s later",
    "text": "· o {0} s později"
   },
-  "p2372": {
+  "p2376": {
    "source": "— {0}% is in use",
    "text": "– {0} % je obsazeno"
   },
-  "p2373": {
+  "p2377": {
    "source": "… and {0} more",
    "text": "… a dalších {0}"
   },
-  "p2374": {
+  "p2378": {
    "source": "≥ {0} missing",
    "text": "chybí ≥ {0}"
   },
-  "p2375": {
+  "p2379": {
    "source": "✓ last sent {0} · {1}",
    "text": "✓ naposledy odesláno {0} · {1}"
   }
