@@ -133,6 +133,83 @@ the other node, so the page stays up meanwhile.
 
 Nothing in otp changes with them: the same rows, the same replication.
 
+## Tuning PostgreSQL for its machine (1.0.377: every node)
+
+*Settings → The database → Tuning* works out the settings that suit the
+machine PostgreSQL runs on - memory, processors, SSD or a disk that spins -
+and shows them beside what is set now: `shared_buffers`,
+`effective_cache_size`, `work_mem`, `maintenance_work_mem`, the WAL sizes,
+`random_page_cost`, `effective_io_concurrency` and the worker counts. Most
+take at once; `shared_buffers`, `wal_buffers` and `max_worker_processes` only
+when PostgreSQL starts.
+
+### In a cluster: every node from one page
+
+Each node works its settings out **for its own machine** every few minutes and
+says them in its health row, so the popup shows both nodes side by side - each
+with its memory and processors, how many settings would change and whether
+PostgreSQL restarts for them - and, on a tab per node, the table of what would
+change and why. Machines that are not alike are said: each node is tuned for
+its own, so a node with less memory than it should have gets smaller values
+(give it its memory first, then *Read again*).
+
+**Put it in on both nodes** does them one after the other, never both at once:
+
+1. The node **not** holding the VIP address first; the one holding it last, so
+   the address moves once, to a node already done.
+2. On each node its own root helper (`otp-web.path`) runs
+   `otp --pg-tune apply --yes` as root, in a unit of its own (`otp-pgtune-…`):
+   the settings are put in as the `postgres` account (`ALTER SYSTEM`, then
+   `pg_reload_conf()`) - **no administrator's password**, and nothing passes
+   between the nodes but the ask.
+3. Where a setting takes only at a start: the node goes **out of service**
+   (maintenance - RADIUS and `/healthz` say so, so keepalived and a load
+   balancer turn away), the **VIP address** is waited for until it is on the
+   other node (60 s at most), the connections drain, **PostgreSQL restarts**,
+   every setting is checked in effect, the **replication** is waited for until
+   it goes both ways again, and the node is **back in service**.
+4. 20 s after that the node itself asks the next one.
+
+The popup follows it in six steps - *Settings put in, Out of service, VIP
+address moved, PostgreSQL restarted, Replication back, Back in service* (two
+when nothing restarts) - from either node's page; the page of the node being
+restarted goes quiet for a few seconds and carries on by itself. **Only
+otp2** on a node's card does just that node.
+
+It is refused - and the button says why - when a node has not said its plan
+(an older version, or it is not running), the other node is not in service to
+answer RADIUS meanwhile, the replication is broken or not going both ways, an
+upgrade, rebuild or the data checksums are going on, or PostgreSQL is not on
+the node's own machine (the db agent's, or a remote one: tune it there, or with
+**This node only, with a password…**).
+
+When it fails, the nodes after it are not asked; a node that went out of
+service and did not come back stays in maintenance with the reason in the
+popup: put it right, then *Settings → Maintenance* or `otp --maintenance off`.
+
+Events, in the event log and so in the SIEM: who asked and from which node
+(`admin asked for the database server of otp2 to be tuned for its machine
+(from otp1), then otp1`), each node's settings (`the database server of otp2
+was tuned for its machine by admin (pages, on otp1): shared_buffers 737MB ->
+…`) and its restart.
+
+### On the command line, as root on a node
+
+```bash
+otp --pg-tune
+```
+
+shows what would change; `otp --pg-tune apply --yes` puts it in on this node,
+with the same maintenance, VIP address, restart and replication steps. One node
+at a time.
+
+### A single server, and Undo
+
+On a single server (or with **This node only, with a password…**) the popup is
+the one of before: the PostgreSQL administrator's password typed once, the
+plan, **Put it in**, and **Undo** to the values before. A restart of a single
+server means RADIUS does not answer for those seconds.
+
 ## How long things are kept
 
 `retain_radius_days` (180), `retain_otp_days` (180), `retain_events_days`

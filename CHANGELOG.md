@@ -4,6 +4,43 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.377 — 2026-12-28
+
+PostgreSQL tuned for its machine on every node of a cluster, from the page of either - with
+maintenance and the VIP address moved away first.
+
+**New**
+- *Settings → The database → Tuning* in a cluster shows both nodes side by side: each node works
+  its settings out for its own machine (memory, processors, SSD) and says them in its health row,
+  so the popup shows each node's machine, how many settings would change, whether PostgreSQL
+  restarts for them, and on a tab per node the table of what would change and why. Machines that
+  are not alike are said.
+- **Put it in on both nodes**: one node at a time, the one not holding the VIP address first and
+  the one holding it last (the address moves once, to a node already done). On each node its own
+  root helper runs `otp --pg-tune apply --yes` as root - the settings put in as the `postgres`
+  account, no administrator's password, nothing but the ask passing between the nodes. Where a
+  setting takes only at a start: the node goes out of service, the VIP address is waited for until
+  it is on the other node, the connections drain, PostgreSQL restarts, every setting is checked in
+  effect, the replication is waited for until it goes both ways, and the node is back in service;
+  then it asks the next node itself. **Only otp2** on a node's card does that node alone.
+- The popup follows it in six steps (*Settings put in, Out of service, VIP address moved,
+  PostgreSQL restarted, Replication back, Back in service*) from either node's page; the page of
+  the node being restarted goes quiet a few seconds and carries on by itself. A failure says why,
+  stops the nodes after it and leaves a node that went out of service in maintenance.
+- Refused, with the reason on the button: a node that has not said its plan (an older version, not
+  running), the other node not in service, the replication broken or not both ways, an upgrade,
+  rebuild or data checksums going on, PostgreSQL not on the node's own machine.
+- `otp --pg-tune` shows what would change on this node; `otp --pg-tune apply --yes` (root) puts it
+  in, with the same maintenance, VIP address, restart and replication steps in a cluster.
+- Events (and so the SIEM): who asked and from which node, each node's settings with the values
+  before and after, and its restart.
+- The popup of before stays: a single server, and **This node only, with a password…** in a
+  cluster (Undo there too); PostgreSQL on its own server is tuned that way as before.
+
+**Fixed**
+- Tests: r374's certificate test made its PKI once with CRLs good for 7 days - from 2026-12-28 every
+  run said "CRL has expired" (the program right). The PKI is made afresh each run now.
+
 ## 1.0.376 — 2026-12-21
 
 Round 5 of the bug hunt: settings in a cluster, outgoing mail, alerts, the helpdesk and roles on the

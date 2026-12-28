@@ -232,7 +232,9 @@ moving to PostgreSQL.
    ```
 
 5. Optional tuning: *Settings → The database → Tuning* on the pages offers
-   values for this machine's memory and disk, and can apply them.
+   values for this machine's memory and disk, and can apply them - in a
+   cluster on every node, one at a time, with maintenance and the VIP address
+   moved away first ([the database](the-database.md)).
 
 Nothing else is needed for one server. The cluster wizard later switches
 `wal_level` to `logical`, makes PostgreSQL listen on the network and lets
