@@ -1100,6 +1100,11 @@ def build_parser():
                    help='the data checksums of this node\'s PostgreSQL: status, or on (as root, '
                         '--yes; PostgreSQL stopped a moment - in a cluster one node at a time, '
                         'the other answering)')
+    g.add_argument('--pg-tune', nargs='?', const='status', choices=('status', 'apply'),
+                   help='the database server of this node tuned for its machine: status, or apply '
+                        '(as root, --yes; where a setting takes only at a start PostgreSQL is '
+                        'restarted - in a cluster with this node out of service and the VIP address '
+                        'moved first)')
     g.add_argument('--ha-compare', action='store_true', help='the rows of every table here and '
                    'on the other node, side by side: are they the same?')
     g.add_argument('--ha-readdress', action='store_true', help='a node\'s address changed '
@@ -2407,6 +2412,238 @@ def cli_pg_checksums(args, pal):
     return 0
 
 
+TUNE_VIP_S = 60
+TUNE_DRAIN_S = 10
+
+
+def tune_vip_away(store, pal):
+    """The VIP address off this node before its PostgreSQL restarts (1.0.377): in maintenance its
+    health says so and keepalived moves it - waited for. '' when it is away, else why not."""
+    conf = vip_conf(store)
+    addr = conf.get('address') if conf.get('on') else ''
+    if not addr:
+        print(pal.dim('  no VIP address in this cluster: %s answers RADIUS meanwhile'
+                      % (', '.join(others_in_service(store)) or 'the other node')))
+        return ''
+    if not vip_here(addr):
+        print(pal.ok_line('the VIP address %s is not on this node - the other node holds it' % addr))
+        return ''
+    wait = int(os.environ.get('OTP_TUNE_VIP_S') or TUNE_VIP_S)
+    t0 = time.time()
+    while time.time() - t0 < wait:
+        time.sleep(1)
+        if not vip_here(addr):
+            print(pal.ok_line('the VIP address %s moved to the other node (%d s)'
+                              % (addr, int(time.time() - t0))))
+            return ''
+    return 'the VIP address %s did not move to the other node in %d s' % (addr, wait)
+
+
+def cli_pg_tune(args, pal):
+    """The database server of this node tuned for its machine (1.0.377): said, or put in as root
+    without an administrator's password - by ALTER SYSTEM as the postgres account. What takes
+    only at a start: in a cluster this node out of service, the VIP address moved to the other
+    node, PostgreSQL restarted, the replication waited for, back in service."""
+    if os.geteuid() == 0:
+        os.environ['OTP_STAY_ROOT'] = '1'
+    load_config(saved=None)
+    store = Storage(open_db())
+    store.on_event = cli_event_spool
+    if store.db.engine != 'postgres':
+        raise SystemExit('otp: the database is %s - --pg-tune is PostgreSQL\'s (the pages tune '
+                         'MariaDB)' % store.db.engine)
+    plan = tune_plan_for(store, {}, probe=False)
+    rows = plan.get('rows') or []
+    ch = [r for r in rows if r.get('change')]
+    pend = tune_pending(store.db)
+    me = node_name()
+    if args.pg_tune == 'status':
+        print(pal.head('the database server of %s, for its machine' % me))
+        m = plan.get('machine') or {}
+        if m.get('ram'):
+            print(pal.dim('  %s of memory, %s processor(s), %s' % (
+                bytes_words(int(m['ram'])), m.get('cpus') or '?',
+                'a disk that spins' if m.get('disk') == 'hdd' else 'SSD')))
+        for r in rows:
+            line = '%-34s %-10s -> %-10s %s' % (r['name'], r.get('now') or '-', r.get('want') or '-',
+                                                 'at the next start' if r.get('restart') else 'at once')
+            print((pal.warn_line if r.get('change') else pal.dim)(('  ' if not r.get('change') else '') + line))
+        if pend:
+            print(pal.warn_line('waiting for a restart: %s' % ', '.join(pend)))
+        if ch or pend:
+            print(pal.dim('  put in, as root: otp --pg-tune apply --yes'))
+        else:
+            print(pal.ok_line('nothing to change on %s: every setting is right for this machine' % me))
+        return 0
+    if os.geteuid() != 0:
+        raise SystemExit('otp: --pg-tune apply is run as root: otp --pg-tune apply --yes')
+    why = tune_local_why(store)
+    if why:
+        raise SystemExit('otp: %s' % why)
+    if plan.get('need_facts'):
+        raise SystemExit('otp: what this machine has could not be read - nothing was changed')
+    if not ch and not pend:
+        print(pal.ok_line('nothing to change on %s: every setting is right for this machine' % me))
+        print(pal.dim('  no restart needed: every setting is in effect'))
+        return 0
+    restart = bool(pend) or any(r.get('restart') for r in ch)
+    ha = CONFIG.get('ha_mode') == 'replicated' and len(host_nodes(store)) > 1
+    others = others_in_service(store) if ha else []
+    port = int(CONFIG.get('db_port') or 5432)
+    if restart:
+        if ha and not others:
+            raise SystemExit('otp: the other node is not in service now - it answers RADIUS while '
+                             'PostgreSQL here restarts. Nothing was changed.')
+        if ha:
+            st = ha_repl_state(store)
+            if st.get('broken'):
+                raise SystemExit('otp: the replication between the nodes is broken - rebuild first '
+                                 '(otp --ha-status says how). Nothing was changed.')
+        sb = next((r for r in ch if r['name'] == 'shared_buffers'), None)
+        if sb:
+            try:
+                if str(pg_admin('SHOW huge_pages', port)).strip().lower() == 'on':
+                    raise SystemExit('otp: huge_pages is on, and a start needs enough of them for '
+                                     'the new shared_buffers - check vm.nr_hugepages. Nothing was '
+                                     'changed.')
+                want = int(pg_admin("SELECT pg_size_bytes('%s')" % sb['want'].replace("'", ''),
+                                    port) or 0)
+                running = int(pg_admin("SELECT setting::bigint * 8192 FROM pg_settings WHERE "
+                                       "name = 'shared_buffers'", port) or 0)
+            except ValueError:
+                want = running = 0
+            avail = int((tune_machine({}, {}) or {}).get('avail') or 0)
+            if want and avail and want - running > avail - 512 * 1048576:
+                raise SystemExit('otp: the machine has %d MB free now, too little for '
+                                 'shared_buffers of %d MB - PostgreSQL might not start. Nothing '
+                                 'was changed.' % (avail // 1048576, want // 1048576))
+    if not args.yes:
+        print(pal.head('the database server of %s tuned for its machine' % me))
+        for r in ch:
+            print(pal.dim('  %-34s %-10s -> %-10s %s' % (r['name'], r.get('now') or '-', r['want'],
+                                                       'at the next start' if r.get('restart')
+                                                       else 'at once')))
+        if restart and ha:
+            print(pal.dim('  then %s goes out of service, the VIP address moves to %s, PostgreSQL '
+                          'here restarts and %s comes back once the replication goes both ways.'
+                          % (me, ', '.join(others), me)))
+        elif restart:
+            print(pal.bad_line('a single server: RADIUS and the pages do not answer for the seconds '
+                               'PostgreSQL restarts'))
+        raise SystemExit('otp: again with --yes')
+    who = cli_who()
+    before = json_obj(store.get_meta('tune_before:' + me)) or {}
+    done, failed = [], []
+    for r in ch:
+        try:
+            pg_admin("ALTER SYSTEM SET %s = '%s'" % (r['name'], str(r['want']).replace("'", '')), port)
+            before.setdefault(r['name'], r.get('now'))
+            done.append(r['name'])
+        except ValueError as e:
+            failed.append('%s: %s' % (r['name'], str(e).split('\n')[0][:160]))
+    if done:
+        try:
+            pg_admin('SELECT pg_reload_conf()', port)
+        except ValueError as e:
+            failed.append('pg_reload_conf: %s' % str(e).split('\n')[0][:160])
+        store.set_meta('tune_before:' + me, json.dumps(before))
+        store.set_meta('tune_last:' + me, json.dumps({
+            'engine': 'postgres', 'where': store.db.where(), 'at': time.time(), 'by': who,
+            'set': {r['name']: r['want'] for r in ch if r['name'] in done}, 'undone': 0}))
+        store.add_event('settings', 'the database server of %s was tuned for its machine by %s: %s'
+                        % (me, who, ', '.join('%s %s -> %s' % (r['name'], r.get('now'), r['want'])
+                                              for r in ch if r['name'] in done)), 'warn', who=who)
+        print(pal.ok_line('the settings put in on %s: %s' % (me, ', '.join(done))))
+    elif pend:
+        print(pal.ok_line('the settings put in on %s earlier, waiting for its restart: %s'
+                          % (me, ', '.join(pend))))
+    for f in failed:
+        print(pal.bad_line('refused: %s' % f))
+    if failed and not done:
+        store.add_event('settings', 'the database server of %s could not be tuned: %s'
+                        % (me, '; '.join(failed)), 'bad', who=who)
+        return 1
+    pend = tune_pending(store.db)
+    if not pend:
+        print(pal.ok_line('no restart needed: every setting is in effect'))
+        return 1 if failed else 0
+    was_maint = bool((maintenance_row(store) or {}).get('on'))
+    if ha:
+        if not was_maint:
+            maintenance_set(store, True, 'the database server is tuned - PostgreSQL restarts', by=who)
+            print(pal.ok_line('%s: in maintenance' % me))
+        away = tune_vip_away(store, pal)
+        if away:
+            if not was_maint:
+                maintenance_set(store, False, by=who)
+            store.add_event('settings', 'PostgreSQL of %s was not restarted for its tuning: %s'
+                            % (me, away), 'bad', who=who)
+            print(pal.bad_line('%s - PostgreSQL was not restarted; %s is back in service and '
+                               'the settings wait for its next start (%s)' % (away, me, ', '.join(pend))))
+            return 1
+        drain = int(os.environ.get('OTP_TUNE_DRAIN_S') or TUNE_DRAIN_S)
+        print(pal.dim('  the requests under way are let end (%d s)' % drain))
+        time.sleep(drain)
+        store.set_meta('db_restart:' + me, json.dumps({'at': time.time(), 'by': who}))
+    else:
+        print(pal.dim('  a single server: RADIUS and the pages do not answer for these seconds'))
+    try:
+        store.db.close()
+    except Exception:                                   # noqa: BLE001
+        pass
+    failed_r = None
+    t0 = time.time()
+    try:
+        pg_restart_local(port)
+        print(pal.dim('  PostgreSQL restarted (%d s)' % int(time.time() - t0)))
+    except ValueError as e:
+        failed_r = str(e)
+    store = None
+    for _ in range(30):
+        try:
+            store = Storage(open_db())
+            store.on_event = cli_event_spool
+            break
+        except Exception as e:                          # noqa: BLE001
+            failed_r = failed_r or 'the database does not answer after the restart: %s' % str(e)[:200]
+            time.sleep(2)
+    if store is None:
+        print(pal.bad_line('PostgreSQL of %s did not come back: %s' % (me, failed_r)))
+        if ha:
+            print(pal.dim('  %s stays in maintenance - put right, then: otp --maintenance off' % me))
+        return 1
+    if ha:
+        store.set_meta('db_restart:' + me, json.dumps({'at': time.time(), 'done': True}))
+    left = tune_pending(store.db)
+    if left and not failed_r:
+        failed_r = 'still waiting for a start: %s' % ', '.join(left)
+    if failed_r:
+        store.add_event('settings', 'PostgreSQL of %s, restarted for its tuning: %s' % (me, failed_r),
+                        'bad', who=who)
+        print(pal.bad_line('PostgreSQL of %s: %s' % (me, failed_r)))
+        if ha:
+            print(pal.dim('  %s stays in maintenance - put right, then: otp --maintenance off' % me))
+        return 1
+    print(pal.ok_line('every setting is in effect'))
+    if ha:
+        back = False
+        for _ in range(30):
+            st = ha_repl_state(store)
+            if st.get('incoming') and all(x.get('running') for x in st['incoming']) and \
+                    st.get('outgoing') and all(x.get('active') for x in st['outgoing']):
+                back = True
+                break
+            time.sleep(2)
+        print(pal.dim('  the replication goes both ways again' if back else
+                      '  the replication is not back yet - it catches up by itself'))
+        if not was_maint:
+            maintenance_set(store, False, by=who)
+            print(pal.ok_line('%s: back in service' % me))
+    store.add_event('settings', '%s restarted PostgreSQL of %s for its tuning: %s'
+                    % (who, me, ', '.join(pend)), 'warn', who=who)
+    return 1 if failed else 0
+
+
 def cli_ha_standalone(args, pal):
     """This node out of the cluster, on its own, with everything it has
     (1.0.47): the replication taken away (as --ha-stop), what is left of it
@@ -3138,6 +3375,8 @@ def cli_main(argv=None):
         return cli_ha(args, pal)
     if args.pg_checksums:
         return cli_pg_checksums(args, pal)          # 1.0.370
+    if getattr(args, 'pg_tune', None):
+        return cli_pg_tune(args, pal)               # 1.0.377
     # Read as whoever typed it, before the service's account takes over
     # (1.0.47): a certificate in root's folder is not the otp account's to read.
     args.tls_files = []

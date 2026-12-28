@@ -5,8 +5,11 @@ certificate alone); a chain where nothing is revoked still signs in. Root -> int
 import os, sys, json, runpy, tempfile
 VER = sys.argv[1] if len(sys.argv) > 1 else '1.0.374'
 V = os.environ.get('OTP_DIR') or '/home/claude/build/out/otp-%s' % VER
-P = os.path.dirname(os.path.abspath(__file__)) + '/pki/'
 D = tempfile.mkdtemp(prefix='otp-r374c-')
+# The PKI made afresh each run (1.0.377): the files of pki/ held CRLs good for 7 days only.
+import subprocess
+P = subprocess.run([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/mkpki.py', D + '/pki'],
+                   capture_output=True, text=True, check=True).stdout.strip() + '/'
 os.environ['OTP_STATE'] = D
 os.environ['OTP_CONFIG'] = D + '/config.json'
 json.dump({'db_engine': 'sqlite', 'node_name': 'r374'}, open(D + '/config.json', 'w'))

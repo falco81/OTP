@@ -140,6 +140,10 @@ def health_publish(daemon):
     cs = said(lambda: pg_checksums_state(daemon.store))
     if cs:
         row['pg_checksums'] = cs
+    # What this node would change for its machine (1.0.377): the other node's page shows it.
+    tp = said(lambda: tune_publish(daemon.store))
+    if tp:
+        row['pg_tune'] = tp
     if dbguard_on():
         refused = sorted(odict(DBGUARD.get('refused')).values(), key=lambda r: -fnum(r.get('at')))
         row['dbguard_refused'] = [{'what': r.get('what'), 'why': r.get('why'), 'at': r.get('at')}

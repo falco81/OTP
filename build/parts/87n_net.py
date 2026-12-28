@@ -379,6 +379,11 @@ def cluster_busy(store, skip=()):
             n = sums_busy(store)
             if n:
                 return 'the data checksums of %s are being switched on' % n
+        # The database server of a node tuned (1.0.377): its PostgreSQL may restart.
+        if 'tune' not in skip:
+            n = tune_busy(store)
+            if n:
+                return 'the database server of %s is being tuned' % n
     except Exception:                                   # noqa: BLE001
         return ''
     return ''

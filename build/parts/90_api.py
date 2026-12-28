@@ -8334,6 +8334,36 @@ def _db_sums_do(h):
     return {'message': 'asked - %s takes it up within a few seconds' % name, 'id': a['id'], 'node': name}
 
 
+@route('GET', '/api/dbtune')
+def _db_tune(h):
+    """Every node's tuning (1.0.377): what each would change for its machine, why not where not,
+    and the last run."""
+    h.me()
+    if h.store.db.engine != 'postgres':
+        return {'engine': h.store.db.engine, 'cluster': False, 'nodes': [], 'jobs': {}}
+    return tune_view(h.store)
+
+
+@route('POST', '/api/dbtune')
+def _db_tune_do(h):
+    s = h.me('fulladmin')
+    b = h.body()
+    if str(b.get('action') or '') != 'apply':
+        raise ApiError(400, 'apply only')
+    name = str(b.get('node') or node_name())[:100]
+    try:
+        if name == '*':
+            a, order = tune_ask_both(h.store, s['name'])
+            return {'message': 'asked - %s first, then %s' % (order[0], ', '.join(order[1:]))
+                    if len(order) > 1 else 'asked - %s takes it up within a few seconds' % order[0],
+                    'id': a['id'], 'order': order}
+        a = tune_ask(h.store, name, s['name'])
+    except ValueError as e:
+        raise ApiError(409, str(e))
+    return {'message': 'asked - %s takes it up within a few seconds' % name, 'id': a['id'],
+            'order': [name]}
+
+
 def _hatls_view_safe(store):
     try:
         return hatls_view(store) if CONFIG.get('ha_mode') == 'replicated' else None

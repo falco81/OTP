@@ -1,0 +1,128 @@
+# 1.0.377: the database server tuned on every node, from the page of either.
+S377 = {
+    "Put it in on both nodes, one at a time": "Zapsat na oba uzly, jeden po druhém",
+    'a quarter of the memory: the server’s own cache': 'čtvrtina paměti: vlastní mezipaměť serveru',
+    'how much the planner may assume is cached': 'kolik může plánovač počítat v mezipaměti',
+    'for VACUUM and building indexes': 'pro VACUUM a stavbu indexů',
+    'for each sort and hash': 'pro každé řazení a hash',
+    'the write-ahead log’s buffer': 'vyrovnávací paměť write-ahead logu',
+    'fewer checkpoints under load': 'méně checkpointů pod zátěží',
+    'kept between checkpoints': 'drženo mezi checkpointy',
+    'checkpoints spread out': 'checkpointy rozložené v čase',
+    'an SSD reads anywhere as fast': 'SSD čte kdekoli stejně rychle',
+    'reads the disk takes at once': 'kolik čtení disk zvládne najednou',
+    'one per processor': 'jeden na procesor',
+    'parallel queries over every processor': 'paralelní dotazy přes všechny procesory',
+    'per query': 'na dotaz',
+    'a log large enough for a busy hour': 'log dost velký na rušnou hodinu',
+    'no second copy in the system’s cache': 'žádná druhá kopie v mezipaměti systému',
+    'what the disk takes per second': 'kolik disk zvládne za sekundu',
+    'an SSD has no neighbours': 'SSD nemá sousední bloky',
+    'in-memory temporary tables': 'dočasné tabulky v paměti',
+    'tables kept open': 'tabulky držené otevřené',
+    'no single running postgresql service was found on this machine': 'na tomto stroji nebyla nalezena jediná běžící služba postgresql',
+    'PostgreSQL runs on another machine, which this program cannot restart': 'PostgreSQL běží na jiném stroji, který tento program nemůže restartovat',
+    "Tuning PostgreSQL on every node": "Ladění PostgreSQL na všech uzlech",
+    "This node only, with a password…": "Jen tento uzel, s heslem…",
+    "The database of this node is restarting - the popup carries on by itself in a few seconds":
+        "Databáze tohoto uzlu se restartuje - okno za pár sekund pokračuje samo",
+    "Settings put in": "Nastavení zapsáno",
+    "VIP address moved": "VIP adresa přesunuta",
+    "PostgreSQL restarted": "PostgreSQL restartován",
+    "In effect at once": "Platí hned",
+    "Each node works its settings out for its own machine. Put in from here: one node at a time, as root by its own helper - no password. Where a setting takes only at a start, that node goes out of service, the VIP address moves to the other node, PostgreSQL restarts, and the node comes back once the replication goes both ways.":
+        "Každý uzel si nastavení spočítá pro svůj vlastní stroj. Odsud se zapíše vždy jen na jednom uzlu, jeho pomocníkem s právy roota - bez hesla. Kde nastavení platí až po startu, jde uzel mimo provoz, VIP adresa se přesune na druhý uzel, PostgreSQL se restartuje a uzel se vrátí, jakmile replikace zase běží oběma směry.",
+    "Every node is tuned for its machine": "Každý uzel je vyladěný pro svůj stroj",
+    "Nothing to change on any node.": "Na žádném uzlu není co měnit.",
+    "Both nodes, one after the other": "Oba uzly, jeden po druhém",
+    "The node holding the VIP address goes last: the address moves once, to a node already done.":
+        "Uzel s VIP adresou jde poslední: adresa se přesune jen jednou, na uzel, který už je hotový.",
+    "Put it in on both nodes": "Zapsat na oba uzly",
+    "VIP address": "VIP adresa",
+    "not heard from": "neozývá se",
+    "Being tuned": "Ladí se",
+    "not known yet": "zatím neznámé",
+    "Tuned": "Vyladěno",
+    "1 change": "1 změna",
+    "1 processor": "1 procesor",
+    "it says within a few minutes once it runs 1.0.377": "ozve se do pár minut, jakmile poběží na 1.0.377",
+    "all at once - nothing restarts": "vše hned - nic se nerestartuje",
+    "every setting is right for this machine": "každé nastavení odpovídá tomuto stroji",
+    "Or as root on each node": "Nebo jako root na každém uzlu",
+    "What it would change, then put in - in a cluster the node goes out of service and the VIP address moves away first, as from here. One node at a time.":
+        "Co by změnil, potom zapsání - v clusteru jde uzel nejdřív mimo provoz a VIP adresa se přesune pryč, stejně jako odsud. Vždy jen jeden uzel.",
+    "Every setting took at once - nothing was restarted.": "Každé nastavení platí hned - nic se nerestartovalo.",
+    "Put it right, then Put it in on both nodes again - what is done stays done.":
+        "Odstraňte příčinu a pak znovu Zapsat na oba uzly - co je hotové, zůstane hotové.",
+    "Nothing was restarted. The nodes after it were not asked.": "Nic se nerestartovalo. Na další uzly se nepokračovalo.",
+    "The settings are put in as the postgres account and read again": "Nastavení se zapisuje jako účet postgres a znovu načítá",
+    "Yes, put it in": "Ano, zapsat",
+    "No, leave it": "Ne, nechat být",
+    "Each node is tuned for its own machine. Never both at once: the next one is asked only once the one before is back in service. Undo stays on each node: This node only, with a password.":
+        "Každý uzel se ladí pro svůj vlastní stroj. Nikdy oba najednou: další uzel přijde na řadu, až když je předchozí zpět v provozu. Vrácení zpět zůstává na každém uzlu: Jen tento uzel, s heslem.",
+    "out of service, the VIP address moves to the other node (it holds it now), PostgreSQL restarts, back once the replication goes both ways":
+        "mimo provoz, VIP adresa se přesune na druhý uzel (teď ji drží on), PostgreSQL se restartuje, zpět, jakmile replikace běží oběma směry",
+    "out of service, PostgreSQL restarts, back once the replication goes both ways":
+        "mimo provoz, PostgreSQL se restartuje, zpět, jakmile replikace běží oběma směry",
+    "PostgreSQL restarts - RADIUS does not answer for those seconds":
+        "PostgreSQL se restartuje - RADIUS na těch pár sekund neodpovídá",
+    "every setting takes at once - nothing restarts": "každé nastavení platí hned - nic se nerestartuje",
+    "this page goes quiet a moment": "tato stránka na chvíli ztichne",
+    "The machines are not alike - each node is tuned for its own, as its card says. If one has less memory or fewer processors than it should, give them to it first, then read again.":
+        "Stroje nejsou stejné - každý uzel se ladí pro svůj, jak ukazuje jeho karta. Má-li některý méně paměti nebo procesorů, než má mít, nejdřív mu je přidejte a pak načtěte znovu.",
+    "nothing to change on any node": "na žádném uzlu není co měnit",
+    "Read again": "Načíst znovu",
+}
+P377 = {
+    "the VIP address {0} did not move to the other node in {1} s - PostgreSQL was not restarted; {2} is back in service and the settings wait for its next start ({3})":
+        "VIP adresa {0} se do {1} s nepřesunula na druhý uzel - PostgreSQL se nerestartoval; {2} je zpět v provozu a nastavení čekají na jeho příští start ({3})",
+    "the VIP address {0} did not move to the other node in {1} s": "VIP adresa {0} se do {1} s nepřesunula na druhý uzel",
+    "{0} is not heard from": "{0} se neozývá",
+    "{0} - wait for it to end": "{0} - počkejte, až skončí",
+    "there is no node called {0}": "uzel {0} neexistuje",
+    "the settings put in on {0} earlier, waiting for its restart: {1}": "nastavení na {0} zapsané dříve čeká na restart: {1}",
+    "Tuning the database server of {0}": "Ladí se databázový server na {0}",
+    "The database server of {0} is tuned": "Databázový server na {0} je vyladěný",
+    "The database server of {0} was not tuned": "Databázový server na {0} se nevyladil",
+    "{0} goes out of service - {1} answers RADIUS": "{0} jde mimo provoz - na RADIUS odpovídá {1}",
+    "Waiting for the VIP address to move to {0}": "Čeká se, až se VIP adresa přesune na {0}",
+    "PostgreSQL of {0} restarts, for the settings that take only at a start":
+        "PostgreSQL na {0} se restartuje kvůli nastavením, která platí až po startu",
+    "Every setting is in effect on {0}; it is back in service.": "Na {0} platí každé nastavení; je zpět v provozu.",
+    "Next: {0} - asked by {1} once it has been back in service for 20 s.":
+        "Další: {0} - spustí ho {1}, až bude 20 s zpět v provozu.",
+    "{0} was not asked: {1}": "{0} se nespustil: {1}",
+    "{0} may still be in maintenance - put it right, then Settings → Maintenance, or on it: otp --maintenance off.":
+        "{0} může být stále v údržbě - odstraňte příčinu, pak Nastavení → Údržba, nebo na něm: otp --maintenance off.",
+    "Put it in on {0}, one at a time": "Zapsat na {0}, jeden po druhém",
+    "Put it in on {0}": "Zapsat na {0}",
+    "Yes, put it in on {0}": "Ano, zapsat na {0}",
+    "{0} only - the other has nothing to change": "jen {0} - druhý nemá co měnit",
+    "{0} of memory": "{0} paměti",
+    "{0} processors": "{0} procesory",
+    "{0} changes": "změn: {0}",
+    "PostgreSQL restarts for {0}": "PostgreSQL se restartuje kvůli {0}",
+    "waiting for a start: {0}": "čeká na start: {0}",
+    "Only {0}": "Jen {0}",
+    "What would change on {0}": "Co by se změnilo na {0}",
+    "Nothing to change on {0}: every setting is right for its machine": "Na {0} není co měnit: každé nastavení odpovídá jeho stroji",
+    # what the server says
+    "nothing to change on {0}": "na {0} není co měnit",
+    "the database server of {0} is being tuned - one node at a time": "databázový server na {0} se ladí - vždy jen jeden uzel",
+    "the database server of {0} is being tuned": "databázový server na {0} se ladí",
+    "no other node is in service to answer RADIUS while PostgreSQL of {0} restarts":
+        "žádný jiný uzel není v provozu, aby odpovídal na RADIUS, zatímco se PostgreSQL na {0} restartuje",
+    "{0} has not said yet what it would change - it does within a few minutes of 1.0.377 there":
+        "{0} ještě neřekl, co by změnil - řekne do pár minut po nasazení 1.0.377",
+    "{0} has not said what it would change for a while - is it running?": "{0} už delší dobu neřekl, co by změnil - běží?",
+    "asked - {0} first, then {1}": "zadáno - nejdřív {0}, pak {1}",
+    "what the machine of {0} has could not be read": "nepodařilo se zjistit, co má stroj {0}",
+    "nothing to change on {0}: every setting is right for this machine": "na {0} není co měnit: každé nastavení odpovídá tomuto stroji",
+    "asked - {0} takes it up within a few seconds": "zadáno - {0} se do toho pustí během pár sekund",
+    "PostgreSQL of {0} is on a database server of its own - tune it with an administrator's password (This node only)":
+        "PostgreSQL na {0} je na vlastním databázovém serveru - vylaďte ho s heslem správce (Jen tento uzel)",
+    "PostgreSQL of {0} runs on another machine ({1}) - tune it with an administrator's password (This node only)":
+        "PostgreSQL na {0} běží na jiném stroji ({1}) - vylaďte ho s heslem správce (Jen tento uzel)",
+    "the root helper of {0} is not set up (otp-web.path)": "pomocník s právy roota na {0} není nastavený (otp-web.path)",
+    "{0} could not work it out: {1}": "{0} to nedokázal spočítat: {1}",
+}
