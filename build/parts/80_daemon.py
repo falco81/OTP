@@ -3664,6 +3664,8 @@ def tune_plan_for(store, typed, probe=True):
         if n in pending and n in put and tune_same(db.engine, put[n], v):
             row.update(change=False, waiting=True)
         rows.append(row)
+    if db.engine == 'postgres':
+        tune_wal_follows(db, rows)
     out['rows'] = out['items'] = rows
     if db.engine == 'mariadb':
         out['snippet'] = out['cnf'] = (
@@ -3672,6 +3674,35 @@ def tune_plan_for(store, typed, probe=True):
             '[mariadb]\n' % __version__) + ''.join('%s = %s\n' % (r['name'], r['want'])
                                                     for r in rows)
     return out
+
+
+def tune_wal_auto(shared):
+    """What PostgreSQL makes of wal_buffers = -1 for this shared_buffers: a 32nd, 64kB to 16MB."""
+    m = re.match(r'^(\d+(?:\.\d+)?)\s*(kB|MB|GB|TB)\Z', str(shared).strip(), re.I)
+    if not m:
+        return ''
+    kb = float(m.group(1)) * {'kb': 1, 'mb': 1024, 'gb': 1048576, 'tb': 1073741824}[m.group(2).lower()]
+    return '%dkB' % int(min(max(kb / 32, 64), 16384))
+
+
+def tune_wal_follows(db, rows):
+    """wal_buffers written with a changed shared_buffers when PostgreSQL works it out itself (1.0.378):
+    else the restart for shared_buffers changed wal_buffers too, and a second run was needed."""
+    by = {r['name']: r for r in rows}
+    sb, wb = by.get('shared_buffers'), by.get('wal_buffers')
+    if not sb or not wb or wb.get('change') or wb.get('waiting'):
+        return
+    if not (sb.get('change') or sb.get('waiting')):
+        return
+    try:
+        src = str(db.value("SELECT source FROM pg_settings WHERE name = 'wal_buffers'") or '')
+    except Exception:                                   # noqa: BLE001
+        return
+    if src == 'configuration file':
+        return                                          # set by hand or by us: it stays
+    after = tune_wal_auto(sb.get('want'))
+    if after and not tune_same('postgres', after, wb.get('want')):
+        wb.update(change=True, same=False, follows='shared_buffers')
 
 
 def tune_apply(store, typed, admin_user, admin_password, by):

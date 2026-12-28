@@ -553,7 +553,9 @@ def tune_publish(store, most=120):
     if store.db.engine != 'postgres':
         return None
     now = time.time()
-    if TUNE_PUB['v'] is not None and now - TUNE_PUB['at'] < most:
+    stamp = tune_stamp(store)
+    if TUNE_PUB['v'] is not None and now - TUNE_PUB['at'] < most and \
+            stamp == TUNE_PUB.get('stamp'):
         return TUNE_PUB['v']
     out = {'at': now, 'version': __version__, 'why_not_here': tune_local_why(store)}
     if not out['why_not_here'] and not WEB_DIR.is_dir():
@@ -565,13 +567,33 @@ def tune_publish(store, most=120):
                    pg=str(plan.get('version') or ''), size=int(plan.get('size') or 0),
                    need_facts=bool(plan.get('need_facts')),
                    rows=[{k: r.get(k) for k in ('name', 'now', 'want', 'why', 'restart', 'takes',
-                                                'change', 'pending', 'waiting')}
+                                                'change', 'pending', 'waiting', 'follows')}
                          for r in plan.get('rows') or []])
         out['pending'] = tune_pending(store.db)
     except Exception as e:                              # noqa: BLE001
         out['error'] = str(e).split('\n')[0][:200]
-    TUNE_PUB.update(at=now, v=out)
+    TUNE_PUB.update(at=now, v=out, stamp=stamp)
     return out
+
+
+def tune_stamp(store):
+    """What says the plan of this node may have changed (1.0.378): when its PostgreSQL started, and
+    the last tuning written down."""
+    try:
+        started = str(store.db.value('SELECT pg_postmaster_start_time()') or '')
+    except Exception:                                   # noqa: BLE001
+        started = ''
+    return '%s|%s' % (started, store.get_meta('tune_last:' + node_name()) or '')
+
+
+def tune_stale(p, job, now=None):
+    """A node's plan older than the end of its run (1.0.378): the popup reads it again, for at most
+    ten minutes after the run."""
+    now = time.time() if now is None else now
+    ended = fnum((job or {}).get('ended'))
+    if not p or (job or {}).get('state') not in ('done', 'failed') or not ended:
+        return False
+    return fnum(p.get('at')) < ended and now - ended < 600
 
 
 def tune_plan_of(store, name):
@@ -805,6 +827,7 @@ def tune_view(store):
     me = node_name()
     alive = host_alive(store)
     vip = tune_vip_node(store)
+    jobs = tune_jobs(store)
     nodes = []
     for n in host_nodes(store):
         p = tune_plan_of(store, n)
@@ -813,6 +836,7 @@ def tune_view(store):
                       'maint': bool((maintenance_row(store, n) or {}).get('on')),
                       'vip': n == vip, 'plan': p or None, 'unknown': not p,
                       'changes': len(ch), 'restart': restart,
+                      'stale': tune_stale(p, jobs.get(n)),
                       'why_not': tune_why_not(store, n, p)})
     order = tune_order(store)
     both = ''
@@ -821,7 +845,7 @@ def tune_view(store):
     else:
         both = tune_why_not(store, order[0])
     return {'engine': store.db.engine, 'cluster': len(nodes) > 1, 'nodes': nodes,
-            'jobs': tune_jobs(store), 'order': order, 'both_why_not': both, 'vip_node': vip,
+            'jobs': jobs, 'order': order, 'both_why_not': both, 'vip_node': vip,
             'busy': tune_busy(store)}
 
 
