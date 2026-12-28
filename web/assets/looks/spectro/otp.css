@@ -5001,6 +5001,11 @@ details.ds-how > summary{cursor:pointer;font-weight:600;margin-bottom:10px}
 .ds-foot{margin-top:12px}
 /* The database server tuned on every node (1.0.377) */
 .tn-bar{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:4px 0 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel2)}
+.tn-ask{gap:6px}
+.tn-ask > span{color:var(--muted);font-size:12px}
+.tn-ask.got{border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.tn-ask.got svg{color:var(--ok)}
+.tn-read{display:flex;align-items:center;gap:6px;margin-top:-2px}
 .tn-settling{border-color:var(--line)}
 @keyframes tn-spin{to{transform:rotate(360deg)}}
 .tn-spin{animation:tn-spin 1.2s linear infinite}

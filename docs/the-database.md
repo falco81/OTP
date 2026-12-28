@@ -149,6 +149,11 @@ restart. Since 1.0.378 it is written together with `shared_buffers` (its row
 says *with shared_buffers*), so one run is enough - before, a second run was
 needed for `wal_buffers` alone.
 
+**Read again** (1.0.379) asks every node at once to work its settings out
+anew - each card then says *worked out … ago*; a node that does not answer
+within 30 s is said. It changes nothing, so any administrator who sees the
+popup may ask it; the events say who did.
+
 After a run the popup reads every node again (*Reading every node again
 after the run*) until each has worked its settings out anew - a few seconds -
 and offers nothing meanwhile; a node's count is never one from before its run.

@@ -4,6 +4,19 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.379 — 2026-12-28
+
+**Changed**
+- **Read again in the tuning popup asks every node at once.** Before it only read what the nodes had
+  said last (the other node's plan could be two minutes old) and nothing showed it was asking. Now
+  every node works its settings out anew for its machine - the page's own node at once, the others
+  within a few seconds (their daemon sees the ask and writes its health row) - and the popup shows a
+  bar *Asking every node for its settings* with a chip per node (*asking* → *answered*), nothing to
+  put in meanwhile, and ends by itself ("Every node read again just now"). A node that does not
+  answer in 30 s is said, and its card keeps what it said last.
+- Each node's card says when it worked its settings out (*worked out 12 s ago*).
+- A read needs no full administrator (it changes nothing); it is said in the events with who asked.
+
 ## 1.0.378 — 2026-12-28
 
 **Fixed** (the tuning of 1.0.377, as seen on a real cluster)

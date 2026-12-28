@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.378'
+__version__ = '1.0.379'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -40521,6 +40521,7 @@ TUNE_OLD_S = 900                   # a node's plan older than this is not truste
 TUNE_MARKS = ('set', 'maint', 'vip', 'restarted', 'repl', 'back')
 TUNE_JOB = {'busy': False}
 TUNE_PUB = {'at': -1e12, 'v': None}
+TUNE_REREAD = {'seen': 0.0}         # the last "read again" this node took up (1.0.379)
 
 
 def tune_row(store, name):
@@ -40597,6 +40598,29 @@ def tune_publish(store, most=120):
         out['error'] = str(e).split('\n')[0][:200]
     TUNE_PUB.update(at=now, v=out, stamp=stamp)
     return out
+
+
+def tune_reread_ask(store, by):
+    """Read again (1.0.379): every node works its settings out anew - this one now, the others when
+    their daemon sees the ask (within a few seconds) - and says them in its health row."""
+    t = time.time()
+    store.set_meta('host:tune:reread', json.dumps({'at': t, 'by': str(by)[:100], 'from': node_name()}))
+    TUNE_REREAD['seen'] = t
+    TUNE_PUB['at'] = -1e12
+    tune_publish(store)
+    ALERT_WORK['at'] = -1e12                            # its health row says it now
+    return t
+
+
+def tune_reread_take(store):
+    """An ask to read again, from the page of either node, taken up here."""
+    a = _meta_json(store, 'host:tune:reread') or {}
+    at = fnum(a.get('at'))
+    if at > TUNE_REREAD['seen']:
+        TUNE_REREAD['seen'] = at
+        if time.time() - at < 120:
+            TUNE_PUB['at'] = -1e12
+            ALERT_WORK['at'] = -1e12
 
 
 def tune_stamp(store):
@@ -40753,6 +40777,10 @@ def tune_tick(daemon):
     store = daemon.store
     if TUNE_JOB['busy'] or store.db.engine != 'postgres':
         return
+    try:
+        tune_reread_take(store)
+    except Exception:                                   # noqa: BLE001
+        pass
     me = node_name()
     row = tune_row(store, me)
     if row.get('state') == 'running':
@@ -40868,7 +40896,8 @@ def tune_view(store):
     else:
         both = tune_why_not(store, order[0])
     return {'engine': store.db.engine, 'cluster': len(nodes) > 1, 'nodes': nodes,
-            'jobs': jobs, 'order': order, 'both_why_not': both, 'vip_node': vip,
+            'jobs': jobs, 'order': order, 'both_why_not': both, 'vip_node': vip, 'now': time.time(),
+            'reread': _meta_json(store, 'host:tune:reread') or {},
             'busy': tune_busy(store)}
 
 
@@ -62089,10 +62118,19 @@ def _db_tune(h):
 
 @route('POST', '/api/dbtune')
 def _db_tune_do(h):
-    s = h.me('fulladmin')
     b = h.body()
+    if str(b.get('action') or '') == 'read':
+        # Read again (1.0.379): only reading - whoever sees the popup may ask it; said in the events.
+        s = h.me()
+        if h.store.db.engine != 'postgres':
+            raise ApiError(409, 'the file on this machine has no server to tune')
+        t = tune_reread_ask(h.store, s['name'])
+        h.store.add_event('settings', 'every node asked by %s to work out its database settings again'
+                          % s['name'], 'info', who=s['name'])
+        return {'asked_at': t, 'message': 'every node asked to read its settings again'}
+    s = h.me('fulladmin')
     if str(b.get('action') or '') != 'apply':
-        raise ApiError(400, 'apply only')
+        raise ApiError(400, 'apply or read only')
     name = str(b.get('node') or node_name())[:100]
     try:
         if name == '*':
