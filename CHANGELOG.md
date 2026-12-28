@@ -4,6 +4,22 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.378 — 2026-12-28
+
+**Fixed** (the tuning of 1.0.377, as seen on a real cluster)
+- **One run is enough.** `wal_buffers` left to PostgreSQL is a 32nd of `shared_buffers` (at most
+  16MB): lowering `shared_buffers` lowered it at the restart, so the popup said "1 change" afterwards
+  and a second run was needed. It is now written together with `shared_buffers` whenever PostgreSQL
+  would work it out itself (never when it is set in the configuration); its row says *with
+  shared_buffers*. The popup of before (one node, a single server) gets the same.
+- **The popup no longer shows a count from before the run.** It stopped reading when the run ended,
+  with the plan the other node had said before its restart. It now reads on while a node's plan is
+  older than the end of its run ("Reading every node again after the run", nothing offered), and a
+  node works its plan out again at once when its PostgreSQL started anew or was tuned - not up to
+  two minutes later.
+- Docs: no administrator's password is needed to tune from the pages; *This node only, with a
+  password…* is the way of before, for a PostgreSQL on a server of its own.
+
 ## 1.0.377 — 2026-12-28
 
 PostgreSQL tuned for its machine on every node of a cluster, from the page of either - with

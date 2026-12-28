@@ -143,6 +143,21 @@ and shows them beside what is set now: `shared_buffers`,
 take at once; `shared_buffers`, `wal_buffers` and `max_worker_processes` only
 when PostgreSQL starts.
 
+`wal_buffers` left to PostgreSQL (`-1`, the usual) is a 32nd of
+`shared_buffers`, at most 16MB: a lowered `shared_buffers` lowers it too at the
+restart. Since 1.0.378 it is written together with `shared_buffers` (its row
+says *with shared_buffers*), so one run is enough - before, a second run was
+needed for `wal_buffers` alone.
+
+After a run the popup reads every node again (*Reading every node again
+after the run*) until each has worked its settings out anew - a few seconds -
+and offers nothing meanwhile; a node's count is never one from before its run.
+
+**The administrator's password**: tuning from here needs none - each node's
+root helper puts the settings in as the `postgres` account. *This node only,
+with a password…* is the way of before, for one node, kept for a PostgreSQL on
+a server of its own (no root helper there); it is not needed in a cluster.
+
 ### In a cluster: every node from one page
 
 Each node works its settings out **for its own machine** every few minutes and
