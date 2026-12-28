@@ -498,6 +498,7 @@ TUNE_OLD_S = 900                   # a node's plan older than this is not truste
 TUNE_MARKS = ('set', 'maint', 'vip', 'restarted', 'repl', 'back')
 TUNE_JOB = {'busy': False}
 TUNE_PUB = {'at': -1e12, 'v': None}
+TUNE_REREAD = {'seen': 0.0}         # the last "read again" this node took up (1.0.379)
 
 
 def tune_row(store, name):
@@ -574,6 +575,29 @@ def tune_publish(store, most=120):
         out['error'] = str(e).split('\n')[0][:200]
     TUNE_PUB.update(at=now, v=out, stamp=stamp)
     return out
+
+
+def tune_reread_ask(store, by):
+    """Read again (1.0.379): every node works its settings out anew - this one now, the others when
+    their daemon sees the ask (within a few seconds) - and says them in its health row."""
+    t = time.time()
+    store.set_meta('host:tune:reread', json.dumps({'at': t, 'by': str(by)[:100], 'from': node_name()}))
+    TUNE_REREAD['seen'] = t
+    TUNE_PUB['at'] = -1e12
+    tune_publish(store)
+    ALERT_WORK['at'] = -1e12                            # its health row says it now
+    return t
+
+
+def tune_reread_take(store):
+    """An ask to read again, from the page of either node, taken up here."""
+    a = _meta_json(store, 'host:tune:reread') or {}
+    at = fnum(a.get('at'))
+    if at > TUNE_REREAD['seen']:
+        TUNE_REREAD['seen'] = at
+        if time.time() - at < 120:
+            TUNE_PUB['at'] = -1e12
+            ALERT_WORK['at'] = -1e12
 
 
 def tune_stamp(store):
@@ -730,6 +754,10 @@ def tune_tick(daemon):
     store = daemon.store
     if TUNE_JOB['busy'] or store.db.engine != 'postgres':
         return
+    try:
+        tune_reread_take(store)
+    except Exception:                                   # noqa: BLE001
+        pass
     me = node_name()
     row = tune_row(store, me)
     if row.get('state') == 'running':
@@ -845,7 +873,8 @@ def tune_view(store):
     else:
         both = tune_why_not(store, order[0])
     return {'engine': store.db.engine, 'cluster': len(nodes) > 1, 'nodes': nodes,
-            'jobs': jobs, 'order': order, 'both_why_not': both, 'vip_node': vip,
+            'jobs': jobs, 'order': order, 'both_why_not': both, 'vip_node': vip, 'now': time.time(),
+            'reread': _meta_json(store, 'host:tune:reread') or {},
             'busy': tune_busy(store)}
 
 

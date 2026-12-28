@@ -142,7 +142,7 @@ except Exception as e:                                  # noqa: BLE001
 js = open(V + '/web/assets/admin.js').read()
 ok('the popup keeps reading while a plan is older than its run', "else if (settling) tnAgain(3000);" in js)
 ok('nothing is offered while it reads again', "if (settling) {" in js and "} else if (ADMIN && !going) {" in js)
-ok('a stale card offers no button', "!n.stale && (n.changes" in js)
+ok('a stale card offers no button', re.search(r"!n\.stale && (!rd && )?\(n\.changes", js))
 ok('wal_buffers marked as written with shared_buffers', "it.follows === 'shared_buffers'" in js)
 css = open(V + '/web/assets/otp.css').read()
 sp = open(V + '/web/assets/looks/spectro/otp.css').read()

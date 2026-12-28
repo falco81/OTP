@@ -8346,10 +8346,19 @@ def _db_tune(h):
 
 @route('POST', '/api/dbtune')
 def _db_tune_do(h):
-    s = h.me('fulladmin')
     b = h.body()
+    if str(b.get('action') or '') == 'read':
+        # Read again (1.0.379): only reading - whoever sees the popup may ask it; said in the events.
+        s = h.me()
+        if h.store.db.engine != 'postgres':
+            raise ApiError(409, 'the file on this machine has no server to tune')
+        t = tune_reread_ask(h.store, s['name'])
+        h.store.add_event('settings', 'every node asked by %s to work out its database settings again'
+                          % s['name'], 'info', who=s['name'])
+        return {'asked_at': t, 'message': 'every node asked to read its settings again'}
+    s = h.me('fulladmin')
     if str(b.get('action') or '') != 'apply':
-        raise ApiError(400, 'apply only')
+        raise ApiError(400, 'apply or read only')
     name = str(b.get('node') or node_name())[:100]
     try:
         if name == '*':
