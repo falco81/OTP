@@ -521,7 +521,7 @@ class Ldap(object):
         self.weak = bool(weak)
         self.port = int(port or 389)
         self.tls = str(tls or 'none').strip().lower()
-        self.ca_pem = str(ca_pem or '')
+        self.ca_pem = pem_fix(str(ca_pem or ''))            # its line breaks put right (1.0.380)
         self.verify = bool(verify)
         self.timeout = float(timeout or LDAP_TIMEOUT)
         self.sock = None

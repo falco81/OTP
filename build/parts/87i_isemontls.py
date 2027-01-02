@@ -20,7 +20,7 @@ def isemon_tls_ctx():
     """The TLS context the shipper speaks to isemon with."""
     ctx = ssl.create_default_context()
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ca = str(CONFIG.get('isemon_ca') or '').strip()
+    ca = pem_fix(str(CONFIG.get('isemon_ca') or '')).strip()
     if ca:
         ctx.load_verify_locations(cadata=ca)
     if not CONFIG.get('isemon_verify', 1):
@@ -216,6 +216,7 @@ def isemon_tls_probe(store, host, port, ca_pem, verify, mtls):
     ctx = ssl.create_default_context()
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     if ca_pem:
+        ca_pem = pem_fix(ca_pem)
         try:
             ctx.load_verify_locations(cadata=ca_pem)
         except (ssl.SSLError, ValueError) as e:

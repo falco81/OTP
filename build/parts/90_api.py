@@ -4785,9 +4785,12 @@ def _isemon_tls_do(h, s, b, act):
     src = str(b.get('ca_source') or 'otp')
     if src not in ('otp', 'given', 'system'):
         raise ValueError('the authority is otp\'s, given, or the system\'s')
-    pem = str(b.get('ca_pem') or '').strip()
+    pem = pem_fix(str(b.get('ca_pem') or '')).strip()
     if src == 'given' and '-----BEGIN CERTIFICATE-----' not in pem:
         raise ValueError('isemon\'s authority is a PEM certificate (-----BEGIN CERTIFICATE-----)')
+    if src == 'given' and pem_readable(pem):
+        raise ValueError('isemon\'s authority cannot be read (%s) - paste it again as it is, from '
+                         '-----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----' % pem_readable(pem))
     if act == 'tls_probe':
         host, port = _isemon_tls_target(b)
         got = node_ask(h.d, 'isemon_tls', {'host': host, 'port': port, 'ca_source': src,

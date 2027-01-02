@@ -4,6 +4,21 @@ Every change is a new version: the number is in `otp.py` (`otp --version`),
 on the pages (bottom of the enrolment page, Settings → About), in the name of
 the folder and of the archive.
 
+## 1.0.380 — 2027-01-02
+
+**Fixed**
+- **A certificate pasted on Settings → isemon (and SIEM, ACME) lost its line breaks.** The page showed
+  these settings in a one-line field - the server keeps them as many lines, the page's list did not
+  have them - and a browser drops the line breaks of what is pasted into one. The server took it (it
+  looked only for `-----BEGIN CERTIFICATE-----`), and every line to isemon then failed with "no start
+  line: cadata does not contain a certificate"; isemon's rsyslog said `error -2083` for the connection
+  cut in the middle of TLS. Now:
+  - those settings are boxes of many lines (the page's list is the server's, a test holds them so);
+  - a certificate whose line breaks were lost, replaced by spaces, indented, with a literal `\n` or
+    CRLF is put right - when it is saved, and where it is used: isemon, SIEM, ACME, mail, Jira, the
+    directories. One kept so before this version works after the update, nothing to do;
+  - one that still cannot be read is refused when it is saved, saying to paste it again as it is.
+
 ## 1.0.379 — 2026-12-28
 
 **Changed**

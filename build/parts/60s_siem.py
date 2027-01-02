@@ -199,7 +199,7 @@ class Siem(object):
     def _tls(self):
         if self.ctx is None:
             ctx = ssl.create_default_context()
-            ca = str(CONFIG.get('siem_ca') or '').strip()
+            ca = pem_fix(str(CONFIG.get('siem_ca') or '')).strip()
             if ca:
                 ctx.load_verify_locations(cadata=ca)
             if not CONFIG.get('siem_verify', 1):

@@ -611,7 +611,7 @@ class Jira(object):
             ctx.verify_mode = ssl.CERT_NONE
             return ctx
         ctx = ssl.create_default_context()
-        pem = str(self.c.get('ca_pem') or '').strip()
+        pem = pem_fix(str(self.c.get('ca_pem') or '')).strip()
         if pem:
             ctx.load_verify_locations(cadata=pem)
         return ctx

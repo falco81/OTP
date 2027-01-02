@@ -51,7 +51,7 @@ def mail_ca_set(store, pem, mode='add', fingerprint=''):
 def mail_tls(store, verify=None):
     verify = bool(CONFIG.get('smtp_verify', 1)) if verify is None else verify
     ctx = ssl.create_default_context()
-    pem = mail_ca_pem(store)
+    pem = pem_fix(mail_ca_pem(store))
     if pem.strip():
         try:
             ctx.load_verify_locations(cadata=pem)

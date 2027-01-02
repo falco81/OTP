@@ -61,7 +61,7 @@ def acme_directory_url():
 
 def _acme_ctx():
     ctx = ssl.create_default_context()
-    pem = str(CONFIG.get('acme_ca_pem') or '').strip()
+    pem = pem_fix(str(CONFIG.get('acme_ca_pem') or '')).strip()
     if pem and CONFIG.get('acme_ca') == 'custom':
         ctx.load_verify_locations(cadata=pem)
     return ctx

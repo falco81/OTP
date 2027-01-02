@@ -94,7 +94,7 @@ for _pk in ('http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy',
             'HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):
     os.environ.pop(_pk, None)
 
-__version__ = '1.0.379'
+__version__ = '1.0.380'
 # The oldest version this one may go back to (1.0.143): one that reads what
 # this one writes into the database and config.json the same, and has every
 # security fix that matters. Raised whenever a version writes something an
@@ -2435,6 +2435,41 @@ def udp_port_problem(checked, conf=None):
     return ''
 
 
+# Settings that hold certificates in PEM (1.0.380): their line breaks put right, then read for real.
+PEM_SETTINGS = ('isemon_ca', 'siem_ca', 'acme_ca_pem')
+PEM_BLOCK_RE = re.compile(r'-----BEGIN ([A-Z0-9 ]{1,40})-----(.*?)-----END \1-----', re.S)
+
+
+def pem_fix(text):
+    """A PEM as a PEM (1.0.380): each block's header and footer on lines of their own, the base64
+    between them in lines of 64 - whatever came in: the line breaks lost (a one-line field of a
+    browser drops them), spaces or tabs for them, indented lines, a literal backslash-n, CRLF.
+    Text without a PEM block comes back as it came; a good PEM comes back the same, line for line."""
+    s = str(text or '')
+    if '-----BEGIN' not in s:
+        return s
+    s = s.replace('\\r', '').replace('\\n', '\n')
+    out = []
+    for kind, body in PEM_BLOCK_RE.findall(s):
+        b64 = re.sub(r'\s+', '', body)
+        if not b64 or not re.match(r'^[A-Za-z0-9+/=]+\Z', b64):
+            # headers inside (Proc-Type ...) or something else: kept as it was
+            out.append('-----BEGIN %s-----%s-----END %s-----' % (kind, body, kind))
+            continue
+        out.append('-----BEGIN %s-----\n%s\n-----END %s-----' % (
+            kind, '\n'.join(b64[i:i + 64] for i in range(0, len(b64), 64)), kind))
+    return '\n'.join(out) + '\n' if out else s
+
+
+def pem_readable(pem):
+    """'' when these certificates can be trusted by TLS, else why not."""
+    try:
+        ssl.create_default_context().load_verify_locations(cadata=pem)
+        return ''
+    except (ssl.SSLError, ValueError) as e:
+        return str(e).split(' (_ssl')[0][:160]
+
+
 def check_setting(key, value):
     """The value as it will be kept, or BadSetting saying why not."""
     if key not in DEFAULTS:
@@ -2610,9 +2645,14 @@ def check_setting(key, value):
     if key == 'metrics_token' and str(got).strip() and not is_masked(got) and \
             not METRICS_TOKEN_RE_HEAD.match(str(got).strip()):
         raise BadSetting('metrics_token: 24 to 200 letters, digits and -_.~+/=')
-    if key == 'isemon_ca' and str(got).strip() and \
-            '-----BEGIN CERTIFICATE-----' not in str(got):
-        raise BadSetting('isemon_ca: a certificate in PEM, -----BEGIN CERTIFICATE-----')
+    if key in PEM_SETTINGS and isinstance(got, str) and got.strip():
+        if '-----BEGIN CERTIFICATE-----' not in got:
+            raise BadSetting('%s: a certificate in PEM, -----BEGIN CERTIFICATE-----' % key)
+        got = pem_fix(got).strip() + '\n'
+        why = pem_readable(got)
+        if why:
+            raise BadSetting('%s: the certificate cannot be read (%s) - paste it again as it is, '
+                             'from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----' % (key, why))
     if key == 'acme_email' and str(got).strip() and \
             not re.match(r'^[^@\s<>"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}\Z', str(got).strip()):
         raise BadSetting('acme_email: a mail address')
