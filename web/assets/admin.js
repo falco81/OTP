@@ -3231,8 +3231,11 @@ function settingByKey(key) {
 function isBool(s) {
   return typeof s.default === 'boolean' || (s.min === 0 && s.max === 1 && typeof s.default === 'number');
 }
+/* As the server's SETTING_TALL (1.0.380): a certificate in a one-line field lost its line breaks -
+   the browser drops them from an <input> - and TLS could not read it. */
 var TALL = {portal_help: 1, portal_groups: 1, sms_body: 1, sms_headers: 1, isemon_targets: 1, admin_group_full: 1,
-            admin_group_token: 1, admin_group_readonly: 1};
+            admin_group_token: 1, admin_group_readonly: 1, isemon_ca: 1, siem_ca: 1, acme_ca_pem: 1, mail_ca: 1};
+var TALL_PEM = {isemon_ca: 1, siem_ca: 1, acme_ca_pem: 1, mail_ca: 1};
 
 /* A pane drawn in sections (1.0.88): what belongs together side by side,
    and what only one choice uses in a panel of its own that is there only
@@ -3800,7 +3803,12 @@ function settingItemBare(s) {
     item.classList.add('tall');
     input = el('textarea');
     input.value = s.value === null || s.value === undefined ? '' : String(s.value);
-    input.rows = s.key === 'portal_help' ? 6 : 2;
+    input.rows = s.key === 'portal_help' ? 6 : (TALL_PEM[s.key] ? 5 : 2);
+    if (TALL_PEM[s.key]) {
+      input.classList.add('mono');
+      input.spellcheck = false;
+      input.placeholder = '-----BEGIN CERTIFICATE-----';
+    }
   } else {
     input = s.secret ? maskBox(s.value, '', '') : textBox(s.value, '', '');
     if (s.secret) {
